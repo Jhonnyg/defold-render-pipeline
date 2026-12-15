@@ -1,8 +1,9 @@
--- One static collection. The engine LightBuffer drives both the surface
+-- One baked collection and its moving receivers. The engine LightBuffer drives both the surface
 -- transfer solve and the direct lighting of the visible scene.
 local config = require("drp.internal.config")
 local native = require("drp.internal.native")
 local reader = require("drp.features.gi.package")
+local MAX_PROXIES = require("drp.features.gi.config").max_proxies
 
 local M = {
 	name = "gi",
@@ -54,6 +55,12 @@ local function load(context, path)
 	state.spot = shadow_target("drp_gi_spot", SPOT_SIZE)
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
+	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
+	state.count, state.poses, state.support = 0, {}, {}
+	for i = 1, MAX_PROXIES do
+		state.poses[2*i-1], state.poses[2*i] = vmath.vector4(), vmath.vector4()
+		state.support[i] = vmath.vector4()
+	end
 	state.model = render.predicate({ "model" })
 	state.identity = vmath.matrix4()
 	local projection = vmath.matrix4()
@@ -77,9 +84,45 @@ function M.initialize(context)
 	end
 end
 
--- Each message replaces the override. An empty table restores profile gains.
+local function valid_actor(actor)
+	local p, c = actor.sphere, actor.albedo
+	-- Check the vector types and reject non-finite data before touching the GPU.
+	if not (vmath.dot(p, p) < math.huge and vmath.dot(c, c) < math.huge) then return false end
+	local owner = actor.owner == nil and 1 or actor.owner
+	local reach = actor.reach == nil and 2*p.w or actor.reach
+	local weight = actor.weight == nil and 1 or actor.weight
+	return p.w > 0 and c.w ~= nil and c.x >= 0 and c.y >= 0 and c.z >= 0
+		and (actor.skinned == nil or type(actor.skinned) == "boolean")
+		and type(reach) == "number" and reach > 0 and reach < math.huge
+		and type(weight) == "number" and weight > 0 and weight <= 1
+		and type(owner) == "number" and owner == math.floor(owner) and owner > 0 and owner <= 16777216
+end
+
+local function set_proxies(actors)
+	if type(actors) ~= "table" or #actors > MAX_PROXIES then return end
+	-- Validate the whole pose before replacing any slots.
+	for i = 1, #actors do
+		local ok, valid = pcall(valid_actor, actors[i])
+		if not ok or not valid then return end
+	end
+	for i, actor in ipairs(actors) do
+		local color, owner = actor.albedo, actor.owner or -i
+		local reach, weight = actor.reach or 2*actor.sphere.w, actor.weight or 1
+		local inv = 1 / (reach * reach)
+		-- Negative scores mark skin-only receivers. The radius still controls blocking.
+		local score = (actor.skinned and -inv or inv) / weight
+		state.poses[2*i-1] = actor.sphere
+		state.poses[2*i] = vmath.vector4(color.x, color.y, color.z, owner)
+		state.support[i] = vmath.vector4(inv, weight, score, owner)
+	end
+	state.count = #actors
+end
+
+-- Both messages replace their entire previous value, including on unload.
 function M.on_message(_, id, message)
-	if id == hash("gi_lighting") then
+	if id == hash("gi_proxies") and state.data then
+		set_proxies(message.actors)
+	elseif id == hash("gi_lighting") then
 		state.override = message
 	end
 end
@@ -95,9 +138,11 @@ function M.begin_frame(context)
 	state.enabled = settings.gi_enabled ~= false
 	state.surface = settings.gi_surface ~= false
 	state.filter = state.surface and settings.gi_filter == true
+	state.reflection = override.reflect ~= false and settings.gi_reflect ~= false
+	state.blocking = override.block ~= false and settings.gi_block ~= false
 	state.strength = gain(settings.gi_strength)
 	state.gains = vmath.vector4(gain(override.base or settings.gi_base),
-		gain(override.a or settings.gi_a), gain(override.b or settings.gi_b), 0)
+		gain(override.a or settings.gi_a), gain(override.b or settings.gi_b), state.count or 0)
 	state.pass = nil
 	state.ready = state.data and context.camera and profile.rendering and profile.rendering.path == "forward_plus"
 end
@@ -118,6 +163,8 @@ local function draw_shadow(target, size, prefix)
 	render.draw(state.model)
 	render.enable_material(prefix .. "_mask")
 	render.draw(state.mask)
+	render.enable_material(prefix .. "_skinned")
+	render.draw(state.skinned)
 	render.disable_material()
 	render.set_render_target(render.RENDER_TARGET_DEFAULT)
 end
@@ -145,16 +192,28 @@ local function dispatch(id, x, y)
 	render.dispatch_compute(x, y or 1, 1, { constants = state.compute })
 end
 
-local function solve(data, filter)
-	state.compute.gi_gains = state.gains
+local function dispatch_lit(id, x, y)
 	render.enable_texture("gi_shadow", state.sun, graphics.BUFFER_TYPE_COLOR0_BIT)
 	render.enable_texture("gi_spot_shadow", state.spot, graphics.BUFFER_TYPE_COLOR0_BIT)
-	dispatch("sources", math.ceil(data.n / 128))
+	dispatch(id, x, y)
 	render.disable_texture("gi_spot_shadow")
 	render.disable_texture("gi_shadow")
+end
+
+local function solve(data, filter)
+	state.compute.gi_gains = state.gains
+	dispatch_lit("sources", math.ceil(data.n / 128))
 	dispatch("groups", math.ceil(data.groups / 64))
 	-- One workgroup per patch, split large graphs across two dimensions.
 	dispatch("gather", math.min(32768, data.n), math.ceil(data.n / 32768))
+	if state.count > 0 then
+		-- Compact reachable, lit patches once for all six directions of every proxy.
+		state.compute.gi_poses = state.poses
+		state.compute.gi_support = state.support
+		dispatch("reset", 1)
+		dispatch("compact", math.ceil(data.n / 128))
+		dispatch_lit("actors", state.count, 6)
+	end
 	if filter then dispatch("filter", math.ceil(data.n / 64)) end
 	render.set_compute()
 end
@@ -170,7 +229,8 @@ function M.prepare_scene(context, pass)
 	-- The generated collection omits fixed lights. Keep their direct term
 	-- and both shadow maps even when the diffuse bounce is disabled.
 	solve(data, filter)
-	pass.constants.gi_lookup = vmath.vector4(data.binding_tag, data.rows, 0, 0)
+	pass.constants.gi_lookup = vmath.vector4(data.binding_tag, data.rows, 0, state.count)
+	pass.constants.gi_motion = vmath.vector4(state.count, state.reflection and 1 or 0, state.blocking and 1 or 0, 0)
 	pass.constants.gi_settings = vmath.vector4(strength, mode, state.surface and 1 or 0, filter and 1 or 0)
 	pass.textures[#pass.textures + 1] = {
 		sampler = "gi_shadow", target = state.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
@@ -202,6 +262,10 @@ function M.get_properties()
 			default = config.boolean("drp.gi_surface", true), ui = { label = "Surface receivers" } },
 		{ id = "filter", type = "boolean", path = "lighting.gi_filter", diagnostic_key = "filter",
 			default = config.boolean("drp.gi_filter", false), ui = { label = "Smooth patches" } },
+		{ id = "reflect", type = "boolean", path = "lighting.gi_reflect", diagnostic_key = "reflect",
+			default = config.boolean("drp.gi_reflect", true), ui = { label = "Moving object bounce" } },
+		{ id = "block", type = "boolean", path = "lighting.gi_block", diagnostic_key = "block",
+			default = config.boolean("drp.gi_block", true), ui = { label = "Moving object occlusion" } },
 		gain_control("strength", "Bounce strength"),
 		gain_control("base", "Sky and fixed"),
 		gain_control("a", "Group A"),
@@ -230,6 +294,7 @@ function M.get_diagnostics()
 		available = state.pass ~= nil, reason = state.reason,
 		enabled = state.enabled, surface = state.surface, filter = state.filter, strength = state.strength,
 		base = state.gains and state.gains.x, a = state.gains and state.gains.y, b = state.gains and state.gains.z,
+		proxies = state.count or 0, reflect = state.reflection, block = state.blocking,
 		patches = data.n, groups = data.groups, buffer_bytes = data.bytes, prebound = (data.binding_tag or 0) > 0,
 	}
 end

@@ -1,5 +1,6 @@
 #ifndef EDITOR
 #include "/drp/features/gi/surface.glsl"
+#include "/drp/features/gi/dynamic.glsl"
 #endif
 void main()
 {
@@ -25,8 +26,11 @@ void main()
         // Cosine-weighted gather already accounts for the receiving Lambertian 1/pi.
         vec3 incoming = var_gi.rgb, fixedLight=var_fixed.rgb;
         vec3 worldN=normalize(transpose(mat3(var_view))*var_normal);
+        uint anchor = var_gi_anchor & GI_ANCHOR_MASK;
         if (gi_settings.z > 0.5)
-            gi_surface(var_world,worldN,incoming,fixedLight,var_gi_anchor);
+            gi_surface(var_world,worldN,incoming,fixedLight,anchor);
+        if (gi_motion.x > 0.0)
+            gi_dynamic(var_world,worldN,incoming,fixedLight,anchor);
         lighting.direct.diffuse += material.diffuseColor*fixedLight;
         bounce = material.diffuseColor * incoming * gi_settings.x;
         lighting.indirect.diffuse += bounce;

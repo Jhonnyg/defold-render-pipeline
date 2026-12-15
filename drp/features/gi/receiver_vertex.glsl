@@ -70,10 +70,27 @@ void main()
     var_fixed.rgb = vec3(0.0);
     var_world = vec3(0.0);
 #ifndef EDITOR
+#ifdef PBR_SKINNED
+    var_gi_anchor = GI_SKIN_HINT << 24u;
+    var_world = transpose(mat3(mtx_view)) * (var_position.xyz - mtx_view[3].xyz);
+#else
     var_gi_anchor = 0u;
     var_world = (gi_world * vec4(position.xyz,1.0)).xyz;
     uint row = gi_lookup.x > 0.0 ? gi_prebound_row() :
         gi_find_row(var_world, transpose(mat3(mtx_view))*var_normal);
     var_gi = gi_receiver(row);
+    // A centered rigid model owns its proxy even when two spheres touch.
+    if (row == 0u) {
+        for (uint i = 0u; i < uint(gi_lookup.w); ++i) {
+            uint base = gi_actor_base(i);
+            vec4 obj = light_data[base];
+            vec3 delta = gi_world[3].xyz - obj.xyz;
+            if (dot(delta,delta) < 1e-6*obj.w*obj.w && light_data[base+1u].z > 0.0) {
+                var_gi_anchor = (i+1u) << 24u;
+                break;
+            }
+        }
+    }
+#endif
 #endif
 }

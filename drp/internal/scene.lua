@@ -14,6 +14,7 @@ function M.initialize()
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
 	state.model = render.predicate({ "model" })
@@ -149,6 +150,7 @@ function M.render(context, pass)
 	end
 	draw_surface(pass, state.opaque, opaque_material, render.SORT_FRONT_TO_BACK)
 	draw_surface(pass, state.mask, mask_material, render.SORT_FRONT_TO_BACK)
+	draw_surface(pass, state.skinned, pass.surface_gi and "drp_gi_receiver_skinned" or nil, render.SORT_FRONT_TO_BACK)
 	if clustered then
 		draw_models(pass)
 	end
@@ -169,7 +171,7 @@ end
 
 function M.finalize()
 	state.render_available = false
-	state.opaque, state.mask, state.transparent, state.model, state.clear = nil, nil, nil, nil, nil
+	state.opaque, state.mask, state.transparent, state.model, state.clear, state.skinned = nil, nil, nil, nil, nil, nil
 end
 
 return M

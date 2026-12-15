@@ -6,6 +6,8 @@ and a C++11 compiler:
 ```sh
 luajit tests/run.lua
 luajit tests/gi_package_spec.lua
+luajit tests/gi_registry_spec.lua
+luajit tests/gi_character_spec.lua
 python3 tests/compatibility_spec.py
 c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
@@ -20,7 +22,9 @@ and resize/profile transitions with mocked rendering and native APIs.
 The GI package checks use synthetic DGI4 blocks for malformed offsets,
 prebound and hashed vertex lookups, multi-block uploads and cleanup after
 failed allocations. The clustered tests exercise GI dispatch, fixed light
-gains, shadow target cleanup and the forward fallback. Use a real native
+gains, proxy uploads, shadow target cleanup and the forward fallback.
+The registry and character tests cover removal, priority, budget transitions,
+bone transforms and level of detail. Use a real native
 bake for a separate engine check of zlib decoding and shader output.
 
 The C++ fixture includes the actual GLSL geometry helpers through a small

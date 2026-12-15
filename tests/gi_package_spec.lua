@@ -68,7 +68,9 @@ local function verify(prebound, mask)
 	assert(data.binding_tag == (prebound and 42 or 0))
 	assert(data.shadow_scale == 1/256)
 	assert(live[data.buffers[6]].data == graph and live[data.buffers[7]].data == samples)
-	assert(live[data.buffers[8]].size == 80 and data.bytes == #graph + #samples + 80)
+	local scratch = 80 + 8*28*16
+	assert(live[data.buffers[8]].size == scratch and live[data.buffers[9]].size == 8)
+	assert(data.bytes == #graph + #samples + scratch + 8)
 	reader.release(data)
 	reader.release(data)
 	assert(not next(live))
@@ -97,8 +99,9 @@ reject(fixture(false, 0, { [184] = 2 }), "bucket bounds")
 reject(fixture(false, 0, { [31] = 200 }), "lighting section")
 reject(fixture(true, 0, { [19] = 0 }), "mesh binding")
 reject(good, "128-lane", { max_compute_workgroup_invocations = 64 })
+reject(good, "shared memory", { max_compute_shared_memory_size = 4096 })
 reject(good, "device storage", { max_storage_buffer_range = 64 })
-for i = 1, 3 do
+for i = 1, 4 do
 	fail_at = i
 	reject(good, "allocation failed")
 end

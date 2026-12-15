@@ -32,6 +32,7 @@ function M.run()
 	}
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
 	_G.vmath = {
+		dot = function(a,b) return a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w end,
 		matrix4_orthographic = function() return projection end,
 		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
 		matrix4 = function(value)
@@ -48,6 +49,7 @@ function M.run()
 		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
 			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
+				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
 				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
 		end,
 	}, { __index = function() return function() end end })
@@ -225,11 +227,11 @@ function M.run()
 	local reader = require("drp.features.gi.package")
 	local load = reader.load
 	local targets, materials, fail_spot = {}, {}, false
-	local gi_settings, shadow_scale
+	local gi_settings, gi_motion, shadow_scale
 	reader.load = function(path)
 		assert(path == "/gallery.giz")
-		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = 0, shadow_scale = 1/256, bytes = 48 }
-		for i = 6, 8 do data.buffers[i] = drp_native.create_storage_buffer(16) end
+		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = 0, shadow_scale = 1/256, bytes = 64 }
+		for i = 6, 9 do data.buffers[i] = drp_native.create_storage_buffer(16) end
 		return data
 	end
 	render.render_target = function(name, attachments)
@@ -244,7 +246,9 @@ function M.run()
 	end
 	render.enable_material = function(name) materials[name] = true end
 	render.draw = function(_, options)
-		if options and options.constants then gi_settings = options.constants.gi_settings end
+		if options and options.constants then
+			gi_settings, gi_motion = options.constants.gi_settings, options.constants.gi_motion
+		end
 	end
 	drp_native.submit_fullscreen = nil
 	local function start()
@@ -279,7 +283,41 @@ function M.run()
 	local gather = calls[last - 1]
 	assert(gather.name == "drp_gi_gather" and gather.x == 32768 and gather.y == 2)
 	assert(gather.gains.x == 0 and gather.gains.y == 2 and gather.gains.z == 0.25)
-	assert(calls[last].name == "drp_gi_filter")
+	assert(calls[last].name == "drp_gi_filter" and gi_motion.x == 0)
+	assert(materials.drp_gi_receiver_skinned and materials.drp_gi_depth_skinned and materials.drp_gi_spot_skinned)
+
+	-- Each proxy gathers six directions before the patch filter reuses its inputs.
+	local function submit(actors, count)
+		pipeline.on_message("gi_proxies", { actors = actors })
+		frame()
+		assert(pipeline.get_feature_diagnostics("gi").proxies == count and gi_motion.x == count)
+		local i = #calls
+		assert(calls[i].name == "drp_gi_filter")
+		if count == 0 then
+			assert(calls[i-1].name == "drp_gi_gather")
+			return
+		end
+		assert(calls[i-4].gains.w == count and calls[i-3].name == "drp_gi_reset")
+		assert(calls[i-2].name == "drp_gi_compact" and calls[i-2].x == 313)
+		local gather = calls[i-1]
+		assert(gather.name == "drp_gi_actors" and gather.x == count and gather.y == 6)
+		return gather.actors
+	end
+	local ball = { sphere = vmath.vector4(2, 1, 0, 0.5), albedo = vmath.vector4(1, 0, 0, 1), owner = 42 }
+	local limb = { sphere = ball.sphere, albedo = ball.albedo, owner = 7, skinned = true, reach = 2, weight = 0.5 }
+	pipeline.on_message("gi_lighting", { reflect = false })
+	local pose = submit({ball}, 1)
+	assert(gi_motion.y == 0 and gi_motion.z == 1)
+	assert(pose.gi_poses[2].w == 42 and pose.gi_support[1].z == 1 and ball.albedo.w == 1)
+	-- Reject the entire update including an otherwise valid first entry.
+	assert(submit({limb, {}}, 1).gi_poses[2].w == 42)
+	assert(submit({{sphere = ball.sphere, albedo = ball.albedo, weight = 0}}, 1).gi_poses[2].w == 42)
+	pipeline.on_message("gi_lighting", { block = false })
+	pose = submit({ball, limb, limb, limb, limb, limb, limb, limb}, 8)
+	assert(gi_motion.y == 1 and gi_motion.z == 0)
+	assert(pose.gi_poses[16].w == 7 and pose.gi_support[8].z == -0.5)
+	submit({ball, ball, ball, ball, ball, ball, ball, ball, ball}, 8)
+	submit({}, 0)
 	pipeline.on_message("gi_lighting", {})
 	assert(pipeline.set_runtime_overrides({ lighting = { gi_enabled = false } }))
 	materials = {}

@@ -1,4 +1,4 @@
-# Static surface GI
+# Surface GI
 
 Use a native Lightbaker `.surfacegi` bake with 128 links per patch. Build
 with its generated `drp.settings` file and select the medium, high or ultra
@@ -39,11 +39,95 @@ The debug views `gi.direct`, `gi.indirect` and `gi.coverage` isolate the direct
 light, bounce and vertex bindings. Scene debug views bypass post-processing.
 Use the normal Scene view for comparisons with HDR and ambient occlusion.
 
+## Moving models
+
+Keep moving models out of the static bake. Attach a script like this to a
+game object with an opaque model. Each object receives light from the room
+and can reflect or block some of that light on nearby surfaces.
+
+```lua
+local gi = require("drp.gi")
+
+function init(self)
+    gi.register("#model", { albedo = vmath.vector3(0.7, 0.1, 0.05) })
+end
+
+function final(self)
+    gi.unregister("#model")
+end
+```
+
+Submit all poses once per frame from the active camera. Clear the registry
+when unloading the collection. Scripts must share the same Lua state.
+
+```lua
+local gi = require("drp.gi")
+
+function late_update(self, dt)
+    self.slots, self.waiting = gi.update(go.get_world_position())
+end
+
+function final(self)
+    gi.clear()
+end
+```
+
+Each rigid model uses one sphere. The default center is the middle of
+`model.get_aabb()` and the radius is half its longest side. Override
+`center` and `radius` in game-object coordinates if the model component
+has its own transform. The shader uses `albedo` (linear RGB, default 0.72)
+for reflected light. Set it to match the model's color. Registering the
+same component again replaces its settings.
+
+The collection shares **eight spheres**. A higher `priority` wins first,
+then larger apparent size from the camera. Active models get a 15% score
+bonus to reduce swapping. `gi.update` returns the number of spheres used
+and the number of models waiting. Waiting models can still cast and receive
+live shadows, but lack their own bounced light and baked direct lighting.
+They can appear black in deep shade.
+
+Set `drp.gi_reflect` or `drp.gi_block` to 0 to disable reflection or indirect
+occlusion. Both default to 1. In a script, send
+`msg.post("@render:", "gi_lighting", { reflect = false, block = true })`
+to isolate occlusion. This also resets any omitted light group overrides.
+Direct shadows and light received by the moving model remain active.
+
+## Animated models
+
+Use `/drp/features/gi/compat_skinned.material` on an opaque skinned glTF
+model. Pass a table of spheres fitted to its joints. This example assumes
+a model two units tall with joints named spine and head. Adjust the centers
+and sizes in joint space for your skeleton.
+
+```lua
+local rig = {
+    extent = 2,
+    far = 1,
+    bones = {
+        { name = "spine", offset = vmath.vector3(), radius = 0.4, coarse = 0.5, reach = 1.3 },
+        { name = "head", offset = vmath.vector3(), radius = 0.3, reach = 0.7 },
+    },
+}
+gi.register("#model", { rig = rig, priority = 1 })
+```
+
+`extent` is the character height in model space. `rig.far` counts how many
+leading spheres remain in the lower detail fit. Give each of those a
+`coarse` radius to cover the missing limbs. `reach` controls how far a
+joint lights the skin. The physical radius controls blocking. A rig needs
+one to eight spheres. Its joints share one owner to avoid self-occlusion.
+
+The full fit fades to the coarse fit between 3.75 and 7 character heights
+from the camera. Override these distances with `near` and `far` in the
+registration options. The registry reserves room for each selected model's
+minimum fit before adding detailed limbs.
+
 ## Limits
 
 One static collection is supported. Use opaque or masked DRP materials or
-conventional opaque glTF models. Moving and skinned receivers, transparent
-GI, streaming and adaptive reconstruction are outside this version.
+conventional opaque glTF models. Moving objects use local approximations
+and do not change the baked links between static surfaces. Transparent GI,
+streaming and adaptive reconstruction are outside this version.
 
 Use the original collection for a low-profile or compatibility build. The
 generated collection omits lights that Lightbaker folded into the bake.

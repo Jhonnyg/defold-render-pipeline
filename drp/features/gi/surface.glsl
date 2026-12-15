@@ -7,7 +7,7 @@ vec3 gi_weights(float f)
     return vec3(0.5*(1.0-f)*(1.0-f),0.5+f*(1.0-f),0.5*f*f);
 }
 
-void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, uint anchor)
+void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor)
 {
     if (anchor == 0u || var_gi.a < 0.999) return;
     uint start = graph[28];
@@ -53,6 +53,7 @@ void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, uint 
             fixedSum += w * light_data[gi_direct_base() + id].rgb;
             weight += w;
         }
+        anchor = center + 1u;
         bounce = sum/weight;
         direct = fixedSum/weight;
         return;

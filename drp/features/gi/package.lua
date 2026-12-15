@@ -1,5 +1,6 @@
 -- Native Lightbaker packages contain little-endian DGI4 data in independently
 -- compressed DGZ1 blocks. Keep only the most recently decoded block in Lua.
+local layout = require("drp.features.gi.config")
 local native = require("drp.internal.native")
 local M = {}
 local BLOCK = 256 * 1024
@@ -78,13 +79,14 @@ local function validate(data, size, read, limits)
 		rows > 0 and rows <= 65536 and graph(3) == 0 and graph(4) == n and graph(30) == 1 and
 		samples == n*104, "unsupported GI graph")
 	-- Scratch holds the sources, 128-source reductions, group means, then
-	-- one indirect and one fixed direct result per patch (all vec4).
-	local scratch = 16*(3*n + math.ceil(n / 128) + groups)
+	-- one indirect and one fixed direct result per patch, followed by proxy lobes.
+	local scratch = 16*(3*n + math.ceil(n / 128) + groups + layout.max_proxies * layout.vectors_per_proxy)
 	local limit = limits.max_storage_buffer_range
 	assert(not limit or limit == 0 or math.max(words*4, samples*4, scratch) <= limit,
 		"GI data exceeds the device storage buffer limit")
 	data.n, data.groups, data.rows = n, groups, rows
-	data.bytes = (words + samples)*4 + scratch
+	-- The compaction pass emits a count followed by at most one id per patch.
+	data.bytes = (words + samples)*4 + scratch + 4*(n + 1)
 	data.shadow_scale = shadow_scale(graph)
 
 	-- Each patch has 128 packed links with four extra bits per group id.
@@ -154,12 +156,16 @@ local function load(data, path, limits)
 	for _, key in ipairs({ "max_compute_workgroup_size_x", "max_compute_workgroup_invocations" }) do
 		assert(not limits[key] or limits[key] >= 128, "GI needs a 128-lane workgroup")
 	end
+	-- actors.cp reduces four shared vec4 arrays across 128 lanes.
+	assert(not limits.max_compute_shared_memory_size or limits.max_compute_shared_memory_size >= 8192,
+		"GI needs 8 KiB of compute shared memory")
 	local bytes = assert(sys.load_resource(path), "cannot load " .. path .. " (check custom_resources)")
 	local size, read = blocks(bytes)
 	local graph, samples, scratch = validate(data, size, read, limits)
 	upload(data, 6, graph, read, 16)
 	upload(data, 7, samples, read, 16 + graph)
 	allocate(data, 8, scratch, native.BUFFER_USAGE_DYNAMIC_DRAW)
+	allocate(data, 9, 4*(data.n + 1), native.BUFFER_USAGE_DYNAMIC_DRAW)
 end
 
 -- The returned owner retains no compressed data or Lua graph copy.
