@@ -5,6 +5,7 @@ and a C++11 compiler:
 
 ```sh
 luajit tests/run.lua
+luajit tests/gi_package_spec.lua
 python3 tests/compatibility_spec.py
 c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
