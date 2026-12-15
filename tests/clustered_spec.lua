@@ -8,6 +8,7 @@ function M.run()
 	local width, height = 960, 640
 	local camera_near = 0.1
 	local build_resources = "1"
+	local gi_path
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute
@@ -23,6 +24,7 @@ function M.run()
 	}
 	_G.sys = {
 		get_config = function(name, default)
+			if name == "drp.gi_path" then return gi_path or default end
 			return name == "drp.clustered_resources" and build_resources or default
 		end,
 		get_config_number = function(_, default) return default end,
@@ -30,6 +32,7 @@ function M.run()
 	}
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
 	_G.vmath = {
+		matrix4_orthographic = function() return projection end,
 		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
 		matrix4 = function(value)
 			local copy = {}; for key, item in pairs(value or {}) do copy[key] = item end; return copy
@@ -42,9 +45,10 @@ function M.run()
 		get_window_width = function() return width end,
 		get_window_height = function() return height end,
 		set_compute = function(name) selected_compute = name end,
-		dispatch_compute = function(x, y, z)
+		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
-			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z }
+			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
+				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
 		end,
 	}, { __index = function() return function() end end })
 	_G.camera = {
@@ -75,6 +79,11 @@ function M.run()
 		local _, err = pipeline.begin_frame(1 / 60, width, height)
 		assert(not err, err)
 		assert(pipeline.render())
+		if build_resources == "0" then
+			assert(not pipeline.get_feature_diagnostics("clustered"))
+			assert(not pipeline.get_feature_diagnostics("gi"))
+			return
+		end
 		return assert(pipeline.get_feature_diagnostics("clustered"))
 	end
 	local function count_buffers()
@@ -180,6 +189,10 @@ function M.run()
 	build_resources = "1"
 	_G.hash = function(value) return value end
 	local target_alive, scene_draws, resolves = false, {}, 0
+	drp_native.submit_fullscreen = function(path)
+		assert(path == "/drp/features/hdr/tonemap.materialc")
+		return true
+	end
 	render.render_target = function() assert(not target_alive); target_alive = true; return "hdr-target" end
 	render.delete_render_target = function() assert(target_alive); target_alive = false end
 	render.draw = function(predicate, options)
@@ -192,21 +205,95 @@ function M.run()
 		end
 	end
 	assert(pipeline.initialize({ quality = "medium", capabilities = { features = { float_render_targets = true } } }))
-	pipeline.on_message("drp_hdr_presenter", { loaded = true }, "hdr-test")
+	assert(pipeline.set_runtime_overrides({ post = { gtao = false } }))
 	frame()
 	assert(target_alive and resolves == 1)
 	assert(pipeline.get_feature_diagnostics("hdr").available)
-	assert(pipeline.set_runtime_overrides({ rendering = { hdr = false } }))
+	assert(pipeline.set_runtime_overrides({ rendering = { hdr = false }, post = { gtao = false } }))
 	scene_draws = {}; frame()
 	assert(not target_alive and resolves == 1)
 	for _, draw in ipairs(scene_draws) do assert(draw.linear == 0) end
-	assert(pipeline.set_runtime_overrides({ rendering = { hdr = true } }))
+	assert(pipeline.set_runtime_overrides({ rendering = { hdr = true }, post = { gtao = false } }))
 	assert(pipeline.set_quality("low"))
 	scene_draws = {}; frame()
 	assert(target_alive and resolves == 2, "HDR must also work with forward material overrides")
-	pipeline.on_message("drp_hdr_presenter", { loaded = false }, "hdr-test")
 	pipeline.finalize()
 	assert(not target_alive)
+
+	-- Drive static GI through the real renderer and clustered dispatch.
+	-- The loader has its own binary fixtures in gi_package_spec.lua.
+	local reader = require("drp.features.gi.package")
+	local load = reader.load
+	local targets, materials, fail_spot = {}, {}, false
+	local gi_settings, shadow_scale
+	reader.load = function(path)
+		assert(path == "/gallery.giz")
+		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = 0, shadow_scale = 1/256, bytes = 48 }
+		for i = 6, 8 do data.buffers[i] = drp_native.create_storage_buffer(16) end
+		return data
+	end
+	render.render_target = function(name, attachments)
+		assert(not targets[name] and attachments[graphics.BUFFER_TYPE_DEPTH_BIT])
+		if fail_spot and name == "drp_gi_spot" then return nil end
+		targets[name] = attachments[graphics.BUFFER_TYPE_COLOR0_BIT].width
+		return name
+	end
+	render.delete_render_target = function(name) assert(targets[name]); targets[name] = nil end
+	render.set_projection = function(p)
+		if p.m00 == 1/256 then shadow_scale = p.m00 end
+	end
+	render.enable_material = function(name) materials[name] = true end
+	render.draw = function(_, options)
+		if options and options.constants then gi_settings = options.constants.gi_settings end
+	end
+	drp_native.submit_fullscreen = nil
+	local function start()
+		assert(pipeline.initialize({ quality = "medium" }))
+	end
+	start()
+	assert(not pipeline.get_feature_diagnostics("gi"))
+	assert(frame().depth_range_culling and not next(targets))
+	pipeline.finalize()
+
+	gi_path = "/gallery.giz"
+	fail_spot = true
+	start()
+	assert(pipeline.get_feature_diagnostics("gi").reason:find("spot"))
+	assert(not next(targets) and count_buffers() == 0)
+	assert(frame().depth_range_culling)
+	pipeline.finalize()
+
+	fail_spot = false
+	start()
+	assert(targets.drp_gi_sun == 2048 and targets.drp_gi_spot == 1024)
+	assert(pipeline.set_runtime_overrides({ lighting = { gi_filter = true } }))
+	pipeline.on_message("gi_lighting", { base = 0, a = 2, b = 0.25 })
+	local cluster = frame()
+	assert(not cluster.depth_range_culling and shadow_scale)
+	assert(materials.drp_gi_model and materials.drp_gi_opaque and materials.drp_gi_mask)
+	assert(materials.drp_gi_spot_mask and materials.drp_gi_depth_opaque)
+	assert(gi_settings.x == 1 and gi_settings.z == 1 and gi_settings.w == 1)
+	local last = #calls
+	assert(calls[last - 3].name == "drp_gi_sources" and calls[last - 3].x == 313)
+	assert(calls[last - 2].name == "drp_gi_groups" and calls[last - 2].x == 3)
+	local gather = calls[last - 1]
+	assert(gather.name == "drp_gi_gather" and gather.x == 32768 and gather.y == 2)
+	assert(gather.gains.x == 0 and gather.gains.y == 2 and gather.gains.z == 0.25)
+	assert(calls[last].name == "drp_gi_filter")
+	pipeline.on_message("gi_lighting", {})
+	assert(pipeline.set_runtime_overrides({ lighting = { gi_enabled = false } }))
+	materials = {}
+	frame()
+	assert(gi_settings.x == 0 and gi_settings.w == 0)
+	assert(calls[#calls].name == "drp_gi_gather" and calls[#calls].gains.y == 1)
+	assert(materials.drp_gi_spot_opaque and materials.drp_gi_depth_mask and materials.drp_gi_opaque)
+	assert(pipeline.set_quality("low"))
+	materials = {}
+	frame()
+	assert(#calls == 0 and not materials.drp_gi_opaque and not materials.drp_gi_depth_mask)
+	pipeline.finalize()
+	assert(not next(targets) and count_buffers() == 0)
+	reader.load = load
 
 	for _, name in ipairs({ "sys", "graphics", "vmath", "render", "camera", "drp_native", "hash" }) do
 		_G[name] = saved[name]

@@ -17,6 +17,12 @@ The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,
 and resize/profile transitions with mocked rendering and native APIs.
 
+The GI package checks use synthetic DGI4 blocks for malformed offsets,
+prebound and hashed vertex lookups, multi-block uploads and cleanup after
+failed allocations. The clustered tests exercise GI dispatch, fixed light
+gains, shadow target cleanup and the forward fallback. Use a real native
+bake for a separate engine check of zlib decoding and shader output.
+
 The C++ fixture includes the actual GLSL geometry helpers through a small
 vector adapter. It checks the spotlight false-negative regression, 20,000
 boxes containing known illuminated points, and perspective/orthographic ray

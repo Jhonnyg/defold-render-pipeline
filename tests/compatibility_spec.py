@@ -39,8 +39,10 @@ class CompatibilityExport(unittest.TestCase):
             # from both renderer paths and the unchanged model material slots.
             visited = set()
             def visit(path):
-                if path in visited or path.startswith("/defold-pbr/"):
+                # Engine and library resources are mounted outside the export.
+                if path in visited or path.startswith(("/builtins/", "/defold-pbr/")):
                     return
+                self.assertFalse(path.startswith("/drp/features/gi/"), path)
                 visited.add(path)
                 self.assertFalse(path.endswith((".compute", ".cp")), path)
                 text = (output / path.lstrip("/")).read_text()

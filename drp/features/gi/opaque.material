@@ -1,0 +1,53 @@
+name: "drp_gi_opaque"
+tags: "drp_gi_opaque"
+vertex_program: "/drp/features/gi/receiver.vp"
+fragment_program: "/drp/features/gi/opaque.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+vertex_constants { name: "mtx_worldview" type: CONSTANT_TYPE_WORLDVIEW }
+vertex_constants { name: "mtx_view" type: CONSTANT_TYPE_VIEW }
+vertex_constants { name: "mtx_proj" type: CONSTANT_TYPE_PROJECTION }
+vertex_constants { name: "mtx_normal" type: CONSTANT_TYPE_NORMAL }
+fragment_constants {
+  name: "cluster_projection"
+  type: CONSTANT_TYPE_USER
+}
+fragment_constants {
+  name: "cluster_grid"
+  type: CONSTANT_TYPE_USER
+  value { x: 10.0 y: 7.0 z: 16.0 w: 64.0 }
+}
+fragment_constants {
+  name: "cluster_screen"
+  type: CONSTANT_TYPE_USER
+  value { x: 960.0 y: 640.0 z: 96.0 w: 0.010416667 }
+}
+fragment_constants {
+  name: "cluster_z_params"
+  type: CONSTANT_TYPE_USER
+  value { x: 0.1 y: 1000.0 }
+}
+fragment_constants {
+  name: "cluster_debug"
+  type: CONSTANT_TYPE_USER
+  value { x: 0.0 }
+}
+samplers { name: "PbrMetallicRoughness_baseColorTexture" wrap_u: WRAP_MODE_REPEAT wrap_v: WRAP_MODE_REPEAT filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+samplers { name: "PbrMetallicRoughness_metallicRoughnessTexture" wrap_u: WRAP_MODE_REPEAT wrap_v: WRAP_MODE_REPEAT filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+samplers { name: "PbrMaterial_normalTexture" wrap_u: WRAP_MODE_REPEAT wrap_v: WRAP_MODE_REPEAT filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+samplers { name: "PbrMaterial_occlusionTexture" wrap_u: WRAP_MODE_REPEAT wrap_v: WRAP_MODE_REPEAT filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+samplers { name: "PbrMaterial_emissiveTexture" wrap_u: WRAP_MODE_REPEAT wrap_v: WRAP_MODE_REPEAT filter_min: FILTER_MODE_MIN_LINEAR_MIPMAP_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+fragment_constants { name: "drp_output_settings" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "drp_ao_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "drp_ao_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "drp_ao_texture"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+vertex_constants { name: "gi_lookup" type: CONSTANT_TYPE_USER }
+vertex_constants { name: "gi_world" type: CONSTANT_TYPE_WORLD }
+fragment_constants { name: "gi_settings" type: CONSTANT_TYPE_USER }
+samplers { name: "gi_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_spot_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }

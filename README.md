@@ -82,6 +82,10 @@ depth of field and temporal settings still describe future rendering intent.
 See [HDR setup and controls](drp/features/hdr/README.md) and
 [GTAO setup and controls](drp/features/gtao/README.md).
 
+For baked collections, [static surface GI](drp/features/gi/README.md) adds
+diffuse bounce, adjustable fixed lights and shadow maps for the first live
+sun and spotlight. Lightbaker's generated settings activate it.
+
 Devices without compute/SSBO support need a **compatibility build**: Defold loads
 render and model shader resources before the Lua quality fallback can run.
 Generate a separate source tree that preserves scene and material paths:

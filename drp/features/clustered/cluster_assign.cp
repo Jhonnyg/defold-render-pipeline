@@ -174,9 +174,10 @@ void main()
     // The depth-range pass records every visible opaque, masked, and
     // transparent fragment. Clusters outside the tile's complete min/max span
     // cannot contribute to any fragment shaded this frame.
-    bool active_cluster = depth_bits.x != 0xffffffffu &&
+    // A pass without tile depths must assign lights across the full frustum.
+    bool active_cluster = cluster_limits.w > 0.5 || (depth_bits.x != 0xffffffffu &&
         bounds.maximum.w >= uintBitsToFloat(depth_bits.x) &&
-        bounds.minimum.w <= uintBitsToFloat(depth_bits.y);
+        bounds.minimum.w <= uintBitsToFloat(depth_bits.y));
     if (!active_cluster)
     {
         if (lane == 0u)

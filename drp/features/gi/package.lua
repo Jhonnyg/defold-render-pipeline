@@ -32,6 +32,9 @@ local function blocks(bytes)
 			data = assert(zlib.inflate(bytes:sub(first, last)), "cannot inflate GI block")
 			assert(#data == math.min(BLOCK, size - (index - 1)*BLOCK), "incorrect GI block size")
 			cached = index
+			-- Large temporary strings can otherwise accumulate through the
+			-- entire upload. Give the incremental collector time between batches.
+			if index % 8 == 0 then collectgarbage("step", BLOCK / 1024) end
 		end
 		return data, offset % BLOCK
 	end

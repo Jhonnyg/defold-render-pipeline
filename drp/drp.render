@@ -14,3 +14,14 @@ render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_m
 render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }
 render_resources { name: "drp_gtao_blur" path: "/drp/features/gtao/blur.material" }
 render_resources { name: "drp_debug_view" path: "/drp/debug/view.material" }
+render_resources { name: "drp_gi_gather" path: "/drp/features/gi/gather.compute" }
+render_resources { name: "drp_gi_filter" path: "/drp/features/gi/filter.compute" }
+render_resources { name: "drp_gi_groups" path: "/drp/features/gi/groups.compute" }
+render_resources { name: "drp_gi_sources" path: "/drp/features/gi/sources.compute" }
+render_resources { name: "drp_gi_depth_mask" path: "/drp/features/gi/depth_mask.material" }
+render_resources { name: "drp_gi_depth_opaque" path: "/drp/features/gi/depth_opaque.material" }
+render_resources { name: "drp_gi_mask" path: "/drp/features/gi/mask.material" }
+render_resources { name: "drp_gi_model" path: "/drp/features/gi/model.material" }
+render_resources { name: "drp_gi_opaque" path: "/drp/features/gi/opaque.material" }
+render_resources { name: "drp_gi_spot_mask" path: "/drp/features/gi/spot_mask.material" }
+render_resources { name: "drp_gi_spot_opaque" path: "/drp/features/gi/spot_opaque.material" }
