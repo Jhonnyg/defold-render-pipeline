@@ -248,6 +248,8 @@ local function control_snapshot(context)
 		local feature = record.feature
 		if not diagnostics[feature] then
 			diagnostics[feature] = features.get_diagnostics(feature) or {}
+			-- Send an optional summary once, on this feature's first control.
+			record.feature_note = diagnostics[feature].debug_note
 		end
 		local info = diagnostics[feature]
 		local supported, reason = features.is_supported(feature, state.capabilities)

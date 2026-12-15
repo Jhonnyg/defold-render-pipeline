@@ -4,7 +4,7 @@ local character = require("drp.features.gi.character")
 local M = {}
 local LIMIT = require("drp.features.gi.config").max_proxies
 local entries, candidates = {}, {}
-local next_owner, previous_count = 0, 0
+local next_owner, submitted = 0, false
 
 local function find(url)
 	for i, entry in ipairs(entries) do
@@ -89,7 +89,7 @@ end
 
 --- Submit one coherent set after movement. Returns slots used and actors waiting.
 function M.update(eye)
-	if #entries == 0 and previous_count == 0 then return 0, 0 end
+	if #entries == 0 and not submitted then return 0, 0 end
 	for i = #entries, 1, -1 do
 		local entry = entries[i]
 		if go.exists(entry.root) then
@@ -132,18 +132,19 @@ function M.update(eye)
 			if entry.active then selected = selected + 1 end
 		end
 	end
-	if #actors > 0 or previous_count > 0 then
-		msg.post("@render:", "gi_proxies", { actors = actors })
+	local waiting = #entries - selected
+	if #entries > 0 or submitted then
+		msg.post("@render:", "gi_proxies", { actors = actors, waiting = waiting })
 	end
-	previous_count = #actors
-	return previous_count, #entries - selected
+	submitted = #entries > 0
+	return #actors, waiting
 end
 
 --- Release the collection's actors and clear any residual lighting.
 function M.clear()
 	entries, candidates = {}, {}
-	if previous_count > 0 then msg.post("@render:", "gi_proxies", { actors = {} }) end
-	next_owner, previous_count = 0, 0
+	if submitted then msg.post("@render:", "gi_proxies", { actors = {} }) end
+	next_owner, submitted = 0, false
 end
 
 return M

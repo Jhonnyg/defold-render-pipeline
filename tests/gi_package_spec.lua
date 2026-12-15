@@ -5,19 +5,20 @@ end
 
 -- One patch with one binding row. A large surface hash optionally forces
 -- the graph across a block boundary, with the samples in the final block.
-local function fixture(prebound, mask, change)
-	local surface = prebound and 183 or 188
+local function fixture(prebound, mask, change, vertices)
+	vertices = prebound and 0 or vertices or 1
+	local surface = prebound and 183 or 185 + 3*vertices
 	local lighting = surface + 16 + mask
 	local words = lighting + 44
 	local fields = {
 		[0] = 0x33305453, [1] = 1, [2] = 1, [4] = 1, [5] = 32, [6] = 34,
 		[10] = 178, [11] = 162, [12] = 182, [16] = 183, [17] = prebound and 183 or 185,
 		[19] = prebound and 42 or 0x3f800000, [23] = 0xc2800000, [26] = 0x41200000,
-		[27] = prebound and 0 or 1, [28] = surface, [29] = mask, [30] = 1, [31] = lighting,
+		[27] = vertices, [28] = surface, [29] = mask, [30] = 1, [31] = lighting,
 		[33] = 1, [178] = 0xffff0000, [surface+3] = 0x3f800000,
 		[surface+5+mask] = 1, [lighting] = 0x40c00000,
 	}
-	if not prebound then fields[184] = 1 end
+	if not prebound then fields[184] = vertices end
 	for k, v in pairs(change or {}) do fields[k] = v end
 	local graph = {}
 	for i = 0, words - 1 do graph[#graph + 1] = word(fields[i] or 0) end
@@ -66,7 +67,7 @@ local function verify(prebound, mask)
 	local data = reader.load(path)
 	assert(data.n == 1 and data.groups == 1 and data.rows == 1)
 	assert(data.binding_tag == (prebound and 42 or 0))
-	assert(data.shadow_scale == 1/256)
+	assert(data.shadow_scale == 1/256 and not data.edge_hints)
 	assert(live[data.buffers[6]].data == graph and live[data.buffers[7]].data == samples)
 	local scratch = 80 + 8*28*16
 	assert(live[data.buffers[8]].size == scratch and live[data.buffers[9]].size == 8)
@@ -77,6 +78,26 @@ local function verify(prebound, mask)
 end
 verify(true, 0)
 verify(false, 65535)
+
+-- Only bytes 128..254 describe edge lengths. A prebound mesh has no
+-- vertex records, even if a surface word happens to carry this byte.
+for _, hint in ipairs({ 0, 1, 127, 128, 223, 254, 255 }) do
+	resource = fixture(false, 0, { [187] = hint * 0x1000000 + 0x7fffff })
+	local data = reader.load(path)
+	assert(data.edge_hints == (hint >= 128 and hint < 255))
+	reader.release(data)
+end
+
+-- The normal of the last record lands just inside the next DGZ1 block.
+-- A tag in the position word must never be treated as an edge length.
+local count = 21783
+local last = 185 + 3*(count - 1)
+for _, hint in ipairs({ 0, 223 }) do
+	resource = fixture(false, 0, { [last] = 0xdf000000, [last+2] = hint * 0x1000000 }, count)
+	local data = reader.load(path)
+	assert(data.edge_hints == (hint == 223))
+	reader.release(data)
+end
 
 local function reject(bytes, reason, limits)
 	resource, allocations = bytes, 0

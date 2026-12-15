@@ -1,5 +1,9 @@
 out highp vec4 var_gi;
+#ifdef GI_ADAPTIVE
+out highp vec4 var_fixed;
+#else
 out highp vec3 var_fixed;
+#endif
 out highp vec3 var_world;
 #ifndef EDITOR
 #include "/drp/features/gi/graph.glsl"
@@ -21,6 +25,9 @@ uint gi_find_row(vec3 p, vec3 n)
     uint bucket = graph[16] + (gi_hash(xy,xyz.z) & graph[18]);
     uint row = 0u;
     float best = 0.65;
+#ifdef GI_ADAPTIVE
+    uint hint = 0u;
+#endif
     for (uint j=graph[bucket];j<graph[bucket+1u];++j) {
         uint i = graph[17] + j*3u;
         if (graph[i]!=xy || (graph[i+1u]&65535u)!=xyz.z) continue;
@@ -29,10 +36,19 @@ uint gi_find_row(vec3 p, vec3 n)
         float score = dot(n,normal);
         if (score>best) {
             best = score;
+#ifdef GI_ADAPTIVE
+            hint = packedNormal >> 24u;
+#endif
             uint index = graph[i+1u] >> 16u;
             row = index < uint(gi_lookup.y) ? graph[10] + 4u*index : 0u;
         }
     }
+#ifdef GI_ADAPTIVE
+    // Lightbaker stores the longest incident edge in 1/32-cell units.
+    // The high byte of legacy normals and missing rows never qualifies.
+    if (row != 0u && hint >= 128u && hint < 255u && float(255u - hint) <= gi_lookup.z * 32.0)
+        var_fixed.w = 1.0;
+#endif
     return row;
 }
 
@@ -68,6 +84,9 @@ void main()
     gltf_vertex_main();
     var_gi = vec4(0.0);
     var_fixed.rgb = vec3(0.0);
+#ifdef GI_ADAPTIVE
+    var_fixed.w = 0.0;
+#endif
     var_world = vec3(0.0);
 #ifndef EDITOR
 #ifdef PBR_SKINNED
@@ -79,6 +98,9 @@ void main()
     uint row = gi_lookup.x > 0.0 ? gi_prebound_row() :
         gi_find_row(var_world, transpose(mat3(mtx_view))*var_normal);
     var_gi = gi_receiver(row);
+#ifdef GI_ADAPTIVE
+    if (var_gi.a < 0.999) var_fixed.w = 0.0;
+#endif
     // A centered rigid model owns its proxy even when two spheres touch.
     if (row == 0u) {
         for (uint i = 0u; i < uint(gi_lookup.w); ++i) {

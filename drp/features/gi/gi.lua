@@ -11,6 +11,7 @@ local M = {
 	requirements = { "compute_shaders", "storage_buffers", "clustered_resources", "float_render_targets" },
 }
 local SUN_SIZE, SPOT_SIZE = 2048, 1024
+local MAX_EDGE = 127 / 32
 local state = {}
 
 function M.finalize()
@@ -98,7 +99,7 @@ local function valid_actor(actor)
 		and type(owner) == "number" and owner == math.floor(owner) and owner > 0 and owner <= 16777216
 end
 
-local function set_proxies(actors)
+local function set_proxies(actors, waiting)
 	if type(actors) ~= "table" or #actors > MAX_PROXIES then return end
 	-- Validate the whole pose before replacing any slots.
 	for i = 1, #actors do
@@ -116,12 +117,13 @@ local function set_proxies(actors)
 		state.support[i] = vmath.vector4(inv, weight, score, owner)
 	end
 	state.count = #actors
+	state.waiting = type(waiting) == "number" and waiting >= 0 and waiting < math.huge and math.floor(waiting) or 0
 end
 
 -- Both messages replace their entire previous value, including on unload.
 function M.on_message(_, id, message)
 	if id == hash("gi_proxies") and state.data then
-		set_proxies(message.actors)
+		set_proxies(message.actors, message.waiting)
 	elseif id == hash("gi_lighting") then
 		state.override = message
 	end
@@ -137,6 +139,9 @@ function M.begin_frame(context)
 	local override = state.override or {}
 	state.enabled = settings.gi_enabled ~= false
 	state.surface = settings.gi_surface ~= false
+	state.edge_limit = settings.gi_edge_limit or 1
+	state.adaptive = state.surface and settings.gi_adaptive == true and state.edge_limit > 0
+		and state.data ~= nil and state.data.edge_hints
 	state.filter = state.surface and settings.gi_filter == true
 	state.reflection = override.reflect ~= false and settings.gi_reflect ~= false
 	state.blocking = override.block ~= false and settings.gi_block ~= false
@@ -222,14 +227,15 @@ function M.prepare_scene(context, pass)
 	if not state.ready or pass.lighting_path ~= "clustered" then return end
 	local data = state.data
 	local view = context.debug and context.debug.view
-	local mode = view == "gi.indirect" and 1 or view == "gi.coverage" and 2 or 0
+	local mode = view == "gi.indirect" and 1 or view == "gi.coverage" and 2 or view == "gi.receivers" and 3 or 0
 	local strength = state.enabled and view ~= "gi.direct" and state.strength or 0
-	local filter = state.filter and strength > 0 and mode ~= 2
+	local filter = state.filter and strength > 0 and mode < 2
 
 	-- The generated collection omits fixed lights. Keep their direct term
 	-- and both shadow maps even when the diffuse bounce is disabled.
 	solve(data, filter)
-	pass.constants.gi_lookup = vmath.vector4(data.binding_tag, data.rows, 0, state.count)
+	pass.gi_adaptive = state.adaptive
+	pass.constants.gi_lookup = vmath.vector4(data.binding_tag, data.rows, state.adaptive and state.edge_limit or 0, state.count)
 	pass.constants.gi_motion = vmath.vector4(state.count, state.reflection and 1 or 0, state.blocking and 1 or 0, 0)
 	pass.constants.gi_settings = vmath.vector4(strength, mode, state.surface and 1 or 0, filter and 1 or 0)
 	pass.textures[#pass.textures + 1] = {
@@ -260,6 +266,12 @@ function M.get_properties()
 			default = config.boolean("drp.gi_enabled", true), ui = { label = "Diffuse bounce" } },
 		{ id = "surface", type = "boolean", path = "lighting.gi_surface", diagnostic_key = "surface",
 			default = config.boolean("drp.gi_surface", true), ui = { label = "Surface receivers" } },
+		{ id = "adaptive", type = "boolean", path = "lighting.gi_adaptive", diagnostic_key = "adaptive",
+			default = config.boolean("drp.gi_adaptive", false), ui = { label = "Adaptive receivers" } },
+		{ id = "edge_limit", type = "number", path = "lighting.gi_edge_limit", diagnostic_key = "edge_limit",
+			default = math.min(MAX_EDGE, gain(config.string("drp.gi_edge_limit", "1"))),
+			limits = { min = 0, max = MAX_EDGE },
+			ui = { label = "Max edge (cells)", min = 0, max = MAX_EDGE, step = 1/32 } },
 		{ id = "filter", type = "boolean", path = "lighting.gi_filter", diagnostic_key = "filter",
 			default = config.boolean("drp.gi_filter", false), ui = { label = "Smooth patches" } },
 		{ id = "reflect", type = "boolean", path = "lighting.gi_reflect", diagnostic_key = "reflect",
@@ -277,6 +289,8 @@ function M.get_debug_views()
 	return {
 		{ id = "gi.direct", label = "Direct only", kind = "scene", description = "Shadows and fixed lights without bounce." },
 		{ id = "gi.indirect", label = "Indirect diffuse", kind = "scene", description = "Diffuse bounce after surface color and AO." },
+		{ id = "gi.receivers", label = "GI receivers", kind = "scene",
+			description = "Green patches, yellow adaptive, blue fallback, red unbound." },
 		{ id = "gi.coverage", label = "GI bindings", kind = "scene", description = "Green marks bound vertices. Pink marks misses." },
 	}
 end
@@ -290,11 +304,15 @@ end
 
 function M.get_diagnostics()
 	local data = state.data or {}
+	local proxies, waiting = state.count or 0, state.waiting or 0
+	local note = ("GI proxies %d/%d  |  %d models waiting"):format(proxies, MAX_PROXIES, waiting)
 	return {
+		debug_note = note, adaptive = state.adaptive, edge_limit = state.edge_limit, edge_hints = data.edge_hints,
 		available = state.pass ~= nil, reason = state.reason,
 		enabled = state.enabled, surface = state.surface, filter = state.filter, strength = state.strength,
 		base = state.gains and state.gains.x, a = state.gains and state.gains.y, b = state.gains and state.gains.z,
-		proxies = state.count or 0, reflect = state.reflection, block = state.blocking,
+		proxies = proxies, proxy_limit = MAX_PROXIES, waiting = waiting,
+		reflect = state.reflection, block = state.blocking,
 		patches = data.n, groups = data.groups, buffer_bytes = data.bytes, prebound = (data.binding_tag or 0) > 0,
 	}
 end

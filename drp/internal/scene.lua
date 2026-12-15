@@ -111,7 +111,7 @@ local function draw_models(pass)
 	-- require its shading contract. The imported factors/textures stay intact.
 	local material
 	if pass.surface_gi then
-		material = "drp_gi_model"
+		material = pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model"
 	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end
@@ -138,8 +138,8 @@ function M.render(context, pass)
 	local opaque_material = not clustered and "drp_compat_opaque" or nil
 	local mask_material = not clustered and "drp_compat_mask" or nil
 	if pass.surface_gi then
-		opaque_material = "drp_gi_opaque"
-		mask_material = "drp_gi_mask"
+		opaque_material = pass.gi_adaptive and "drp_gi_adaptive_opaque" or "drp_gi_opaque"
+		mask_material = pass.gi_adaptive and "drp_gi_adaptive_mask" or "drp_gi_mask"
 	end
 	local transparent_material = not clustered and "drp_compat_transparent" or nil
 

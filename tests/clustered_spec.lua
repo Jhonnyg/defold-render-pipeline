@@ -8,7 +8,7 @@ function M.run()
 	local width, height = 960, 640
 	local camera_near = 0.1
 	local build_resources = "1"
-	local gi_path
+	local gi_path, launch_view, draw_gui
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute
@@ -24,6 +24,8 @@ function M.run()
 	}
 	_G.sys = {
 		get_config = function(name, default)
+			if name == "drp.debug_view" then return launch_view or default end
+			if name == "drp.draw_gui" then return draw_gui or default end
 			if name == "drp.gi_path" then return gi_path or default end
 			return name == "drp.clustered_resources" and build_resources or default
 		end,
@@ -227,10 +229,12 @@ function M.run()
 	local reader = require("drp.features.gi.package")
 	local load = reader.load
 	local targets, materials, fail_spot = {}, {}, false
-	local gi_settings, gi_motion, shadow_scale
+	local gi_settings, gi_motion, shadow_scale, lookup
+	local hints, binding_tag = true, 0
+	local ui_draws = {}
 	reader.load = function(path)
 		assert(path == "/gallery.giz")
-		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = 0, shadow_scale = 1/256, bytes = 64 }
+		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = binding_tag, edge_hints = hints, shadow_scale = 1/256, bytes = 64 }
 		for i = 6, 9 do data.buffers[i] = drp_native.create_storage_buffer(16) end
 		return data
 	end
@@ -245,8 +249,10 @@ function M.run()
 		if p.m00 == 1/256 then shadow_scale = p.m00 end
 	end
 	render.enable_material = function(name) materials[name] = true end
-	render.draw = function(_, options)
+	render.draw = function(predicate, options)
+		if predicate == "gui" or predicate == "drp_debug_overlay" then ui_draws[#ui_draws + 1] = predicate end
 		if options and options.constants then
+			lookup = options.constants.gi_lookup
 			gi_settings, gi_motion = options.constants.gi_settings, options.constants.gi_motion
 		end
 	end
@@ -286,9 +292,40 @@ function M.run()
 	assert(calls[last].name == "drp_gi_filter" and gi_motion.x == 0)
 	assert(materials.drp_gi_receiver_skinned and materials.drp_gi_depth_skinned and materials.drp_gi_spot_skinned)
 
+	-- Default materials and GUI behavior stay unchanged until requested.
+	assert(lookup.z == 0 and not materials.drp_gi_adaptive_model)
+	assert(ui_draws[#ui_draws] == "drp_debug_overlay" and not table.concat(ui_draws):find("gui"))
+	assert(not pipeline.get_feature_diagnostics("gi").adaptive)
+	pipeline.on_message("drp_debug_command", {command="set", view="gi.receivers"})
+	pipeline.on_message("drp_debug_command", {command="set_control", id="gi.adaptive", value=true})
+	materials = {}
+	frame()
+	assert(gi_settings.y == 3 and gi_settings.w == 0 and lookup.z == 1)
+	assert(materials.drp_gi_adaptive_opaque and materials.drp_gi_adaptive_mask and materials.drp_gi_adaptive_model)
+	assert(materials.drp_gi_receiver_skinned and not materials.drp_gi_model)
+	assert(pipeline.get_feature_diagnostics("gi").adaptive)
+	assert(pipeline.set_feature_property("gi.edge_limit", 0.5))
+	frame()
+	assert(lookup.z == 0.5)
+	assert(pipeline.set_feature_property("gi.edge_limit", 4))
+	frame()
+	assert(lookup.z == 127/32)
+	assert(pipeline.set_feature_property("gi.edge_limit", 0))
+	materials = {}
+	frame()
+	assert(lookup.z == 0 and materials.drp_gi_opaque)
+	assert(pipeline.set_runtime_overrides({lighting={gi_surface=false, gi_edge_limit=1}}))
+	frame()
+	assert(lookup.z == 0 and gi_settings.z == 0)
+	pipeline.on_message("drp_debug_command", {command="reset"})
+	pipeline.on_message("drp_debug_command", {command="reset_control", id="gi.adaptive"})
+	assert(pipeline.set_feature_property("gi.surface", true))
+	frame()
+	assert(gi_settings.y == 0 and gi_settings.w == 1 and lookup.z == 0)
+
 	-- Each proxy gathers six directions before the patch filter reuses its inputs.
-	local function submit(actors, count)
-		pipeline.on_message("gi_proxies", { actors = actors })
+	local function submit(actors, count, waiting)
+		pipeline.on_message("gi_proxies", { actors = actors, waiting = waiting })
 		frame()
 		assert(pipeline.get_feature_diagnostics("gi").proxies == count and gi_motion.x == count)
 		local i = #calls
@@ -313,11 +350,14 @@ function M.run()
 	assert(submit({limb, {}}, 1).gi_poses[2].w == 42)
 	assert(submit({{sphere = ball.sphere, albedo = ball.albedo, weight = 0}}, 1).gi_poses[2].w == 42)
 	pipeline.on_message("gi_lighting", { block = false })
-	pose = submit({ball, limb, limb, limb, limb, limb, limb, limb}, 8)
+	pose = submit({ball, limb, limb, limb, limb, limb, limb, limb}, 8, 16)
+	local info = pipeline.get_feature_diagnostics("gi")
+	assert(info.waiting == 16 and info.proxy_limit == 8 and info.debug_note:find("8/8"))
 	assert(gi_motion.y == 1 and gi_motion.z == 0)
 	assert(pose.gi_poses[16].w == 7 and pose.gi_support[8].z == -0.5)
 	submit({ball, ball, ball, ball, ball, ball, ball, ball, ball}, 8)
 	submit({}, 0)
+	assert(pipeline.get_feature_diagnostics("gi").waiting == 0)
 	pipeline.on_message("gi_lighting", {})
 	assert(pipeline.set_runtime_overrides({ lighting = { gi_enabled = false } }))
 	materials = {}
@@ -331,6 +371,22 @@ function M.run()
 	assert(#calls == 0 and not materials.drp_gi_opaque and not materials.drp_gi_depth_mask)
 	pipeline.finalize()
 	assert(not next(targets) and count_buffers() == 0)
+	-- Prebound UVs and older DGI4 bakes must never select adaptive shaders.
+	hints, draw_gui = false, "1"
+	for _, tag in ipairs({0, 42}) do
+		binding_tag, launch_view = tag, "gi.receivers"
+		ui_draws, materials = {}, {}
+		start()
+		assert(pipeline.set_feature_property("gi.adaptive", true))
+		frame()
+		assert(gi_settings.y == 3 and materials.drp_gi_model and lookup.x == tag and lookup.z == 0)
+		assert(not pipeline.get_feature_diagnostics("gi").adaptive)
+		assert(table.concat(ui_draws, ",") == "gui,drp_debug_overlay")
+		pipeline.on_message("drp_debug_command", {command="reset"})
+		frame()
+		assert(gi_settings.y == 0, "launch view must only apply once")
+		pipeline.finalize()
+	end
 	reader.load = load
 
 	for _, name in ipairs({ "sys", "graphics", "vmath", "render", "camera", "drp_native", "hash" }) do

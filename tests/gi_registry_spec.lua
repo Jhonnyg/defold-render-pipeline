@@ -15,6 +15,7 @@ vmath = {
     length=function(v) return math.sqrt(vmath.length_sqr(v)) end,
 }
 local urls, positions, sent = {}, {}, {}
+local reported_waiting = 0
 msg = {
     url=function(s,p)
         if p then return p end
@@ -24,6 +25,7 @@ msg = {
     end,
     post=function(target,id,data)
         assert(target=="@render:" and id=="gi_proxies" and #data.actors<=8)
+        reported_waiting=data.waiting or 0
         sent[#sent+1]=data.actors
     end,
 }
@@ -39,7 +41,7 @@ go = {
 }
 local function update(x,expected,waiting)
     local n,w=gi.update(vec(x,0,0))
-    assert(n==expected and w==waiting)
+    assert(n==expected and w==waiting and reported_waiting==waiting)
     return sent[#sent]
 end
 positions.box=vec(1,2,3)
@@ -68,7 +70,7 @@ assert(update(0,8,2)[1].sphere.x==10)
 gi.unregister(10)
 assert(update(7.9,8,1)[1].sphere.x==7.9)
 gi.clear()
-assert(#sent[#sent]==0)
+assert(#sent[#sent]==0 and reported_waiting==0)
 -- Keep room for a cheap rigid object behind eight expensive rigs.
 local rig={far=3,extent=2,bones={}}
 for i=1,4 do

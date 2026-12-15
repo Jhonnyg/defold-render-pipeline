@@ -63,6 +63,23 @@ local function check_index(graph, first, last, count)
 	end
 end
 
+-- Only hashed bindings carry edge lengths. Stop at the first tagged normal
+-- so older DGI4 bakes can keep the smaller full-quality shaders.
+local function has_edge_hints(read, records, vertices)
+	local offset = 16 + 4*records + 11
+	local last = offset + 12*(vertices - 1)
+	while offset <= last do
+		local block, start = read(offset)
+		local stop = math.min(#block, start + 1 + last - offset)
+		for i = start + 1, stop, 12 do
+			local hint = string.byte(block, i)
+			if hint >= 128 and hint < 255 then return true end
+		end
+		offset = offset + 12 * math.ceil((stop - start) / 12)
+	end
+	return false
+end
+
 local function validate(data, size, read, limits)
 	local header = read(0)
 	assert(header:sub(1, 4) == "DGI4", "unsupported GI version (expected DGI4)")
@@ -102,7 +119,7 @@ local function validate(data, size, read, limits)
 
 	local vertices = graph(27)
 	local surface = lookup
-	data.binding_tag = 0
+	data.binding_tag, data.edge_hints = 0, false
 	if vertices == 0 then
 		-- Prebound meshes carry the one-based row and bake tag in UV1.
 		data.binding_tag = graph(19)
@@ -113,6 +130,7 @@ local function validate(data, size, read, limits)
 		surface = records + 3*vertices
 		assert(graph(17) == records and surface < words, "invalid GI vertex index")
 		check_index(graph, lookup, records - 1, vertices)
+		data.edge_hints = has_edge_hints(read, records, vertices)
 	end
 
 	local offsets = surface + 4

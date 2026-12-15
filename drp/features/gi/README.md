@@ -39,6 +39,45 @@ The debug views `gi.direct`, `gi.indirect` and `gi.coverage` isolate the direct
 light, bounce and vertex bindings. Scene debug views bypass post-processing.
 Use the normal Scene view for comparisons with HDR and ambient occlusion.
 
+## Adaptive receivers
+
+Full surface reconstruction is the default. To try the cheaper path for small
+triangles, turn on **Adaptive receivers** in the **Surface GI** tab or add
+these entries to the existing `[drp]` section of `game.project`.
+
+```ini
+gi_adaptive = 1
+gi_edge_limit = 1
+```
+
+**Max edge (cells)** compares the longest edge touching each vertex with the
+patch spacing recorded by Lightbaker. At 1, all those edges must fit within
+one cell. Fully supported regions use interpolated vertex lighting and skip
+the per-pixel patch lookup. Mixed regions still look up patches and blend
+toward vertex lighting at eligible vertices. Increasing the limit can save
+work but can also flatten shading. The slider steps by 1/32 of a cell up to
+127/32. Zero disables the shortcut.
+
+This setting requires **Surface receivers**. Large triangles without eligible
+vertices, prebound meshes and older DGI4 bakes without edge hints keep the
+regular surface lookup. An unbound vertex cannot qualify for the shortcut.
+If the lookup itself fails, the renderer uses whatever vertex lighting is
+available. No extra bake or GPU buffer is required to switch modes.
+
+Choose **GI receivers** (`gi.receivers`) to see which path each pixel uses.
+
+| Color | Meaning |
+| --- | --- |
+| Green | Surface lookup succeeded, including mixed regions. |
+| Yellow | Adaptive vertex lighting skipped the lookup. |
+| Blue | Vertex lighting was available without a successful surface lookup. |
+| Red | No usable static lighting binding at this pixel. Moving objects can still receive light through proxies. |
+
+Use **GI bindings** (`gi.coverage`) to inspect the vertex bindings alone.
+The runtime controls are `gi.adaptive` and `gi.edge_limit`. In a render script,
+`pipeline.get_feature_diagnostics("gi")` reports the effective `adaptive`
+setting, the chosen `edge_limit` and whether the bake has `edge_hints`.
+
 ## Moving models
 
 Keep moving models out of the static bake. Attach a script like this to a
@@ -122,12 +161,17 @@ from the camera. Override these distances with `near` and `far` in the
 registration options. The registry reserves room for each selected model's
 minimum fit before adding detailed limbs.
 
+The **Surface GI** footer shows the number of proxy slots in use and how
+many models are waiting. One rig can use several slots. The diagnostics
+fields are `proxies`, `proxy_limit` and `waiting`. A warning or an overridden
+effective value takes precedence in the footer.
+
 ## Limits
 
 One static collection is supported. Use opaque or masked DRP materials or
 conventional opaque glTF models. Moving objects use local approximations
-and do not change the baked links between static surfaces. Transparent GI,
-streaming and adaptive reconstruction are outside this version.
+and do not change the baked links between static surfaces. Transparent GI
+and streaming are outside this version.
 
 Use the original collection for a low-profile or compatibility build. The
 generated collection omits lights that Lightbaker folded into the bake.

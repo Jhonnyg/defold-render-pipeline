@@ -1,11 +1,14 @@
 -- Render the optional debug GUI last, including after HDR and texture views.
 -- Its own material tag keeps it independent of scene and application GUI draws.
+local config = require("drp.internal.config")
 local M = {}
-local predicate
+local predicate, gui
 
 function M.initialize()
 	if _G.render and _G.graphics and _G.vmath then
 		predicate = render.predicate({ "drp_debug_overlay" })
+		-- Opt in when DRP owns application UI as well as the debug overlay.
+		gui = config.boolean("drp.draw_gui", false) and render.predicate({ "gui" }) or nil
 	end
 end
 
@@ -28,12 +31,17 @@ function M.render(context)
 	render.set_color_mask(true, true, true, true)
 	render.enable_state(graphics.STATE_BLEND)
 	render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+	if gui then
+		render.enable_state(graphics.STATE_STENCIL_TEST)
+		render.draw(gui)
+		render.disable_state(graphics.STATE_STENCIL_TEST)
+	end
 	render.draw(predicate)
 	render.disable_state(graphics.STATE_BLEND)
 end
 
 function M.finalize()
-	predicate = nil
+	predicate, gui = nil, nil
 end
 
 return M

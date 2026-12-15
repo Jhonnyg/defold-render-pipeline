@@ -7,9 +7,9 @@ vec3 gi_weights(float f)
     return vec3(0.5*(1.0-f)*(1.0-f),0.5+f*(1.0-f),0.5*f*f);
 }
 
-void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor)
+bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor)
 {
-    if (anchor == 0u || var_gi.a < 0.999) return;
+    if (anchor == 0u || var_gi.a < 0.999) return false;
     uint start = graph[28];
     uint mask = graph[29];
     uint offsets = start + 4u;
@@ -26,7 +26,7 @@ void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
             level = 8192u; // Cell tag only. Preserve fractional coordinates for the stencil.
         }
     }
-    if (any(lessThan(grid,vec3(-0.001))) || any(greaterThanEqual(grid,vec3(16384.0)))) return;
+    if (any(lessThan(grid,vec3(-0.001))) || any(greaterThanEqual(grid,vec3(16384.0)))) return false;
     uvec3 cell = uvec3(max(grid,vec3(0)));
     uint xy = level | cell.x | (cell.y<<14u);
     uint slot = offsets + (gi_hash(xy,cell.z ^ (label * 0x85ebca6bu)) & mask);
@@ -37,7 +37,7 @@ void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
         if (graph[r]!=xy || graph[r+1u]!=cell.z || graph[r+2u]!=label) continue;
         vec3 n = unpackSnorm4x8(graph[r+3u]).xyz;
         vec3 f = grid-vec3(cell);
-        if (dot(normal,n)<0.90 || abs(dot(n,f)-uintBitsToFloat(graph[r+4u]))>0.2) return;
+        if (dot(normal,n)<0.90 || abs(dot(n,f)-uintBitsToFloat(graph[r+4u]))>0.2) return false;
         uint axis = label%6u/2u;
         vec3 wx = gi_weights(f[(axis+1u)%3u]);
         vec3 wy = gi_weights(f[(axis+2u)%3u]);
@@ -56,6 +56,7 @@ void gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
         anchor = center + 1u;
         bounce = sum/weight;
         direct = fixedSum/weight;
-        return;
+        return true;
     }
+    return false;
 }

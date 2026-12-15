@@ -21,8 +21,10 @@ and resize/profile transitions with mocked rendering and native APIs.
 
 The GI package checks use synthetic DGI4 blocks for malformed offsets,
 prebound and hashed vertex lookups, multi-block uploads and cleanup after
-failed allocations. The clustered tests exercise GI dispatch, fixed light
-gains, proxy uploads, shadow target cleanup and the forward fallback.
+failed allocations. They distinguish usable edge hints from legacy records.
+The clustered tests exercise GI dispatch, fixed light gains, proxy uploads,
+adaptive material selection and fallback, startup debug views, optional GUI
+ordering, shadow target cleanup and the forward fallback.
 The registry and character tests cover removal, priority, budget transitions,
 bone transforms and level of detail. Use a real native
 bake for a separate engine check of zlib decoding and shader output.

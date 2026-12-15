@@ -21,8 +21,11 @@ render_resources { name: "drp_gi_sources" path: "/drp/features/gi/sources.comput
 render_resources { name: "drp_gi_depth_mask" path: "/drp/features/gi/depth_mask.material" }
 render_resources { name: "drp_gi_depth_opaque" path: "/drp/features/gi/depth_opaque.material" }
 render_resources { name: "drp_gi_mask" path: "/drp/features/gi/mask.material" }
+render_resources { name: "drp_gi_adaptive_mask" path: "/drp/features/gi/adaptive_mask.material" }
 render_resources { name: "drp_gi_model" path: "/drp/features/gi/model.material" }
+render_resources { name: "drp_gi_adaptive_model" path: "/drp/features/gi/adaptive_model.material" }
 render_resources { name: "drp_gi_opaque" path: "/drp/features/gi/opaque.material" }
+render_resources { name: "drp_gi_adaptive_opaque" path: "/drp/features/gi/adaptive_opaque.material" }
 render_resources { name: "drp_gi_spot_mask" path: "/drp/features/gi/spot_mask.material" }
 render_resources { name: "drp_gi_spot_opaque" path: "/drp/features/gi/spot_opaque.material" }
 render_resources { name: "drp_gi_actors" path: "/drp/features/gi/actors.compute" }
