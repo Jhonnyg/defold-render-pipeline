@@ -57,4 +57,11 @@ and run `./tests/gallery_smoke.sh`. Use absolute environment paths because
 the test works in a temporary directory. It uses tracked files from the
 checkout, resolves three local archives, checks the bake after a light edit,
 bundles with the supplied engine and verifies that restore and a subsequent
-build return to the source scene. It leaves the working project untouched.
+build return to the source scene. It also exports a temporary compatibility
+project and checks both of Bob’s bundle graphs. The GI build must include
+the bake and the gather program. The compatibility build must start with
+the source lights and omit compute programs, GI materials and the bake.
+The test leaves the working project untouched.
+
+See the [six-scene Surface GI results](../docs/GI_VALIDATION.md) for the
+Metal configuration, performance measurements and remaining limitations.
