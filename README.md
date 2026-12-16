@@ -86,7 +86,8 @@ For baked collections, [surface GI](drp/features/gi/README.md) adds
 diffuse bounce, adjustable fixed lights and shadow maps for the first live
 sun and spotlight. Moving models and animated characters can share eight
 spherical proxies for bounce and occlusion. Lightbaker's generated settings
-activate GI.
+activate GI. Try the [standalone Gallery](examples/gallery/README.md) to bake a
+room, rotate the sun and launch moving objects with the local DRP engine.
 
 Devices without compute/SSBO support need a **compatibility build**: Defold loads
 render and model shader resources before the Lua quality fallback can run.

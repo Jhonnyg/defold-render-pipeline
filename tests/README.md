@@ -49,3 +49,12 @@ surface pass, presenter lifetime, target reuse and resize, runtime exposure,
 profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
+
+## Gallery package
+
+On Apple silicon, set the paths in the [Gallery guide](../examples/gallery/README.md)
+and run `./tests/gallery_smoke.sh`. Use absolute environment paths because
+the test works in a temporary directory. It uses tracked files from the
+checkout, resolves three local archives, checks the bake after a light edit,
+bundles with the supplied engine and verifies that restore and a subsequent
+build return to the source scene. It leaves the working project untouched.

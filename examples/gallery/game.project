@@ -1,0 +1,50 @@
+[bootstrap]
+main_collection = /gallery/gallery.collectionc
+render = /drp/drp.renderc
+
+[drp]
+default_profile = medium
+gi_filter = 1
+draw_gui = 1
+
+[shader]
+exclude_gles_sm100 = 1
+
+[light]
+max_count = 64
+
+[script]
+shared_state = 1
+
+[display]
+width = 960
+height = 640
+high_dpi = 1
+
+[physics]
+type = 3D
+use_fixed_timestep = 1
+gravity_y = -9.81
+scale = 1.0
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[osx]
+bundle_identifier = com.defold.drp.gallery
+
+[project]
+title = DRP Gallery
+dependencies#0 = http://127.0.0.1:18421/drp.zip
+dependencies#1 = http://127.0.0.1:18421/lightbaker.zip
+dependencies#2 = http://127.0.0.1:18421/defold-vantage-0.4.0.zip
+
+[render]
+clear_color_red = 0.68
+clear_color_green = 0.81
+clear_color_blue = 0.97
+
+[drp_debug]
+start_hidden = 1
+pointer = touch
+pointer_secondary = VANTAGE_MOUSE_1

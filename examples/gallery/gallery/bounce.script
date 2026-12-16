@@ -1,0 +1,11 @@
+local gi = require("drp.gi")
+
+function init(self)
+	if sys.get_config_string("drp.gi_path", "") ~= "" then
+		gi.register("#model")
+	end
+end
+
+function final(self)
+	gi.unregister("#model")
+end

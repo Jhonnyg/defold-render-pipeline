@@ -1,0 +1,105 @@
+local vantage = require "vantage.vantage_core"
+
+go.property("max_balls", 24)
+local FORWARD = vmath.vector3(0, 0, -1)
+local WALLS = { hash("gallery") }
+local SPEED = 11.5
+
+local function view(x, y, z, yaw, pitch)
+	return {
+		position = vmath.vector3(x, y, z),
+		rotation = vmath.quat_rotation_y(yaw) * vmath.quat_rotation_x(pitch),
+	}
+end
+
+-- Re-seed Vantage after a preset change so the first drag keeps the horizon level.
+local function set_view(self, pose)
+	local forward = vmath.rotate(pose.rotation, FORWARD)
+	self.fly = {
+		id = go.get_id(), position = pose.position, rotation = pose.rotation,
+		yaw = math.deg(math.atan2(-forward.x, -forward.z)),
+		pitch = math.deg(math.asin(forward.y)),
+		forward = 0, sidestep = 0, up = 0,
+		movement_speed = 3.2, rotation_speed = 0.18,
+	}
+	go.set_position(pose.position)
+	go.set_rotation(pose.rotation)
+end
+
+function on_input(self, id, action)
+	if not action.released then
+		vantage.wasd.on_input(self.fly, id, action)
+		self.fly.pitch = math.max(-88, math.min(88, self.fly.pitch))
+	end
+end
+
+function update(self, dt)
+	local previous = self.fly.position
+	vantage.wasd.on_update(self.fly, math.min(dt, 0.1))
+	local p = self.fly.position
+	local delta = p - previous
+	if vmath.length_sqr(delta) > 0 then
+		-- Stop before the gallery mesh, including the arch, glass and plinths.
+		local hit = physics.raycast(previous, p + vmath.normalize(delta) * 0.16, WALLS)
+		if hit then p = previous end
+		self.fly.position = p
+		go.set_position(p)
+	end
+end
+
+local function clear_balls(self)
+	for _, id in ipairs(self.balls) do
+		go.delete(id)
+	end
+	self.balls = {}
+end
+
+local function shoot(self, target)
+	local origin = go.get_position()
+	local direction
+	if target.x then
+		local aim = camera.screen_to_world(vmath.vector3(target.x, target.y, 10), msg.url("#camera"))
+		direction = vmath.normalize(aim - origin)
+	else
+		direction = vmath.rotate(go.get_rotation(), FORWARD)
+	end
+
+	-- A ball has a radius of 23 cm. Never launch it through a nearby wall.
+	if physics.raycast(origin, origin + direction * 0.99, WALLS) then return end
+	if #self.balls == self.max_balls then
+		go.delete(table.remove(self.balls, 1))
+	end
+	local ball = factory.create("#balls", origin + direction * 0.75, nil, nil, 0.46)
+	self.balls[#self.balls + 1] = ball
+	go.set(msg.url(nil, ball, "body"), "linear_velocity", direction * SPEED)
+end
+
+function init(self)
+	-- Use a bright sky behind the openings without adding geometry to the bake.
+	msg.post("@render:", "clear_color", { color = vmath.vector4(3, 4.5, 6, 1) })
+
+	self.balls = {}
+	self.views = {
+		{ position = go.get_position(), rotation = go.get_rotation() },
+		view(3.75, 1.64, 3.48, 1.09, 0.04),    -- Windows
+		view(-1.45, 1.38, -5.3, -2.775, 0.21), -- Skylight
+	}
+	self.view = 1
+	set_view(self, self.views[1])
+end
+
+function on_message(self, message_id, message)
+	if message_id == hash("view") then
+		self.view = self.view % #self.views + 1
+		set_view(self, self.views[self.view])
+	elseif message_id == hash("ball_mode") then
+		msg.post("/receiver#model", message.enabled and "disable" or "enable")
+		if not message.enabled then
+			clear_balls(self)
+		end
+	elseif message_id == hash("shoot") then
+		shoot(self, message)
+	elseif message_id == hash("clear_balls") then
+		clear_balls(self)
+	end
+end

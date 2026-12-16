@@ -1,0 +1,23 @@
+type: COLLISION_OBJECT_TYPE_DYNAMIC
+mass: 1.0
+friction: 0.48
+restitution: 0.92
+group: "ball"
+mask: "gallery"
+mask: "ball"
+embedded_collision_shape {
+  shapes {
+    shape_type: TYPE_SPHERE
+    position {}
+    rotation { w: 1.0 }
+    index: 0
+    count: 1
+    id: "ball"
+  }
+  data: 0.5
+}
+linear_damping: 0.12
+angular_damping: 0.45
+event_collision: false
+event_contact: false
+event_trigger: false

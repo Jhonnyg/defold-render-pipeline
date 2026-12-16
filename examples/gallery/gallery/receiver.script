@@ -1,0 +1,12 @@
+go.property("end_position", vmath.vector3(1.25, 0.32, -0.65))
+go.property("travel_time", 5.0)
+
+function init(self)
+	go.animate(
+		".",
+		"position",
+		go.PLAYBACK_LOOP_PINGPONG,
+		self.end_position,
+		go.EASING_INOUTSINE,
+		self.travel_time)
+end

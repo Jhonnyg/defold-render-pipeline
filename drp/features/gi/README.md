@@ -1,10 +1,30 @@
 # Surface GI
 
-Use a native Lightbaker `.surfacegi` bake with 128 links per patch. Build
-with its generated `drp.settings` file and select the medium, high or ultra
-profile. The settings select a generated collection, package the `.giz`
-resource and set `drp.gi_path`. Keep the original collection for editing and
-for builds without GI.
+For a working example, start with [Gallery](../../../examples/gallery/README.md).
+It uses the native Lightbaker DGI4 format with 128 links per patch.
+
+## Connect a collection
+
+Install DRP and Lightbaker and fetch both libraries. Use the assembled
+Lightbaker ZIP with a matching plugin and host tool. Its source archive
+does not include the executable.
+
+1. Select the static models in your source collection. In **Surface GI**,
+   create the setup if needed and choose **Bake Only Selected Models**.
+   Exclude moving models. Keep the sun live and assign fixed point and
+   spot lights to baked groups.
+2. Right-click the `.surfacegi` file and choose **Preview Surface GI Setup**.
+   Check the model paths and light groups, then **Bake and Enable Surface
+   GI in DRP**. This switches the bootstrap collection and renderer, adds
+   the `.giz` resource and sets `drp.gi_path`. Build the project normally.
+3. Continue editing the original collection. Use **Check Surface GI Bake**
+   after changes and **Bake Surface GI** to refresh stale data. Normal
+   builds do not automatically rebake. Use **Restore Previous Project
+   Settings** before deleting generated files or connecting another room.
+
+For command-line builds with a generated `drp.settings` overlay instead,
+pass it to Bob with `--settings`. An enabled project already has those
+settings. Use medium, high or ultra for surface GI.
 
 The default preset activates this feature only when the path is set. Use
 `/drp/drp.render` and the DRP native bridge on a device with compute, storage
