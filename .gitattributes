@@ -40,3 +40,7 @@
 *.render_script linguist-language=Lua
 *.script linguist-language=Lua
 *.gui_script linguist-language=Lua
+
+# Bob uses the first game.project in a dependency ZIP. Keep the standalone
+# Gallery in Git checkouts without shadowing the root library manifest.
+/examples/gallery export-ignore
