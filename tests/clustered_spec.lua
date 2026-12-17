@@ -8,7 +8,7 @@ function M.run()
 	local width, height = 960, 640
 	local camera_near = 0.1
 	local build_resources = "1"
-	local gi_path, launch_view, draw_gui
+	local gi_path, launch_view, draw_gui, volume_path, volume_models
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute
@@ -27,6 +27,8 @@ function M.run()
 			if name == "drp.debug_view" then return launch_view or default end
 			if name == "drp.draw_gui" then return draw_gui or default end
 			if name == "drp.gi_path" then return gi_path or default end
+			if name == "drp.gi_volume_path" then return volume_path or default end
+			if name == "drp.gi_volume_models" then return volume_models or default end
 			return name == "drp.clustered_resources" and build_resources or default
 		end,
 		get_config_number = function(_, default) return default end,
@@ -51,6 +53,7 @@ function M.run()
 		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
 			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
+				volume = options.constants.gi_volume_options,
 				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
 				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
 		end,
@@ -387,6 +390,60 @@ function M.run()
 		assert(gi_settings.y == 0, "launch view must only apply once")
 		pipeline.finalize()
 	end
+	-- An optional volume runs between gather and filter, with or without
+	-- enrolled proxies. Layout comes from disk, never from a mode message.
+	local volume = require("drp.features.gi.volume")
+	local load_volume = volume.load
+	launch_view, volume_path = nil, "/test.dgv"
+	for _, directional in ipairs({false, true}) do
+		volume_models, hints, binding_tag = directional and "1" or "0", true, 0
+		volume.load = function(data, path)
+			assert(path == volume_path)
+			data.sites, data.directional = 8, directional
+			for i = 10, 11 do data.buffers[i] = drp_native.create_storage_buffer(16) end
+		end
+		materials = {}
+		start()
+		assert(pipeline.set_runtime_overrides({lighting={gi_filter=true}}))
+		pipeline.on_message("gi_lighting", {base=.5, a=2, b=3})
+		local function check(mode)
+			frame()
+			local i = #calls
+			assert(calls[i].name == "drp_gi_filter")
+			if mode == 3 then
+				i = i-1
+				assert(calls[i].name == "drp_gi_volume" and calls[i].x == 8)
+			end
+			local gather = calls[i-1]
+			assert(gather.name == "drp_gi_gather" and gather.volume.x == mode)
+			assert(gather.volume.y == (directional and 1 or 0))
+			assert(gather.gains.x == .5 and gather.gains.y == 2 and gather.gains.z == 3)
+			assert(calls[i-3].name == (directional and "drp_gi_volume_sources" or "drp_gi_sources"))
+		end
+		check(3)
+		assert(pipeline.set_feature_property("gi.adaptive", true))
+		frame()
+		assert(materials.drp_gi_adaptive_opaque and lookup.z > 0)
+		assert(materials[directional and "drp_gi_volume_model" or "drp_gi_model"])
+		for _, mode in ipairs({1,2,3}) do
+			pipeline.on_message("gi_volume_mode", {mode=mode, directional=not directional})
+			pipeline.on_message("gi_volume_mode", {mode=2.7})
+			check(mode)
+		end
+		pipeline.finalize()
+		assert(count_buffers() == 0)
+	end
+	volume.load = function(data)
+		data.buffers[10] = drp_native.create_storage_buffer(16)
+		error("bad volume")
+	end
+	start()
+	frame()
+	assert(pipeline.get_feature_diagnostics("gi").volume_reason:find("bad volume"))
+	assert(pipeline.get_feature_diagnostics("gi").available)
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	volume.load = load_volume
 	reader.load = load
 
 	for _, name in ipairs({ "sys", "graphics", "vmath", "render", "camera", "drp_native", "hash" }) do

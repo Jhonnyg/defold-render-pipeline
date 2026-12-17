@@ -134,7 +134,7 @@ void main() {
             uint at=gi_tile(id)+26u;
             farSum.rgb+=support*(gi_gains.x*gi_distant(at)+gi_gains.y*gi_distant(at+6u)+gi_gains.z*gi_distant(at+12u));
         }
-        local+=vec4(gi_mix(id,0u,gi_gains.xyz),1)*support;
+        local+=light_data[gi_direct_base()+id]*support;
     }
     // Reduce visible and total sun weights with the existing gather.
     int sun=gi_sun();

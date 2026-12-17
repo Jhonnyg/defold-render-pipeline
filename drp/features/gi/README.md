@@ -198,3 +198,80 @@ generated collection omits lights that Lightbaker folded into the bake.
 Switching to forward shading or failing to load the bake leaves those lights
 out of the scene. The default renderer includes GI shader resources even
 without a path. No GI buffers or shadow maps are allocated in that case.
+
+## Optional L1 irradiance volume
+
+A bounded grid can supply directional diffuse light to many moving rigid
+models without adding a proxy per model. The registered proxies still
+provide two-way interaction. The additional receivers read lighting only.
+This is experimental. The [Gallery example](../../../tools/crowd/README.md)
+builds the grid offline using Blender and an existing Lightbaker transfer bake.
+The editor's regular Surface GI action produces the DGI4 bake only.
+
+Include the matching visibility file alongside the GI bake in the project's
+existing custom resources. Set the following options for the stock renderer.
+
+```ini
+[project]
+custom_resources = /crowd/scene.giz,/crowd/visibility.bin
+
+[drp]
+gi_path = /crowd/scene.giz
+gi_volume_path = /crowd/visibility.bin
+gi_volume_models = 1
+```
+
+Omit `gi_volume_path` to skip all volume allocations and dispatches. A missing,
+invalid or mismatched file reports `volume_reason` in the GI diagnostics and
+leaves ordinary Surface GI active. Custom materials that declare the volume
+buffers must select a non-volume variant when `pass.gi_volume_models` is absent.
+The stock renderer does this automatically.
+
+`gi_volume_models` defaults to 0. Enabling it lets conventional opaque
+models sample at their object center with per-vertex normals. Bound vertices
+and centered proxy owners keep their existing paths. Adaptive edge hints
+remain available. Large models can benefit from per-pixel sampling in a
+custom material using `volume_sample.glsl`. Blend its result with the original
+lighting using its returned weight. The weight falls to zero outside the grid
+or when every nearby site is blocked.
+
+A scene feature can supply `pass.gi_daylight` during `configure_scene`.
+Alternatively, provide a `volume` table in the existing `gi_lighting` message.
+The message replaces all previous lighting overrides.
+
+```lua
+msg.post("@render:", "gi_lighting", {
+    volume = {
+        sky = vmath.vector4(0.5, 0.6, 0.8, 1),
+        sun = vmath.vector4(0, 1, 0, 0),
+        key = vmath.vector4(1, 1, 1, 0),
+    }
+})
+```
+
+Sky RGB is linear radiance scaled by the base gain. Its alpha controls the
+directional lobe from uniform (0) to full (1). Sun XYZ is the unit direction
+toward the sun. Key RGB multiplies indirect sunlight and W adds a world-space
+normal offset for its shadow lookup. Optional `fill` RGB supplies constant
+indirect light. Sun and fill W are reserved for scene hooks. Sky and fill
+default to black, the key to neutral, and the sun to up. The directional
+lobe uses the average visible direction, so a wide skylight can produce a
+weaker response than integrating each visible direction independently.
+
+- The standard layout keeps baked direct, indirect and outgoing groups and
+  uses the supplied uniform sky only for rays that miss the geometry.
+  Fixed lamps omitted from the live collection need a project-specific
+  direct lighting function on moving models. Gallery demonstrates this in
+  `fixtures.glsl`.
+- The directional layout also stores textured surface reflectances and sky
+  visibility. **Bake with zero sky when supplying live directional sky** so
+  the two sources do not count the same energy twice. Fixed light groups
+  are still added. Direct sunlight and the scene's light colors are unchanged.
+- Projection runs after surface gather and before filtering. The renderer
+  reserves set 2 bindings 10 and 11. Each grid point uses 516 static bytes
+  and 80 dynamic bytes. The directional layout adds 68 bytes per patch.
+  Each axis needs at least two points and the grid can contain at most
+  65,535 points. Rebuild the visibility file after any change to the bake.
+- L1 is the default when the grid is present. For comparisons send
+  `gi_volume_mode` with integer `mode` 1 (proxies only), 2 (nearest visible
+  patch), or 3 (L1). These modes cannot change the loaded layout.

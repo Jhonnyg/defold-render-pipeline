@@ -34,3 +34,6 @@ render_resources { name: "drp_gi_compact" path: "/drp/features/gi/compact.comput
 render_resources { name: "drp_gi_receiver_skinned" path: "/drp/features/gi/receiver_skinned.material" }
 render_resources { name: "drp_gi_depth_skinned" path: "/drp/features/gi/depth_skinned.material" }
 render_resources { name: "drp_gi_spot_skinned" path: "/drp/features/gi/spot_skinned.material" }
+render_resources { name: "drp_gi_volume" path: "/drp/features/gi/volume.compute" }
+render_resources { name: "drp_gi_volume_sources" path: "/drp/features/gi/volume_sources.compute" }
+render_resources { name: "drp_gi_volume_model" path: "/drp/features/gi/volume_model.material" }

@@ -21,7 +21,8 @@ and resize/profile transitions with mocked rendering and native APIs.
 
 The GI package checks use synthetic DGI4 blocks for malformed offsets,
 prebound and hashed vertex lookups, multi-block uploads and cleanup after
-failed allocations. They distinguish usable edge hints from legacy records.
+failed allocations. Volume cases cover both DGV1 layouts, invalid grid axes,
+stale bake tags, invalid nearest and ray indices, and device limits. They distinguish usable edge hints from legacy records.
 The clustered tests exercise GI dispatch, fixed light gains, proxy uploads,
 adaptive material selection and fallback, startup debug views, optional GUI
 ordering, shadow target cleanup and the forward fallback.

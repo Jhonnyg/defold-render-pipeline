@@ -13,6 +13,14 @@ in highp vec2 texcoord1;
 flat out highp uint var_gi_anchor;
 uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
 
+#ifdef GI_VOLUME_MODEL
+uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
+float volume_receive(vec3 p,vec3 n,vec4 options,vec3 skyColor,out vec3 indirect,out vec3 fixedLight,out vec3 fixtures);
+#ifdef GI_VOLUME_FIXTURES
+vec3 volume_fixtures(vec3 p,vec3 n,vec3 lamps,vec4 gains);
+#endif
+#endif
+
 // Use the model transform directly so quantization does not depend on camera motion.
 uint gi_find_row(vec3 p, vec3 n)
 {
@@ -112,6 +120,21 @@ void main()
                 break;
             }
         }
+#ifdef GI_VOLUME_MODEL
+        if (var_gi_anchor == 0u && gi_volume_options.x > 1.5) {
+            vec3 p = gi_world[3].xyz;
+            vec3 n = normalize(transpose(mat3(mtx_view))*var_normal);
+            vec3 rgb, fixedLight, mask;
+            float w = volume_receive(p,n,gi_volume_options,volume_sky.rgb,rgb,fixedLight,mask);
+#ifdef GI_VOLUME_FIXTURES
+            fixedLight += volume_fixtures(p,n,mask,gi_volume_options);
+#endif
+            if (w > 0.0) {
+                var_gi = vec4(mix(var_gi.rgb,rgb,w),1);
+                var_fixed.rgb = mix(var_fixed.rgb,fixedLight,w);
+            }
+        }
+#endif
     }
 #endif
 #endif

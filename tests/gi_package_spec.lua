@@ -138,4 +138,43 @@ end
 reject(split, "inflate")
 zlib.inflate = function(bytes) return bytes:sub(2) end
 reject(good, "block size")
+-- A two-cell volume for one surface patch. Validate both layouts before
+-- any device allocation and release partial uploads on out-of-memory.
+local volume = require("drp.features.gi.volume")
+local function field(directional)
+	local header = word(2):rep(3)..word(1)..word(0):rep(3)..word(0x3f800000)
+	local site = word(0)..word(1)..word(0):rep(31)..word(0xffffffff):rep(96)
+	local patches = directional and word(0):rep(17) or ""
+	return header..site:rep(8)..patches.."DGV1"..word(directional and 1 or 0)..word(42)
+end
+local function mutate(bytes, index, value)
+	return bytes:sub(1,4*index)..word(value)..bytes:sub(5+4*index)
+end
+local function check(bytes, expected, limit, fail)
+	resource, allocations, fail_at, fail_update = bytes, 0, fail, nil
+	local data = {n=1, buffers={}, bake_tag=42, bytes=64}
+	local ok, err = pcall(volume.load, data, "/field.dgv", {max_storage_buffer_range=limit})
+	if expected then
+		assert(ok, err)
+		assert(data.sites == 8 and data.directional == (expected == "sky"))
+		assert(data.bytes == 64+#bytes+640 and live[data.buffers[11]].size == 640)
+	else
+		assert(not ok and (fail or allocations == 0))
+	end
+	reader.release(data)
+	assert(not next(live))
+end
+local standard, sky = field(false), field(true)
+check(standard, "fixed")
+check(sky, "sky")
+check(standard:sub(1,-2))
+check(standard, nil, #standard-1)
+check(standard, nil, nil, 2)
+for i = 0, 2 do check(mutate(standard, i, 1)) end
+for _, pair in ipairs({
+	{3,2}, {4,0x7f800000}, {6,0xffc00001}, {7,0}, {7,0xbf800000},
+	{8,1}, {9,2}, {10,8}, {11,0x7fc00000}, {14,0xbf800000}, {41,1},
+	{8+129*8-1,2}, {#standard/4-3,0}, {#standard/4-2,1}, {#standard/4-1,43},
+}) do check(mutate(standard, pair[1], pair[2])) end
+check(mutate(sky, 8+129*8+8, 17*0x1000000))
 print("gi_package_spec: PASS")

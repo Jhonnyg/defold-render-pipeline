@@ -15,17 +15,21 @@ local function blocks(bytes)
 	assert(bytes:sub(1, 4) == "DGZ1", "expected a native DGZ1 bake")
 	local size = u32(bytes, 5)
 	assert(size >= 16, "missing GI header")
+	-- Combine compressed block lengths and their zlib checksums. A new
+	-- bake with the same patch count must not reuse an old volume.
+	local tag = size
 	local starts, pos = {}, 9
 	for i = 1, math.ceil(size / BLOCK) do
 		local count = u32(bytes, pos)
-		assert(count > 0 and count <= BLOCK + 1024 and pos + 3 + count <= #bytes, "invalid GI block length")
+		assert(count >= 4 and count <= BLOCK + 1024 and pos + 3 + count <= #bytes, "invalid GI block length")
 		starts[i] = pos + 4
+		tag = (tag*65599 + count + u32(bytes, pos + count)) % 4294967296
 		pos = pos + 4 + count
 	end
 	assert(pos == #bytes + 1, "unexpected GI package data")
 
 	local cached, data
-	return size, function(offset)
+	return size, tag, function(offset)
 		local index = math.floor(offset / BLOCK) + 1
 		if index ~= cached then
 			local first = assert(starts[index], "invalid GI block offset")
@@ -178,7 +182,8 @@ local function load(data, path, limits)
 	assert(not limits.max_compute_shared_memory_size or limits.max_compute_shared_memory_size >= 8192,
 		"GI needs 8 KiB of compute shared memory")
 	local bytes = assert(sys.load_resource(path), "cannot load " .. path .. " (check custom_resources)")
-	local size, read = blocks(bytes)
+	local size, tag, read = blocks(bytes)
+	data.bake_tag = tag
 	local graph, samples, scratch = validate(data, size, read, limits)
 	upload(data, 6, graph, read, 16)
 	upload(data, 7, samples, read, 16 + graph)

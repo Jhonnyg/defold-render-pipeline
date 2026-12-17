@@ -111,7 +111,8 @@ local function draw_models(pass)
 	-- require its shading contract. The imported factors/textures stay intact.
 	local material
 	if pass.surface_gi then
-		material = pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model"
+		material = pass.gi_volume_models and "drp_gi_volume_model"
+			or (pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model")
 	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end

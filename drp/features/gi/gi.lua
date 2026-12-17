@@ -2,6 +2,7 @@
 -- transfer solve and the direct lighting of the visible scene.
 local config = require("drp.internal.config")
 local native = require("drp.internal.native")
+local volume = require("drp.features.gi.volume")
 local reader = require("drp.features.gi.package")
 local MAX_PROXIES = require("drp.features.gi.config").max_proxies
 
@@ -52,6 +53,19 @@ local function load(context, path)
 	end
 	local data = reader.load(path, limits)
 	state.data = data
+	local volume_path = config.string("drp.gi_volume_path", "")
+	if volume_path ~= "" then
+		local ok, reason = pcall(volume.load, data, volume_path, limits)
+		if ok then
+			state.volume_models = config.boolean("drp.gi_volume_models", false)
+		else
+			-- A stale optional field must not disable the underlying surface GI.
+			reader.release({ buffers = { [10] = data.buffers[10], [11] = data.buffers[11] } })
+			data.buffers[10], data.buffers[11] = nil, nil
+			state.volume_reason = tostring(reason)
+			print("DRP GI volume unavailable: " .. state.volume_reason)
+		end
+	end
 	state.sun = shadow_target("drp_gi_sun", SUN_SIZE)
 	state.spot = shadow_target("drp_gi_spot", SPOT_SIZE)
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
@@ -126,6 +140,10 @@ function M.on_message(_, id, message)
 		set_proxies(message.actors, message.waiting)
 	elseif id == hash("gi_lighting") then
 		state.override = message
+	elseif id == hash("gi_volume_mode") and state.data and state.data.sites then
+		-- 1 = proxies only, 2 = nearest visible patch, 3 = interpolated L1.
+		local mode = message.mode
+		if mode == 1 or mode == 2 or mode == 3 then state.volume_mode = mode end
 	end
 end
 
@@ -205,12 +223,15 @@ local function dispatch_lit(id, x, y)
 	render.disable_texture("gi_shadow")
 end
 
-local function solve(data, filter)
+local function solve(data, filter, pass)
 	state.compute.gi_gains = state.gains
-	dispatch_lit("sources", math.ceil(data.n / 128))
+	if data.sites then volume.configure(state, pass) end
+	dispatch_lit(data.directional and "volume_sources" or "sources", math.ceil(data.n / 128))
 	dispatch("groups", math.ceil(data.groups / 64))
 	-- One workgroup per patch, split large graphs across two dimensions.
 	dispatch("gather", math.min(32768, data.n), math.ceil(data.n / 32768))
+	-- The filter reuses the outgoing radiance needed for projection.
+	if data.sites then volume.prepare(state, pass, dispatch) end
 	if state.count > 0 then
 		-- Compact reachable, lit patches once for all six directions of every proxy.
 		state.compute.gi_poses = state.poses
@@ -233,7 +254,7 @@ function M.prepare_scene(context, pass)
 
 	-- The generated collection omits fixed lights. Keep their direct term
 	-- and both shadow maps even when the diffuse bounce is disabled.
-	solve(data, filter)
+	solve(data, filter, pass)
 	pass.gi_adaptive = state.adaptive
 	pass.constants.gi_lookup = vmath.vector4(data.binding_tag, data.rows, state.adaptive and state.edge_limit or 0, state.count)
 	pass.constants.gi_motion = vmath.vector4(state.count, state.reflection and 1 or 0, state.blocking and 1 or 0, 0)
@@ -313,6 +334,7 @@ function M.get_diagnostics()
 		base = state.gains and state.gains.x, a = state.gains and state.gains.y, b = state.gains and state.gains.z,
 		proxies = proxies, proxy_limit = MAX_PROXIES, waiting = waiting,
 		reflect = state.reflection, block = state.blocking,
+		volume_reason = state.volume_reason, volume_sites = data.sites, volume_directional = data.directional,
 		patches = data.n, groups = data.groups, buffer_bytes = data.bytes, prebound = (data.binding_tag or 0) > 0,
 	}
 end

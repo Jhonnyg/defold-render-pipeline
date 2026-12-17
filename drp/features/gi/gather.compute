@@ -1,1 +1,2 @@
 compute_program: "/drp/features/gi/gather.cp"
+constants { name: "gi_volume_options" type: CONSTANT_TYPE_USER value { x: 0 y: 0 z: 0 w: 0 } }

@@ -3,7 +3,7 @@
 layout(std430, set=2, binding=8) buffer TransferLight { vec4 light_data[]; };
 layout(local_size_x=32) in;
 #include "/drp/features/gi/lighting.glsl"
-layout(std140,set=0,binding=0) uniform GiGather { vec4 gi_gains; };
+layout(std140,set=0,binding=0) uniform GiGather { vec4 gi_gains; vec4 gi_volume_options; };
 shared vec3 partial[32];
 
 void main()
@@ -28,7 +28,10 @@ void main()
     }
     if (lane == 0u) {
         vec3 result = partial[0] + gi_mix(site, 1u, gi_gains.xyz);
-        light_data[gi_direct_base() + site] = vec4(gi_mix(site, 0u, gi_gains.xyz), 1.0);
+        vec3 fixedLight = gi_mix(site, 0u, gi_gains.xyz);
+        // Only a directional source pass initializes this slot before gather.
+        if (gi_volume_options.y > 0.5) fixedLight += light_data[gi_direct_base() + site].rgb;
+        light_data[gi_direct_base() + site] = vec4(fixedLight, 1.0);
         light_data[transfer_receiver_base() + site] = vec4(result, 1.0);
     }
 }
