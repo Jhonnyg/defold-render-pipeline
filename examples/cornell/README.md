@@ -1,8 +1,8 @@
 # Cornell box with Surface GI
 
 Open [game.project](game.project) in this directory as a separate Defold
-project. It pins the DRP renderer and the Lightbaker release with its host
-tools. The main DRP project still opens Sponza.
+project. It pins DRP 0.1.0-rc.1 and Lightbaker 0.1.0 with its host tools.
+The main DRP project still opens Sponza.
 
 1. Choose **Project → Fetch Libraries** and reopen the project.
 2. Right-click [cornell.surfacegi](cornell/cornell.surfacegi) and choose

@@ -1,0 +1,36 @@
+name: Publish DRP release candidate
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Check compatibility and package the renderer and examples
+        run: |
+          python3 tests/compatibility_spec.py
+          bash tools/package_rc.sh "$GITHUB_REF_NAME"
+
+      - name: Publish as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "build/release/$GITHUB_REF_NAME"
+          library="defold-render-pipeline-${GITHUB_REF_NAME#v}.zip"
+          sha256sum "$library" DRP-Cornell.zip DRP-Gallery.zip > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
+            --title "Defold Render Pipeline $GITHUB_REF_NAME" \
+            --notes-file "$GITHUB_WORKSPACE/docs/RELEASE_CANDIDATE.md" \
+            "$library" DRP-Cornell.zip DRP-Gallery.zip SHA256SUMS

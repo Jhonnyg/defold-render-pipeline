@@ -7,7 +7,17 @@ while the balls receive, reflect and block light.
 This directory is a separate Defold project. Open **its** `game.project`.
 The DRP repository's main project still opens Sponza.
 
-## Run locally
+## Open the release ZIP
+
+The [Gallery release](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.1/DRP-Gallery.zip)
+uses DRP 0.1.0-rc.1, Lightbaker 0.1.0 and Vantage 0.4.0. Extract the ZIP,
+open `game.project`, choose **Project → Fetch Libraries** and reopen the project.
+Right-click [gallery.surfacegi](gallery/gallery.surfacegi), choose **Bake and
+Enable Surface GI in DRP**, then build. The engine needs the DRP native
+extension. Use the same menu to check the bake, rebake or restore the original
+project settings. Skip the local scripts and go to [Try it](#try-it).
+
+## Run from a development checkout
 
 This sample targets Apple silicon and Metal. Use JDK 25, Bob and the editor
 from Defold 1.14.3 development builds, and a local engine with the DRP native
@@ -65,7 +75,7 @@ then **G** to see how the balls affect the floor. **F1 → Surface GI** shows
 the eight shared proxy slots. The room holds 24 balls. Those waiting for a
 slot still move and cast live shadows.
 
-## Edit and rebake
+## Edit and rebake in a development checkout
 
 1. After installing, open `game.project` in Defold. To use **Fetch Libraries**
    again, keep `./gallery.sh serve` running in another terminal for that step.

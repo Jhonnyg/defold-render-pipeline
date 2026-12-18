@@ -12,6 +12,19 @@ per-cluster light lists are extension-owned SSBOs. Punctual light data remains
 in Defold's engine-owned `LightBuffer` UBO and is consumed directly by both the
 assignment compute shader and clustered PBR materials.
 
+## Try Surface GI
+
+Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.1/DRP-Cornell.zip)
+or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.1/DRP-Gallery.zip).
+Extract the project, open its `game.project`, fetch libraries and reopen it.
+Right-click the `.surfacegi` file, choose **Bake and Enable Surface GI in DRP**,
+then build. Surface GI needs compute shaders, storage buffers, float targets
+and an engine built with the DRP native extension. Tested on Apple silicon with Metal.
+
+For your own project, copy the [DRP 0.1.0-rc.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.1/defold-render-pipeline-0.1.0-rc.1.zip)
+and [Lightbaker 0.1.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.1.0/defold-lightbaker-0.1.0.zip)
+links into **Project → Dependencies**. Follow the [collection setup guide](drp/features/gi/README.md).
+
 ## Library packaging
 
 The reusable library lives in `drp/`. Its `ext.manifest` and `src/` directory
