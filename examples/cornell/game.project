@@ -32,8 +32,8 @@ bundle_identifier = com.defold.drp.cornell
 
 [project]
 title = Cornell Box
-dependencies#0 = https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0/defold-render-pipeline-0.1.0.zip
-dependencies#1 = https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.0/defold-lightbaker-0.2.0.zip
+dependencies#0 = https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/defold-render-pipeline-0.1.1.zip
+dependencies#1 = https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.1/defold-lightbaker-0.2.1.zip
 
 [drp_debug]
 start_hidden = 1
