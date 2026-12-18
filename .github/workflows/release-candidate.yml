@@ -1,8 +1,8 @@
-name: Publish DRP release candidate
+name: Publish DRP release
 
 on:
   push:
-    tags: ['v*-rc.*']
+    tags: ['v*.*.*']
     branches: [feature-global-illumination]
 
 permissions:
@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Select candidate tag
+      - name: Select release tag
         env:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
@@ -24,8 +24,9 @@ jobs:
           if [[ "$GITHUB_REF_TYPE" == branch ]]; then
             subject=${MESSAGE%%$'\n'*}
             tag=${subject#Publish existing candidate }
+            [[ "$tag" == *-rc.* ]] || exit 1
           fi
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 1
           echo "TAG=$tag" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v5
@@ -37,9 +38,9 @@ jobs:
         run: |
           python3 tools/generate_render_resources.py --check
           python3 tests/compatibility_spec.py
-          bash tools/package_rc.sh "$TAG"
+          bash tools/package_release.sh "$TAG"
 
-      - name: Publish as a prerelease
+      - name: Publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -48,7 +49,11 @@ jobs:
           cd "build/release/$TAG"
           library="defold-render-pipeline-${TAG#v}.zip"
           sha256sum "$library" DRP-Cornell.zip DRP-Gallery.zip > SHA256SUMS
-          gh release create "$TAG" --verify-tag --prerelease \
+          set --
+          if [[ "$TAG" == *-rc.* ]]; then
+            set -- --prerelease
+          fi
+          gh release create "$TAG" --verify-tag "$@" \
             --title "Defold Render Pipeline $TAG" \
-            --notes-file "$GITHUB_WORKSPACE/docs/RELEASE_CANDIDATE.md" \
+            --notes-file "$GITHUB_WORKSPACE/docs/RELEASE.md" \
             "$library" DRP-Cornell.zip DRP-Gallery.zip SHA256SUMS

@@ -110,5 +110,5 @@ receiver mask for the other scenes. Keep exposure identical within a pair.
   without the bridge cannot run this GI path.
 - The [regression checks](../tests/README.md) passed, including a clean
   Gallery install, changed-light rejection, rebake, restore and both bundles.
-  Public distribution still needs matching Lightbaker authoring binaries.
+  The release samples use the Lightbaker distribution with native host tools.
   Other platforms and GPU families remain unqualified.

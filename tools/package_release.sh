@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Package the committed renderer and standalone examples for a candidate tag.
+# Package the committed renderer and standalone examples for a stable or release candidate tag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tag=${1:?Pass a tag such as v0.1.0-rc.1}
-[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]] || exit 1
+tag=${1:?Pass a tag such as v0.1.0 or v0.1.0-rc.2}
+[[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 1
 archive="defold-render-pipeline-${tag#v}.zip"
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
@@ -32,7 +32,15 @@ sed -e "/^dependencies#0 = /r $stage/dependencies" -e '/^dependencies#/d' "$stag
 mv "$stage/project" "$stage/gallery/game.project"
 grep '^dependencies#' "$stage/gallery/game.project" | cmp - "$stage/dependencies"
 test -s "$stage/library/drp/src/drp.cpp"
+for renderer in drp clustered surface_gi compatibility; do
+    test -s "$stage/library/drp/$renderer.render"
+done
 test -s "$stage/library/drp/features/gi/gather.compute"
+# Do not publish a sample or installation guide that points at another build.
+while IFS= read -r link; do
+    grep -Fq "$link" README.md
+    grep -Fq "$link" docs/RELEASE.md
+done < <(sed -n 's/^dependencies#[01] = //p' "$pins")
 test "$(find "$stage/library" -name game.project | wc -l)" -eq 1
 
 # Always create fresh archives so deleted files cannot survive a rebuild.

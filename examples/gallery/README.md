@@ -9,8 +9,8 @@ The DRP repository's main project still opens Sponza.
 
 ## Open the release ZIP
 
-The [Gallery release](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.1/DRP-Gallery.zip)
-uses DRP 0.1.0-rc.1, Lightbaker 0.1.0 and Vantage 0.4.0. Extract the ZIP,
+The [Gallery release](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.2/DRP-Gallery.zip)
+uses DRP 0.1.0-rc.2, Lightbaker 0.2.0 and Vantage 0.4.0. Extract the ZIP,
 open `game.project`, choose **Project → Fetch Libraries** and reopen the project.
 Right-click [gallery.surfacegi](gallery/gallery.surfacegi), choose **Bake and
 Enable Surface GI in DRP**, then build. The engine needs the DRP native
