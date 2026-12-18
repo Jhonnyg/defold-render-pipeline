@@ -9,21 +9,23 @@ The DRP repository's main project still opens Sponza.
 
 ## Open the release ZIP
 
-The [Gallery release](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.2/DRP-Gallery.zip)
-uses DRP 0.1.0-rc.2, Lightbaker 0.2.0 and Vantage 0.4.0. Extract the ZIP,
+The [Gallery release](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.3/DRP-Gallery.zip)
+uses DRP 0.1.0-rc.3, Lightbaker 0.2.0 and Vantage 0.4.0. Extract the ZIP,
 open `game.project`, choose **Project → Fetch Libraries** and reopen the project.
 Right-click [gallery.surfacegi](gallery/gallery.surfacegi), choose **Bake and
 Enable Surface GI in DRP**, then build. The engine needs the DRP native
 extension. Use the same menu to check the bake, rebake or restore the original
-project settings. Skip the local scripts and go to [Try it](#try-it).
+project settings. On Windows, use DirectX 12, Vulkan or OpenGL 4.3.
+The example requests OpenGL 4.3 when using OpenGL.
+Skip the local scripts and go to [Try it](#try-it).
 
 ## Run from a development checkout
 
-This sample targets Apple silicon and Metal. Use JDK 25, Bob and the editor
+The local scripts target Apple silicon and Metal. Use JDK 25, Bob and the editor
 from Defold 1.14.3 development builds, and a local engine with the DRP native
 bridge. The tested engine is the 1.14.2 GPU clustering build (`8968a22`).
 An unmodified engine lacks the bridge. These are the oldest builds verified
-together here. Older releases and other platforms are untested.
+together with these scripts.
 
 Set `BOB` to your Bob JAR or set `DYNAMO_HOME` to your SDK. Set `DMENGINE`
 to the local engine executable, or place it at `bin/dmengine`.

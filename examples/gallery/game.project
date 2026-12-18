@@ -7,6 +7,9 @@ default_profile = medium
 gi_filter = 1
 draw_gui = 1
 
+[graphics]
+opengl_version_hint = 43
+
 [shader]
 exclude_gles_sm100 = 1
 

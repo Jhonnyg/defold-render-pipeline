@@ -7,14 +7,17 @@ with live lighting, shadows and moving objects.
 
 ## Try Surface GI
 
-Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.2/DRP-Cornell.zip)
-or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.2/DRP-Gallery.zip).
+Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.3/DRP-Cornell.zip)
+or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.3/DRP-Gallery.zip).
 Extract the project, open its `game.project`, fetch libraries and reopen it.
 Right-click the `.surfacegi` file, choose **Bake and Enable Surface GI in DRP**,
 then build. Surface GI needs compute shaders, storage buffers, float targets
-and an engine built with the DRP native extension. Tested on Apple silicon with Metal.
+and an engine built with the DRP native extension. We tested on Apple silicon
+with Metal and on Windows with DirectX 12, Vulkan and OpenGL 4.3.
+For desktop OpenGL, set `opengl_version_hint = 43` in the `[graphics]` section
+of `game.project`. Both examples already request this version.
 
-For your own project, copy the [DRP 0.1.0-rc.2 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.2/defold-render-pipeline-0.1.0-rc.2.zip)
+For your own project, copy the [DRP 0.1.0-rc.3 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0-rc.3/defold-render-pipeline-0.1.0-rc.3.zip)
 and [Lightbaker 0.2.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.0/defold-lightbaker-0.2.0.zip)
 links into **Project → Dependencies**. Choose **Project → Fetch Libraries**
 and reopen the project. Follow the [collection setup guide](drp/features/gi/README.md).

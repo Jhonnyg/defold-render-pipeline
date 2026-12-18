@@ -18,6 +18,7 @@ end
 
 function on_input(self, id, action)
 	if id == hash("indirect") and action.pressed then
+		self.pending_view = true
 		msg.post("@render:", "drp_debug_command", { command = "status" })
 	elseif (id == hash("dim") or id == hash("brighten")) and (action.pressed or action.repeated) then
 		self.delta = id == hash("dim") and -0.25 or 0.25
@@ -27,7 +28,9 @@ end
 
 -- Read the current view and gain so the shortcuts also work after edits in F1.
 function on_message(self, id, message)
-	if id == hash("drp_debug_status") then
+	-- The renderer acknowledges every command, including our own view changes.
+	if id == hash("drp_debug_status") and self.pending_view then
+		self.pending_view = nil
 		local view = message.view == "gi.indirect" and "none" or "gi.indirect"
 		msg.post("@render:", "drp_debug_command", { command = "set", view = view })
 	elseif id == hash("drp_debug_control") and message.id == "gi.a" and self.delta then

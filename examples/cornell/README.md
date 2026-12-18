@@ -1,7 +1,7 @@
 # Cornell box with Surface GI
 
 Open [game.project](game.project) in this directory as a separate Defold
-project. It pins DRP 0.1.0-rc.2 and Lightbaker 0.2.0 with its host tools.
+project. It pins DRP 0.1.0-rc.3 and Lightbaker 0.2.0 with its host tools.
 The main DRP project still opens Sponza.
 
 1. Choose **Project → Fetch Libraries** and reopen the project.
@@ -10,7 +10,8 @@ The main DRP project still opens Sponza.
    skipped and the point light belongs to **Warm lamp** (group A).
 3. Choose **Bake and Enable Surface GI in DRP** on the same file. Wait for
    the bake to finish, then build and run. Use a compute-capable platform
-   with the DRP native extension. Tested on Apple silicon with Metal.
+   with the DRP native extension. On Windows, use DirectX 12, Vulkan or
+   OpenGL 4.3. The example requests OpenGL 4.3 when using OpenGL.
 
 Press **I** to see just the bounced light. Look for red and green on the
 sides of the white sphere. Press **I** again to return to the full scene.

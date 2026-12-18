@@ -11,10 +11,12 @@ layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data
 in highp vec2 texcoord1;
 #include "/drp/features/gi/lighting.glsl"
 flat out highp uint var_gi_anchor;
-uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
+// LightBuffer can remain bound in set 0 after compute or shadow passes.
+// Keep both receiver blocks above slots 0-2, even when the GI filter is skipped.
+layout(std140, set=0, binding=3) uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
 
 #ifdef GI_VOLUME_MODEL
-uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
+layout(std140, set=0, binding=4) uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
 float volume_receive(vec3 p,vec3 n,vec4 options,vec3 skyColor,out vec3 indirect,out vec3 fixedLight,out vec3 fixtures);
 #ifdef GI_VOLUME_FIXTURES
 vec3 volume_fixtures(vec3 p,vec3 n,vec3 lamps,vec4 gains);

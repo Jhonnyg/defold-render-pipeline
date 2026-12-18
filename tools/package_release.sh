@@ -2,7 +2,7 @@
 # Package the committed renderer and standalone examples for a stable or release candidate tag.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tag=${1:?Pass a tag such as v0.1.0 or v0.1.0-rc.2}
+tag=${1:?Pass a tag such as v0.1.0 or v0.1.0-rc.3}
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 1
 archive="defold-render-pipeline-${tag#v}.zip"
 stage=$(mktemp -d)
