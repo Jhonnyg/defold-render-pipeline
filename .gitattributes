@@ -42,5 +42,6 @@
 *.gui_script linguist-language=Lua
 
 # Bob uses the first game.project in a dependency ZIP. Keep the standalone
-# Gallery in Git checkouts without shadowing the root library manifest.
+# examples in Git checkouts without shadowing the root library manifest.
+/examples/cornell export-ignore
 /examples/gallery export-ignore

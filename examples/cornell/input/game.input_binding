@@ -1,0 +1,8 @@
+mouse_trigger { input: MOUSE_BUTTON_1 action: "touch" }
+key_trigger { input: KEY_F1 action: "drp_debug_toggle" }
+key_trigger { input: KEY_F2 action: "drp_debug_next" }
+key_trigger { input: KEY_F3 action: "drp_debug_previous" }
+key_trigger { input: KEY_F4 action: "drp_debug_reset" }
+key_trigger { input: KEY_I action: "indirect" }
+key_trigger { input: KEY_J action: "dim" }
+key_trigger { input: KEY_K action: "brighten" }

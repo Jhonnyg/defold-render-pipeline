@@ -1,0 +1,37 @@
+[bootstrap]
+main_collection = /cornell/cornell.collectionc
+render = /drp/drp.renderc
+
+[drp]
+default_profile = medium
+gi_filter = 1
+draw_gui = 1
+
+[shader]
+exclude_gles_sm100 = 1
+
+[light]
+max_count = 64
+
+[script]
+shared_state = 1
+
+[display]
+width = 800
+height = 720
+high_dpi = 1
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[osx]
+bundle_identifier = com.defold.drp.cornell
+
+[project]
+title = Cornell Box
+dependencies#0 = https://github.com/Jhonnyg/defold-render-pipeline/archive/7c3a6ebad060d75e10dbf5ce2ade6df2a96fd16f.zip
+dependencies#1 = https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.1.0-rc.1/defold-lightbaker-0.1.0.zip
+
+[drp_debug]
+start_hidden = 1
+pointer = touch

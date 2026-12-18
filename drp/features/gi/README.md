@@ -1,7 +1,9 @@
 # Surface GI
 
-For a working example, start with [Gallery](../../../examples/gallery/README.md).
-It uses the native Lightbaker DGI4 format with 128 links per patch.
+Try the [Cornell box](../../../examples/cornell/README.md) with one adjustable
+lamp or [Gallery](../../../examples/gallery/README.md) with live sunlight and
+moving balls. Both use the native Lightbaker DGI4 format with up to 128 links
+per patch.
 
 ## Connect a collection
 

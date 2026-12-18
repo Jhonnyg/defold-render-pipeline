@@ -1,0 +1,89 @@
+name: "cornell_box"
+scale_along_z: 0
+embedded_instances {
+  id: "fixture"
+  data: "components {\n"
+  "  id: \"model\"\n"
+  "  component: \"/cornell/cornell.model\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "camera"
+  data: "embedded_components {\n"
+  "  id: \"camera\"\n"
+  "  type: \"camera\"\n"
+  "  data: \"aspect_ratio: 1.5\\n"
+  "fov: 0.66\\n"
+  "near_z: 0.1\\n"
+  "far_z: 50.0\\n"
+  "auto_aspect_ratio: 1\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    y: 3.669738
+    z: 5.5
+  }
+  rotation {
+    x: -0.13321757
+    w: 0.99108684
+  }
+}
+embedded_instances {
+  id: "point_light"
+  data: "embedded_components {\n"
+  "  id: \"light\"\n"
+  "  type: \"point_light\"\n"
+  "  data: \"data {\\n"
+  "  struct {\\n"
+  "    fields {\\n"
+  "      key: \\\"color\\\"\\n"
+  "      value {\\n"
+  "        list {\\n"
+  "          values {\\n"
+  "            number: 1.0\\n"
+  "          }\\n"
+  "          values {\\n"
+  "            number: 1.0\\n"
+  "          }\\n"
+  "          values {\\n"
+  "            number: 0.86\\n"
+  "          }\\n"
+  "        }\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"intensity\\\"\\n"
+  "      value {\\n"
+  "        number: 5.0\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"range\\\"\\n"
+  "      value {\\n"
+  "        number: 8.0\\n"
+  "      }\\n"
+  "    }\\n"
+  "  }\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: -0.069322
+    y: 3.280913
+    z: -1.976472
+  }
+}
+embedded_instances {
+  id: "sphere"
+  data: "components { id: \"model\" component: \"/cornell/sphere.model\" }\n"
+        "components { id: \"motion\" component: \"/cornell/sphere.script\" }\n"
+  position { x: -1.5 y: 2.6 z: -2.0 }
+  scale3 { x: 0.6 y: 0.6 z: 0.6 }
+}
+collection_instances {
+  id: "debug"
+  collection: "/drp/debug/debug.collection"
+}
