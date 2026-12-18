@@ -1,0 +1,14 @@
+mesh: "/cornell/cornell.gltf"
+name: "RoomSphereAndBox"
+materials {
+  name: "FixtureMaterial"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "RedWall"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "GreenWall"
+  material: "/drp/materials/clustered_opaque.material"
+}

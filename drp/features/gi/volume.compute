@@ -1,0 +1,6 @@
+compute_program: "/drp/features/gi/volume.cp"
+constants { name: "volume_sky" type: CONSTANT_TYPE_USER }
+constants { name: "volume_sun" type: CONSTANT_TYPE_USER }
+constants { name: "volume_fill" type: CONSTANT_TYPE_USER }
+constants { name: "gi_volume_options" type: CONSTANT_TYPE_USER }
+constants { name: "gi_gains" type: CONSTANT_TYPE_USER }

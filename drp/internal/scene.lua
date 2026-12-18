@@ -14,6 +14,7 @@ function M.initialize()
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
 	state.model = render.predicate({ "model" })
@@ -109,7 +110,10 @@ local function draw_models(pass)
 	-- Conventional opaque glTF models need the DRP material when scene inputs
 	-- require its shading contract. The imported factors/textures stay intact.
 	local material
-	if pass.linear_output or pass.override_model_material then
+	if pass.surface_gi then
+		material = pass.gi_volume_models and "drp_gi_volume_model"
+			or (pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model")
+	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end
 	draw_surface(pass, state.model, material, render.SORT_FRONT_TO_BACK)
@@ -134,6 +138,10 @@ function M.render(context, pass)
 	local clustered = pass.lighting_path == "clustered"
 	local opaque_material = not clustered and "drp_compat_opaque" or nil
 	local mask_material = not clustered and "drp_compat_mask" or nil
+	if pass.surface_gi then
+		opaque_material = pass.gi_adaptive and "drp_gi_adaptive_opaque" or "drp_gi_opaque"
+		mask_material = pass.gi_adaptive and "drp_gi_adaptive_mask" or "drp_gi_mask"
+	end
 	local transparent_material = not clustered and "drp_compat_transparent" or nil
 
 	-- Retain the established ordering of both lighting paths, including model
@@ -143,6 +151,7 @@ function M.render(context, pass)
 	end
 	draw_surface(pass, state.opaque, opaque_material, render.SORT_FRONT_TO_BACK)
 	draw_surface(pass, state.mask, mask_material, render.SORT_FRONT_TO_BACK)
+	draw_surface(pass, state.skinned, pass.surface_gi and "drp_gi_receiver_skinned" or nil, render.SORT_FRONT_TO_BACK)
 	if clustered then
 		draw_models(pass)
 	end
@@ -163,7 +172,7 @@ end
 
 function M.finalize()
 	state.render_available = false
-	state.opaque, state.mask, state.transparent, state.model, state.clear = nil, nil, nil, nil, nil
+	state.opaque, state.mask, state.transparent, state.model, state.clear, state.skinned = nil, nil, nil, nil, nil, nil
 end
 
 return M

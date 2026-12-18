@@ -1,0 +1,20 @@
+format_version: 2
+collection: "/cornell/cornell.collection"
+include_component_paths: "/fixture#model"
+spacing: 0.075
+sky_red: 0.02
+sky_green: 0.03
+sky_blue: 0.05
+group_a_name: "Warm lamp"
+lights {
+  component: "/point_light#light"
+  mode: SURFACE_LIGHT_STATIC
+  group: 1
+}
+detail_spacing: 0.02
+min_x: -0.10
+min_y: 0.04
+min_z: -2.35
+max_x: 1.20
+max_y: 1.25
+max_z: -1.05

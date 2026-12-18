@@ -1,0 +1,6 @@
+script: "/gallery/controls.gui_script"
+fonts {
+  name: "controls"
+  font: "/builtins/fonts/default.font"
+}
+material: "/builtins/materials/gui.material"

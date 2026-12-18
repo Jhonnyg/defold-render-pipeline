@@ -1,0 +1,143 @@
+out highp vec4 var_gi;
+#ifdef GI_ADAPTIVE
+out highp vec4 var_fixed;
+#else
+out highp vec3 var_fixed;
+#endif
+out highp vec3 var_world;
+#ifndef EDITOR
+#include "/drp/features/gi/graph.glsl"
+layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data[]; };
+in highp vec2 texcoord1;
+#include "/drp/features/gi/lighting.glsl"
+flat out highp uint var_gi_anchor;
+// LightBuffer can remain bound in set 0 after compute or shadow passes.
+// Keep both receiver blocks above slots 0-2, even when the GI filter is skipped.
+layout(std140, set=0, binding=3) uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
+
+#ifdef GI_VOLUME_MODEL
+layout(std140, set=0, binding=4) uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
+float volume_receive(vec3 p,vec3 n,vec4 options,vec3 skyColor,out vec3 indirect,out vec3 fixedLight,out vec3 fixtures);
+#ifdef GI_VOLUME_FIXTURES
+vec3 volume_fixtures(vec3 p,vec3 n,vec3 lamps,vec4 gains);
+#endif
+#endif
+
+// Use the model transform directly so quantization does not depend on camera motion.
+uint gi_find_row(vec3 p, vec3 n)
+{
+    vec3 origin = uintBitsToFloat(uvec3(graph[20],graph[21],graph[22]));
+    vec3 cell = floor((p-origin)*uintBitsToFloat(graph[19]));
+    if (any(lessThan(cell,vec3(0.0))) || any(greaterThan(cell,vec3(65535.0))))
+        return 0u;
+    uvec3 xyz = uvec3(cell);
+    uint xy = xyz.x | (xyz.y<<16u);
+    uint bucket = graph[16] + (gi_hash(xy,xyz.z) & graph[18]);
+    uint row = 0u;
+    float best = 0.65;
+#ifdef GI_ADAPTIVE
+    uint hint = 0u;
+#endif
+    for (uint j=graph[bucket];j<graph[bucket+1u];++j) {
+        uint i = graph[17] + j*3u;
+        if (graph[i]!=xy || (graph[i+1u]&65535u)!=xyz.z) continue;
+        uint packedNormal = graph[i+2u];
+        vec3 normal = unpackSnorm4x8(packedNormal).xyz;
+        float score = dot(n,normal);
+        if (score>best) {
+            best = score;
+#ifdef GI_ADAPTIVE
+            hint = packedNormal >> 24u;
+#endif
+            uint index = graph[i+1u] >> 16u;
+            row = index < uint(gi_lookup.y) ? graph[10] + 4u*index : 0u;
+        }
+    }
+#ifdef GI_ADAPTIVE
+    // Lightbaker stores the longest incident edge in 1/32-cell units.
+    // The high byte of legacy normals and missing rows never qualifies.
+    if (row != 0u && hint >= 128u && hint < 255u && float(255u - hint) <= gi_lookup.z * 32.0)
+        var_fixed.w = 1.0;
+#endif
+    return row;
+}
+
+uint gi_prebound_row()
+{
+    // Bob may flip V. The signed tag distinguishes this bake from ordinary UVs.
+    if (abs(texcoord1.y-0.5) != gi_lookup.x+0.5 ||
+        !(texcoord1.x >= 1.0 && texcoord1.x <= gi_lookup.y)) return 0u;
+    return graph[10] + 4u*(uint(texcoord1.x)-1u);
+}
+
+vec4 gi_receiver(uint row)
+{
+    if (row==0u) return vec4(0.0);
+    uint anchor = graph[row] & 65535u;
+    if (anchor >= graph[1]) return vec4(0.0);
+    var_gi_anchor = anchor + 1u;
+    vec4 light = vec4(0.0);
+    for (uint i=0u;i<4u;++i) {
+        uint tap = graph[row+i];
+        if (tap==0u) break;
+        uint id = tap & 65535u;
+        if (id >= graph[1]) continue;
+        float w=float(tap>>16u)/65535.0;
+        light += w * light_data[transfer_receiver_base()+id];
+        var_fixed.rgb += w * light_data[gi_direct_base()+id].rgb;
+    }
+    return light;
+}
+#endif
+void main()
+{
+    gltf_vertex_main();
+    var_gi = vec4(0.0);
+    var_fixed.rgb = vec3(0.0);
+#ifdef GI_ADAPTIVE
+    var_fixed.w = 0.0;
+#endif
+    var_world = vec3(0.0);
+#ifndef EDITOR
+#ifdef PBR_SKINNED
+    var_gi_anchor = GI_SKIN_HINT << 24u;
+    var_world = transpose(mat3(mtx_view)) * (var_position.xyz - mtx_view[3].xyz);
+#else
+    var_gi_anchor = 0u;
+    var_world = (gi_world * vec4(position.xyz,1.0)).xyz;
+    uint row = gi_lookup.x > 0.0 ? gi_prebound_row() :
+        gi_find_row(var_world, transpose(mat3(mtx_view))*var_normal);
+    var_gi = gi_receiver(row);
+#ifdef GI_ADAPTIVE
+    if (var_gi.a < 0.999) var_fixed.w = 0.0;
+#endif
+    // A centered rigid model owns its proxy even when two spheres touch.
+    if (row == 0u) {
+        for (uint i = 0u; i < uint(gi_lookup.w); ++i) {
+            uint base = gi_actor_base(i);
+            vec4 obj = light_data[base];
+            vec3 delta = gi_world[3].xyz - obj.xyz;
+            if (dot(delta,delta) < 1e-6*obj.w*obj.w && light_data[base+1u].z > 0.0) {
+                var_gi_anchor = (i+1u) << 24u;
+                break;
+            }
+        }
+#ifdef GI_VOLUME_MODEL
+        if (var_gi_anchor == 0u && gi_volume_options.x > 1.5) {
+            vec3 p = gi_world[3].xyz;
+            vec3 n = normalize(transpose(mat3(mtx_view))*var_normal);
+            vec3 rgb, fixedLight, mask;
+            float w = volume_receive(p,n,gi_volume_options,volume_sky.rgb,rgb,fixedLight,mask);
+#ifdef GI_VOLUME_FIXTURES
+            fixedLight += volume_fixtures(p,n,mask,gi_volume_options);
+#endif
+            if (w > 0.0) {
+                var_gi = vec4(mix(var_gi.rgb,rgb,w),1);
+                var_fixed.rgb = mix(var_fixed.rgb,fixedLight,w);
+            }
+        }
+#endif
+    }
+#endif
+#endif
+}

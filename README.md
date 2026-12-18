@@ -1,16 +1,30 @@
 # Defold Render Pipeline
 
-Defold Render Pipeline (DRP) is an early-stage configurable rendering-pipeline
-extension for Defold. Its intended scope includes Forward+ clustered lighting,
-PBR materials, shadows, HDR, ambient occlusion, depth of field, and rendering
-diagnostics.
+Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
+materials, ambient occlusion, HDR tone mapping and one-bounce diffuse
+global illumination to Defold. Surface GI combines a static surface bake
+with live lighting, shadows and moving objects.
 
-The current milestone implements the configuration foundation, native
-storage-buffer bridge, Forward+ light assignment, and engine glTF-based clustered
-shading for opaque, alpha-masked, and transparent models. The cluster grid and
-per-cluster light lists are extension-owned SSBOs. Punctual light data remains
-in Defold's engine-owned `LightBuffer` UBO and is consumed directly by both the
-assignment compute shader and clustered PBR materials.
+## Try Surface GI
+
+Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0/DRP-Cornell.zip)
+or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0/DRP-Gallery.zip).
+Extract the project, open its `game.project`, fetch libraries and reopen it.
+Right-click the `.surfacegi` file, choose **Bake and Enable Surface GI in DRP**,
+then build. Surface GI needs compute shaders, storage buffers, float targets
+and an engine built with the DRP native extension. We tested on Apple silicon
+with Metal and on Windows with DirectX 12, Vulkan and OpenGL 4.3.
+For desktop OpenGL, set `opengl_version_hint = 43` in the `[graphics]` section
+of `game.project`. Both examples already request this version.
+
+For your own project, copy the [DRP 0.1.0 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.0/defold-render-pipeline-0.1.0.zip)
+and [Lightbaker 0.2.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.0/defold-lightbaker-0.2.0.zip)
+links into **Project → Dependencies**. Choose **Project → Fetch Libraries**
+and reopen the project. Follow the [collection setup guide](drp/features/gi/README.md).
+
+If you copied a custom render file from RC1, follow the
+[resource migration instructions](drp/features/gi/README.md#connect-a-collection)
+before building. Projects using the stock DRP renderer need no manifest edits.
 
 ## Library packaging
 
@@ -82,6 +96,14 @@ depth of field and temporal settings still describe future rendering intent.
 See [HDR setup and controls](drp/features/hdr/README.md) and
 [GTAO setup and controls](drp/features/gtao/README.md).
 
+For baked collections, [surface GI](drp/features/gi/README.md) adds
+diffuse bounce, adjustable fixed lights and shadow maps for the first live
+sun and spotlight. Moving models and animated characters can share eight
+spherical proxies for bounce and occlusion. Lightbaker's generated settings
+activate GI. Start with the [Cornell box](examples/cornell/README.md) to
+adjust one lamp and isolate its bounce. In the [standalone Gallery](examples/gallery/README.md)
+you can rotate the sun and launch moving objects with the local DRP engine.
+
 Devices without compute/SSBO support need a **compatibility build**: Defold loads
 render and model shader resources before the Lua quality fallback can run.
 Generate a separate source tree that preserves scene and material paths:
@@ -146,6 +168,19 @@ for custom pipeline setup and matching render-resource dependencies.
 
 ## Project configuration
 
+Choose the renderer under **Bootstrap → Render** in the editor. The first
+three share the same render script and quality profiles. The choice controls
+which GPU programs Defold includes in the build.
+
+| Renderer | Use it for |
+| --- | --- |
+| `/drp/drp.render` | All features, including experimental L1 irradiance volumes. This is the default for Lightbaker's enable action. |
+| `/drp/surface_gi.render` | Surface GI with full and adaptive receivers, moving objects and shadows. Leaves out L1. |
+| `/drp/clustered.render` | Clustered lighting, AO and HDR without the GI programs. Leave `drp.gi_path` empty. |
+| `/drp/compatibility.render` | Forward lighting for a [compatibility build](docs/COMPATIBILITY.md). |
+
+Use the compiled `.renderc` path when editing `game.project` directly.
+
 ```ini
 [bootstrap]
 render = /drp/drp.renderc
@@ -177,12 +212,10 @@ material from imported material metadata still needs an editor/build-pipeline
 integration. HDR scene rendering, manual exposure, and ACES-style tone mapping
 are implemented as a separate feature. GTAO supplies a linear-depth prepass,
 analytic horizon integration, spatial filtering and indirect-light visibility,
-independently of HDR and shadows. Shadows and the remaining post effects remain
-future work. See
-[clustered lighting](docs/CLUSTERED_LIGHTING.md) for the current pass and
-resource contract. The feature is functionally complete for its current MVP1
-scope; its remaining validation and pre-PR work is tracked in the
-[clustered feature README](drp/features/clustered/README.md). Regression checks
+independently of HDR and shadows. Surface GI provides shadows for
+the first directional light and first spotlight. See the
+[clustered feature README](drp/features/clustered/README.md) for the render
+passes and [GI validation](docs/GI_VALIDATION.md) for results and limitations. Regression checks
 and their commands are documented in [tests/README.md](tests/README.md).
 
 ## Future improvements / work

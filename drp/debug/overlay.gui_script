@@ -36,6 +36,7 @@ local COMMANDS = {
 }
 
 local PANEL_WIDTH = 366
+local TABS_PER_ROW = 3
 local ROW_TOP = 252
 local SELECTOR_X = 84
 local SELECTOR_WIDTH = PANEL_WIDTH - SELECTOR_X - 14
@@ -178,6 +179,7 @@ local function update_feature_note(self)
 	if not self.error then
 		for _, row in ipairs(self.rows) do
 			local control = self.controls[row.id]
+			note = control.feature_note or note
 			if control.feature_available == false then
 				note = control.feature_reason or "Feature currently unavailable."
 				break
@@ -255,14 +257,7 @@ local function rebuild_choices(selector)
 end
 
 local function layout_controls(self)
-	local columns = math.max(1, math.min(3, #self.features))
-	local tab_width = (PANEL_WIDTH - 28 - 6 * (columns - 1)) / columns
-	local row_top = ROW_TOP + math.max(0, math.ceil(#self.features / columns) - 1) * 30
-	for index, tab in ipairs(self.tabs) do
-		local x = 14 + (index - 1) % columns * (tab_width + 6)
-		local y = 213 + math.floor((index - 1) / columns) * 30
-		gui.set_position(tab.node, vmath.vector3(x, -y, 0))
-	end
+	local row_top = ROW_TOP + math.max(0, math.ceil(#self.features / TABS_PER_ROW) - 1) * 30
 	for index, row in ipairs(self.rows) do
 		gui.set_position(row.root, vmath.vector3(0, -row_top - (index - 1) * ROW_HEIGHT, 0))
 	end
@@ -281,10 +276,12 @@ local function rebuild_controls(self)
 	self.rows = {}
 	self.tabs = {}
 
-	local columns = math.max(1, math.min(3, #self.features))
-	local tab_width = (PANEL_WIDTH - 28 - 6 * (columns - 1)) / columns
-	for _, feature in ipairs(self.features) do
-		local node = button(self.panel, 0, 0, tab_width, feature.label)
+	for index, feature in ipairs(self.features) do
+		local row = math.floor((index - 1) / TABS_PER_ROW)
+		local columns = math.min(TABS_PER_ROW, #self.features - row * TABS_PER_ROW)
+		local width = (PANEL_WIDTH - 28 - 6 * (columns - 1)) / columns
+		local x = 14 + (index - 1) % TABS_PER_ROW * (width + 6)
+		local node = button(self.panel, x, 213 + row * 30, width, feature.label)
 		gui.set_color(node, feature.id == self.active_feature and vmath.vector4(0.14, 0.31, 0.45, 1) or BUTTON)
 		self.tabs[#self.tabs + 1] = { node = node, feature = feature.id }
 		self.control_nodes[#self.control_nodes + 1] = node
@@ -616,6 +613,8 @@ local function create_panel(self)
 end
 
 local function update_status(self, message)
+	-- Open the relevant tab when launching directly into a feature view.
+	self.active_feature = self.active_feature or message.feature
 	self.view_selector.selected = message.view
 	update_choices(self.view_selector)
 	gui.set_text(self.view_selector.value, message.label or message.view or "Normal rendering")
@@ -646,13 +645,14 @@ local function update_status(self, message)
 end
 
 function init(self)
-	self.visible = true
+	self.visible = not config.boolean("drp_debug.start_hidden", false)
 	self.font = gui.get_font_resource("default")
 	self.poll_time = 0
 	self.pending, self.controls, self.control_order, self.features = {}, {}, {}, {}
 	self.control_nodes, self.rows, self.tabs = {}, {}, {}
 	gui.set_render_order(15)
 	create_panel(self)
+	gui.set_enabled(self.panel, self.visible)
 	msg.post(".", "acquire_input_focus")
 	request_status()
 end

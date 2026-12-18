@@ -51,9 +51,9 @@ def prepare(project, output):
         material = material.replace(f'tags: "drp_compat_{surface}"', f'tags: "drp_cluster_{surface}"')
         (output / f"drp/materials/clustered_{surface}.material").write_text(material)
 
-    # Also replace the default render resource. Existing references to drp.render
-    # must not accidentally pull the compute programs back into the build graph.
-    shutil.copyfile(output / "drp/compatibility.render", output / "drp/drp.render")
+    # References to any stock renderer must stay on the portable resource graph.
+    for name in ("drp", "clustered", "surface_gi"):
+        shutil.copyfile(output / "drp/compatibility.render", output / f"drp/{name}.render")
     settings = (output / "game.project").read_text()
     settings = set_setting(settings, "bootstrap", "render", "/drp/compatibility.renderc")
     settings = set_setting(settings, "drp", "default_profile", "low")

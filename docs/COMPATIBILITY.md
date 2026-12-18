@@ -6,7 +6,14 @@ compatibility build. Defold eagerly loads `.render` resources and model
 materials before Lua runs, so selecting `drp.default_profile = low`
 alone cannot prevent unsupported shader resources from being created.
 
-From the project root, run:
+If you enabled [Surface GI](../drp/features/gi/README.md), choose **Restore
+Previous Project Settings** in Lightbaker first. The generated collection
+omits the lights assigned to the bake. The exporter keeps your bootstrap
+collection and custom resources, so exporting it directly can leave the
+scene dark and include an unused bake. Turning off diffuse bounce alone
+keeps the fixed lighting and its compute passes active.
+
+Run the exporter from the project root.
 
 ```sh
 python3 tools/prepare_compatibility.py --output /tmp/drp-compatibility
@@ -22,7 +29,8 @@ The exporter:
   textures. It changes the three public DRP material resources to their
   conventional opaque, alpha-mask, and transparent shaders.
 - Selects `/drp/compatibility.render`, containing only conventional material
-  resources, and replaces the exported `/drp/drp.render` with the same contents.
+  resources, and replaces the exported `drp.render`, `surface_gi.render` and
+  `clustered.render` with the same contents.
 - Sets `drp.clustered_resources = 0`. Requests for `medium`, `high`, or `ultra`
   resolve to low, even on a capable device. Applications cannot
   restore omitted shaders with `set_capabilities()`.

@@ -1,0 +1,7 @@
+compute_program: "/drp/features/gi/volume_sources.cp"
+samplers { name: "gi_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_spot_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+constants { name: "volume_key" type: CONSTANT_TYPE_USER }
+constants { name: "volume_sky" type: CONSTANT_TYPE_USER }
+constants { name: "volume_sun" type: CONSTANT_TYPE_USER }
+constants { name: "gi_gains" type: CONSTANT_TYPE_USER }

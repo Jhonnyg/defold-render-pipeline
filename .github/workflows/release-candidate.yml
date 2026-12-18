@@ -1,0 +1,59 @@
+name: Publish DRP release
+
+on:
+  push:
+    tags: ['v*.*.*']
+    branches: [feature-global-illumination]
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    # Retry a missed tag event with a commit titled "Publish existing candidate vX.Y.Z-rc.N".
+    # Either trigger packages only the existing tag.
+    if: github.ref_type == 'tag' || startsWith(github.event.head_commit.message, 'Publish existing candidate ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Select release tag
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            subject=${MESSAGE%%$'\n'*}
+            tag=${subject#Publish existing candidate }
+            [[ "$tag" == *-rc.* ]] || exit 1
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]] || exit 1
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - name: Check compatibility and package the renderer and examples
+        run: |
+          python3 tools/generate_render_resources.py --check
+          python3 tests/compatibility_spec.py
+          bash tools/package_release.sh "$TAG"
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd "build/release/$TAG"
+          library="defold-render-pipeline-${TAG#v}.zip"
+          sha256sum "$library" DRP-Cornell.zip DRP-Gallery.zip > SHA256SUMS
+          set --
+          if [[ "$TAG" == *-rc.* ]]; then
+            set -- --prerelease
+          fi
+          gh release create "$TAG" --verify-tag "$@" \
+            --title "Defold Render Pipeline $TAG" \
+            --notes-file "$GITHUB_WORKSPACE/docs/RELEASE.md" \
+            "$library" DRP-Cornell.zip DRP-Gallery.zip SHA256SUMS
