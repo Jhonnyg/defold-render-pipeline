@@ -25,6 +25,7 @@ local BUFFER_DESCRIPTORS = {
 }
 
 local state = {
+	depth_range_culling = true,
 	enabled = false,
 	available = false,
 	render_available = false,
@@ -306,7 +307,7 @@ local function make_constants(context, common, view, projection, near_z, far_z)
 		state.max_lights_per_cluster,
 		state.index_capacity,
 		MAX_SHADER_LIGHTS,
-		0
+		state.depth_range_culling and 0 or 1
 	)
 
 	return build, assign
@@ -458,6 +459,7 @@ function M.prepare_scene(context, pass)
 	local near_z = math.max(camera_near, 0.0001)
 	local far_z = math.max(camera_far, near_z + 0.0001)
 	update_projection(camera.projection, near_z, far_z)
+	state.depth_range_culling = not pass.skip_cluster_depth
 	local build, assign = make_constants(context, pass.constants,
 		camera.view, camera.projection, near_z, far_z)
 
@@ -465,7 +467,9 @@ function M.prepare_scene(context, pass)
 	-- hardware depth. Collect only tile depth ranges here; scene shading and
 	-- its target, output encoding, and completion belong to the scene renderer.
 	reset_clusters(assign)
-	render_depth_ranges(pass.constants)
+	if state.depth_range_culling then
+		render_depth_ranges(pass.constants)
+	end
 	build_clusters(build, assign)
 
 	pass.lighting_path = "clustered"
@@ -582,7 +586,7 @@ function M.get_diagnostics()
 		capacity_clamped = state.capacity_clamped,
 		storage_bytes = state.total_buffer_bytes,
 		maximum_light_tests = cluster_count * MAX_SHADER_LIGHTS,
-		depth_range_culling = true,
+		depth_range_culling = state.depth_range_culling,
 		buffer_sizes = {
 			cluster_bounds = state.buffer_sizes.cluster_bounds or 0,
 			cluster_depth_ranges = state.buffer_sizes.cluster_depth_ranges or 0,

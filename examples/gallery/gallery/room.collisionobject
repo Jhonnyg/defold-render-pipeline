@@ -1,0 +1,87 @@
+type: COLLISION_OBJECT_TYPE_STATIC
+mass: 0.0
+friction: 0.55
+restitution: 0.85
+group: "gallery"
+mask: "ball"
+embedded_collision_shape {
+  shapes {
+    shape_type: TYPE_MESH
+    position {
+    }
+    rotation {
+    }
+    index: 0
+    count: 0
+    id: "architecture"
+    mesh_scene: "/gallery/gallery.gltf"
+    mesh_name: "Gallery"
+    mesh_index: 0
+  }
+  shapes {
+    shape_type: TYPE_BOX
+    position {
+      x: -4.38
+      y: 2.315
+      z: 1.21
+    }
+    rotation {
+    }
+    index: 0
+    count: 3
+    id: "window_1"
+  }
+  shapes {
+    shape_type: TYPE_BOX
+    position {
+      x: -4.38
+      y: 2.315
+      z: 2.88
+    }
+    rotation {
+    }
+    index: 3
+    count: 3
+    id: "window_2"
+  }
+  shapes {
+    shape_type: TYPE_BOX
+    position {
+      x: -4.38
+      y: 2.315
+      z: 4.55
+    }
+    rotation {
+    }
+    index: 6
+    count: 3
+    id: "window_3"
+  }
+  shapes {
+    shape_type: TYPE_BOX
+    position {
+      y: 4.72
+      z: -3.0
+    }
+    rotation {
+    }
+    index: 9
+    count: 3
+    id: "skylight"
+  }
+  data: 0.06
+  data: 1.655
+  data: 0.6
+  data: 0.06
+  data: 1.655
+  data: 0.6
+  data: 0.06
+  data: 1.655
+  data: 0.6
+  data: 2.16
+  data: 0.06
+  data: 1.55
+}
+event_collision: false
+event_contact: false
+event_trigger: false

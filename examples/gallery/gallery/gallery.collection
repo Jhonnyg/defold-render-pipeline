@@ -1,0 +1,248 @@
+name: "gallery"
+scale_along_z: 0
+embedded_instances {
+  id: "gallery"
+  data: "components {\n"
+  "  id: \"model\"\n"
+  "  component: \"/gallery/gallery.model\"\n"
+  "}\n"
+  "components {\n"
+  "  id: \"room\"\n"
+  "  component: \"/gallery/room.collisionobject\"\n"
+  "}\n"
+  ""
+}
+embedded_instances {
+  id: "camera"
+  data: "components {\n"
+  "  id: \"views\"\n"
+  "  component: \"/gallery/views.script\"\n"
+  "  properties {\n"
+  "    id: \"max_balls\"\n"
+  "    value: \"24\"\n"
+  "    type: PROPERTY_TYPE_NUMBER\n"
+  "  }\n"
+  "}\n"
+  "components {\n"
+  "  id: \"lighting\"\n"
+  "  component: \"/gallery/lighting.script\"\n"
+  "}\n"
+  "embedded_components {\n"
+  "  id: \"camera\"\n"
+  "  type: \"camera\"\n"
+  "  data: \"aspect_ratio: 1.5\\n"
+  "fov: 1.14\\n"
+  "near_z: 0.1\\n"
+  "far_z: 50.0\\n"
+  "auto_aspect_ratio: 1\\n"
+  "\"\n"
+  "}\n"
+  "components {\n"
+  "  id: \"balls\"\n"
+  "  component: \"/gallery/ball.factory\"\n"
+  "}\n"
+  "components {\n"
+  "  id: \"controls\"\n"
+  "  component: \"/gallery/controls.gui\"\n"
+  "}\n"
+  ""
+  position {
+    y: 1.77
+    z: 5.52
+  }
+  rotation {
+    x: 0.0249974
+    w: 0.9996875
+  }
+}
+embedded_instances {
+  id: "sun"
+  data: "embedded_components {\n"
+  "  id: \"light\"\n"
+  "  type: \"directional_light\"\n"
+  "  data: \"data {\\n"
+  "  struct {\\n"
+  "    fields {\\n"
+  "      key: \\\"color\\\"\\n"
+  "      value {\\n"
+  "        list {\\n"
+  "          values { number: 1 }\\n"
+  "          values { number: 0.865 }\\n"
+  "          values { number: 0.677 }\\n"
+  "        }\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"intensity\\\"\\n"
+  "      value {\\n"
+  "        number: 6.7\\n"
+  "      }\\n"
+  "    }\\n"
+  "  }\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: -3.0000000
+    y: 4.0000000
+    z: 0.0000000
+  }
+  rotation {
+    x: -0.3399402
+    y: -0.5150609
+    z: 0.0000000
+    w: 0.7868627
+  }
+}
+embedded_instances {
+  id: "print_light"
+  data: "embedded_components {\n"
+  "  id: \"light\"\n"
+  "  type: \"point_light\"\n"
+  "  data: \"data {\\n"
+  "  struct {\\n"
+  "    fields {\\n"
+  "      key: \\\"color\\\"\\n"
+  "      value {\\n"
+  "        list {\\n"
+  "          values { number: 1 }\\n"
+  "          values { number: 0.865 }\\n"
+  "          values { number: 0.715 }\\n"
+  "        }\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"intensity\\\"\\n"
+  "      value {\\n"
+  "        number: 10.6\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"range\\\"\\n"
+  "      value {\\n"
+  "        number: 5.65\\n"
+  "      }\\n"
+  "    }\\n"
+  "  }\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: 2.8000000
+    y: 3.5400000
+    z: 2.3800000
+  }
+}
+embedded_instances {
+  id: "plinth_light"
+  data: "embedded_components {\n"
+  "  id: \"light\"\n"
+  "  type: \"point_light\"\n"
+  "  data: \"data {\\n"
+  "  struct {\\n"
+  "    fields {\\n"
+  "      key: \\\"color\\\"\\n"
+  "      value {\\n"
+  "        list {\\n"
+  "          values { number: 1 }\\n"
+  "          values { number: 0.855 }\\n"
+  "          values { number: 0.7 }\\n"
+  "        }\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"intensity\\\"\\n"
+  "      value {\\n"
+  "        number: 8.6\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"range\\\"\\n"
+  "      value {\\n"
+  "        number: 5.8\\n"
+  "      }\\n"
+  "    }\\n"
+  "  }\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: -1.8800000
+    y: 3.5800000
+    z: 2.6400000
+  }
+}
+embedded_instances {
+  id: "skylight"
+  data: "embedded_components {\n"
+  "  id: \"light\"\n"
+  "  type: \"point_light\"\n"
+  "  data: \"data {\\n"
+  "  struct {\\n"
+  "    fields {\\n"
+  "      key: \\\"color\\\"\\n"
+  "      value {\\n"
+  "        list {\\n"
+  "          values { number: 0.32 }\\n"
+  "          values { number: 0.68 }\\n"
+  "          values { number: 1 }\\n"
+  "        }\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"intensity\\\"\\n"
+  "      value {\\n"
+  "        number: 18.9\\n"
+  "      }\\n"
+  "    }\\n"
+  "    fields {\\n"
+  "      key: \\\"range\\\"\\n"
+  "      value {\\n"
+  "        number: 7.8\\n"
+  "      }\\n"
+  "    }\\n"
+  "  }\\n"
+  "}\\n"
+  "\"\n"
+  "}\n"
+  ""
+  position {
+    x: -0.6200000
+    y: 4.3200000
+    z: -3.1500000
+  }
+}
+embedded_instances {
+  id: "receiver"
+  data: "components {\n"
+  "  id: \"model\"\n"
+  "  component: \"/gallery/ball.model\"\n"
+  "}\n"
+  "components {\n"
+  "  id: \"motion\"\n"
+  "  component: \"/gallery/receiver.script\"\n"
+  "  properties {\n"
+  "    id: \"end_position\"\n"
+  "    value: \"-1.22, 1.23, -3.64\"\n"
+  "    type: PROPERTY_TYPE_VECTOR3\n"
+  "  }\n"
+  "}\n"
+  ""
+  position {
+    x: 1.24
+    y: 1.24
+    z: 2.29
+  }
+  scale3 {
+    x: 0.68
+    y: 0.68
+    z: 0.68
+  }
+}
+collection_instances {
+  id: "debug"
+  collection: "/drp/debug/debug.collection"
+}

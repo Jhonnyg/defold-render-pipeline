@@ -1,0 +1,77 @@
+local paths = require("crowd.paths")
+local gi = require("drp.gi")
+local names = {"Proxies", "Nearest surface", "L1 volume", "Hybrid"}
+
+local function set_mode(self, mode)
+    assert(names[mode])
+    gi.clear()
+    self.mode = mode
+    if mode == 1 or mode == 4 then
+        for _,id in ipairs(self.balls) do
+            gi.register(msg.url(nil,id,"model"), { radius = 0.5 })
+        end
+    end
+    msg.post("@render:", "gi_volume_mode", {mode=math.min(mode,3)})
+    self.report = true
+end
+
+local function position(row, t)
+    local x,y,z,r,a,offset=unpack(row)
+    local phase = offset + t*(.63+.14*math.cos(offset))
+    return vmath.vector3(x+.56*a*math.cos(phase), y+.47*a*math.sin(1.7*phase), z+.77*a*math.sin(phase))
+end
+
+function init(self)
+    msg.post(".", "acquire_input_focus")
+    msg.post("@render:", "gi_lighting", {volume={sky=vmath.vector4(.14,.19,.27,0)}})
+    self.validate = sys.get_config_number("crowd.validate",0)==1
+    self.step = 0
+    self.time = sys.get_config_number("crowd.time",0)
+    self.locked = sys.get_config_number("crowd.still",0)==1
+    self.balls = {}
+    for i,row in ipairs(paths) do
+        self.balls[i]=factory.create("#orb",position(row,self.time),nil,nil,row[4]*2)
+    end
+    assert(#self.balls==100)
+    set_mode(self, sys.get_config_number("crowd.mode",4))
+end
+
+function update(self,dt)
+    if self.validate then
+        self.step = self.step+1
+        if self.step%6==1 then set_mode(self,1+math.floor((self.step-1)/6)%4) end
+        dt = 1/30
+    end
+    if self.locked then return end
+    self.time=self.time+dt
+    for i,row in ipairs(paths) do go.set_position(position(row,self.time),self.balls[i]) end
+end
+
+function late_update(self)
+    local count,waiting=gi.update(go.get_world_position("/camera"))
+    if self.validate and self.step==23 then
+        for i,id in ipairs(self.balls) do
+            assert(go.exists(id) and vmath.length(go.get_position(id)-position(paths[i],0))>0.00001)
+        end
+        print("Crowd playback verified",#self.balls)
+        sys.exit(0)
+    end
+    if self.report then
+        local active=self.mode==1 or self.mode==4
+        assert(count==(active and 8 or 0) and waiting==(active and 92 or 0))
+        print("Crowd",names[self.mode],#self.balls,"moving models",count,"proxies",waiting,"waiting")
+        self.report=false
+    end
+end
+
+function on_input(self,id,a)
+    if #self.balls==0 or not a.pressed then return end
+    for i=1,4 do
+        if id==hash("crowd_"..i) then set_mode(self,i) return true end
+    end
+    if id==hash("crowd_pause") then self.locked=not self.locked return true end
+end
+
+function final(self)
+    gi.clear()
+end

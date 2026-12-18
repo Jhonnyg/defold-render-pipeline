@@ -8,6 +8,7 @@ function M.run()
 	local width, height = 960, 640
 	local camera_near = 0.1
 	local build_resources = "1"
+	local gi_path, launch_view, draw_gui, volume_path, volume_models, renderer
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute
@@ -23,6 +24,12 @@ function M.run()
 	}
 	_G.sys = {
 		get_config = function(name, default)
+			if name == "drp.debug_view" then return launch_view or default end
+			if name == "drp.draw_gui" then return draw_gui or default end
+			if name == "bootstrap.render" then return renderer or default end
+			if name == "drp.gi_path" then return gi_path or default end
+			if name == "drp.gi_volume_path" then return volume_path or default end
+			if name == "drp.gi_volume_models" then return volume_models or default end
 			return name == "drp.clustered_resources" and build_resources or default
 		end,
 		get_config_number = function(_, default) return default end,
@@ -30,6 +37,8 @@ function M.run()
 	}
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
 	_G.vmath = {
+		dot = function(a,b) return a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w end,
+		matrix4_orthographic = function() return projection end,
 		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
 		matrix4 = function(value)
 			local copy = {}; for key, item in pairs(value or {}) do copy[key] = item end; return copy
@@ -42,9 +51,12 @@ function M.run()
 		get_window_width = function() return width end,
 		get_window_height = function() return height end,
 		set_compute = function(name) selected_compute = name end,
-		dispatch_compute = function(x, y, z)
+		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
-			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z }
+			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
+				volume = options.constants.gi_volume_options,
+				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
+				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
 		end,
 	}, { __index = function() return function() end end })
 	_G.camera = {
@@ -75,6 +87,11 @@ function M.run()
 		local _, err = pipeline.begin_frame(1 / 60, width, height)
 		assert(not err, err)
 		assert(pipeline.render())
+		if build_resources == "0" then
+			assert(not pipeline.get_feature_diagnostics("clustered"))
+			assert(not pipeline.get_feature_diagnostics("gi"))
+			return
+		end
 		return assert(pipeline.get_feature_diagnostics("clustered"))
 	end
 	local function count_buffers()
@@ -180,6 +197,10 @@ function M.run()
 	build_resources = "1"
 	_G.hash = function(value) return value end
 	local target_alive, scene_draws, resolves = false, {}, 0
+	drp_native.submit_fullscreen = function(path)
+		assert(path == "/drp/features/hdr/tonemap.materialc")
+		return true
+	end
 	render.render_target = function() assert(not target_alive); target_alive = true; return "hdr-target" end
 	render.delete_render_target = function() assert(target_alive); target_alive = false end
 	render.draw = function(predicate, options)
@@ -192,21 +213,273 @@ function M.run()
 		end
 	end
 	assert(pipeline.initialize({ quality = "medium", capabilities = { features = { float_render_targets = true } } }))
-	pipeline.on_message("drp_hdr_presenter", { loaded = true }, "hdr-test")
+	assert(pipeline.set_runtime_overrides({ post = { gtao = false } }))
 	frame()
 	assert(target_alive and resolves == 1)
 	assert(pipeline.get_feature_diagnostics("hdr").available)
-	assert(pipeline.set_runtime_overrides({ rendering = { hdr = false } }))
+	assert(pipeline.set_runtime_overrides({ rendering = { hdr = false }, post = { gtao = false } }))
 	scene_draws = {}; frame()
 	assert(not target_alive and resolves == 1)
 	for _, draw in ipairs(scene_draws) do assert(draw.linear == 0) end
-	assert(pipeline.set_runtime_overrides({ rendering = { hdr = true } }))
+	assert(pipeline.set_runtime_overrides({ rendering = { hdr = true }, post = { gtao = false } }))
 	assert(pipeline.set_quality("low"))
 	scene_draws = {}; frame()
 	assert(target_alive and resolves == 2, "HDR must also work with forward material overrides")
-	pipeline.on_message("drp_hdr_presenter", { loaded = false }, "hdr-test")
 	pipeline.finalize()
 	assert(not target_alive)
+
+	-- Drive static GI through the real renderer and clustered dispatch.
+	-- The loader has its own binary fixtures in gi_package_spec.lua.
+	local reader = require("drp.features.gi.package")
+	local load = reader.load
+	local targets, materials, fail_spot = {}, {}, false
+	local gi_settings, gi_motion, shadow_scale, lookup
+	local hints, binding_tag = true, 0
+	local ui_draws = {}
+	reader.load = function(path)
+		assert(path == "/gallery.giz")
+		local data = { buffers = {}, n = 40000, groups = 129, rows = 32, binding_tag = binding_tag, edge_hints = hints, shadow_scale = 1/256, bytes = 64 }
+		for i = 6, 9 do data.buffers[i] = drp_native.create_storage_buffer(16) end
+		return data
+	end
+	render.render_target = function(name, attachments)
+		assert(not targets[name] and attachments[graphics.BUFFER_TYPE_DEPTH_BIT])
+		if fail_spot and name == "drp_gi_spot" then return nil end
+		targets[name] = attachments[graphics.BUFFER_TYPE_COLOR0_BIT].width
+		return name
+	end
+	render.delete_render_target = function(name) assert(targets[name]); targets[name] = nil end
+	render.set_projection = function(p)
+		if p.m00 == 1/256 then shadow_scale = p.m00 end
+	end
+	local shadow_draws, material = {}, nil
+	render.enable_material = function(name)
+		materials[name] = true
+		material = name
+	end
+	render.draw = function(predicate, options)
+		if options and options.constants and options.constants.gi_shadow_mode then
+			shadow_draws[#shadow_draws + 1] = { predicate, material, options.constants }
+			return
+		end
+		if predicate == "gui" or predicate == "drp_debug_overlay" then ui_draws[#ui_draws + 1] = predicate end
+		if options and options.constants then
+			lookup = options.constants.gi_lookup
+			gi_settings, gi_motion = options.constants.gi_settings, options.constants.gi_motion
+		end
+	end
+	drp_native.submit_fullscreen = nil
+	local function start()
+		assert(pipeline.initialize({ quality = "medium" }))
+	end
+	start()
+	assert(not pipeline.get_feature_diagnostics("gi"))
+	assert(frame().depth_range_culling and not next(targets))
+	pipeline.finalize()
+
+	-- A stale GI path in the clustered-only renderer must leave normal lighting usable.
+	gi_path, renderer = "/gallery.giz", "/drp/clustered.renderc"
+	start()
+	assert(pipeline.get_feature_diagnostics("gi").reason:find("surface_gi.renderc", 1, true))
+	assert(frame().depth_range_culling and not next(targets))
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	renderer = nil
+	fail_spot = true
+	start()
+	assert(pipeline.get_feature_diagnostics("gi").reason:find("spot"))
+	assert(not next(targets) and count_buffers() == 0)
+	assert(frame().depth_range_culling)
+	pipeline.finalize()
+
+	fail_spot = false
+	start()
+	assert(targets.drp_gi_sun == 2048 and targets.drp_gi_spot == 1024)
+	assert(pipeline.set_runtime_overrides({ lighting = { gi_filter = true } }))
+	pipeline.on_message("gi_lighting", { base = 0, a = 2, b = 0.25 })
+	local cluster = frame()
+	assert(not cluster.depth_range_culling and shadow_scale)
+	assert(materials.drp_gi_model and materials.drp_gi_opaque and materials.drp_gi_mask)
+	-- Inspect both queued passes after submission to catch reused mutable constants.
+	assert(#shadow_draws == 8)
+	for i, predicate in ipairs({ "drp_cluster_opaque", "model", "drp_cluster_mask", "drp_gi_receiver_skinned" }) do
+		local sun, spot = shadow_draws[i], shadow_draws[i+4]
+		assert(sun[1] == predicate and spot[1] == predicate and sun[2] == spot[2])
+		assert(sun[3].gi_shadow_mode.x == 0 and spot[3].gi_shadow_mode.x == 1)
+	end
+	assert(shadow_draws[1][2] == "drp_gi_depth_opaque" and shadow_draws[2][2] == "drp_gi_depth_opaque")
+	assert(shadow_draws[3][2] == "drp_gi_depth_mask" and shadow_draws[4][2] == "drp_gi_depth_skinned")
+	assert(gi_settings.x == 1 and gi_settings.z == 1 and gi_settings.w == 1)
+	local last = #calls
+	assert(calls[last - 3].name == "drp_gi_sources" and calls[last - 3].x == 313)
+	assert(calls[last - 2].name == "drp_gi_groups" and calls[last - 2].x == 3)
+	local gather = calls[last - 1]
+	assert(gather.name == "drp_gi_gather" and gather.x == 32768 and gather.y == 2)
+	assert(gather.gains.x == 0 and gather.gains.y == 2 and gather.gains.z == 0.25)
+	assert(calls[last].name == "drp_gi_filter" and gi_motion.x == 0)
+	assert(materials.drp_gi_receiver_skinned)
+
+	-- Default materials and GUI behavior stay unchanged until requested.
+	assert(lookup.z == 0 and not materials.drp_gi_adaptive_model)
+	assert(ui_draws[#ui_draws] == "drp_debug_overlay" and not table.concat(ui_draws):find("gui"))
+	assert(not pipeline.get_feature_diagnostics("gi").adaptive)
+	pipeline.on_message("drp_debug_command", {command="set", view="gi.receivers"})
+	pipeline.on_message("drp_debug_command", {command="set_control", id="gi.adaptive", value=true})
+	materials = {}
+	frame()
+	assert(gi_settings.y == 3 and gi_settings.w == 0 and lookup.z == 1)
+	assert(materials.drp_gi_adaptive_opaque and materials.drp_gi_adaptive_mask and materials.drp_gi_adaptive_model)
+	assert(materials.drp_gi_receiver_skinned and not materials.drp_gi_model)
+	assert(pipeline.get_feature_diagnostics("gi").adaptive)
+	assert(pipeline.set_feature_property("gi.edge_limit", 0.5))
+	frame()
+	assert(lookup.z == 0.5)
+	assert(pipeline.set_feature_property("gi.edge_limit", 4))
+	frame()
+	assert(lookup.z == 127/32)
+	assert(pipeline.set_feature_property("gi.edge_limit", 0))
+	materials = {}
+	frame()
+	assert(lookup.z == 0 and materials.drp_gi_opaque)
+	assert(pipeline.set_runtime_overrides({lighting={gi_surface=false, gi_edge_limit=1}}))
+	frame()
+	assert(lookup.z == 0 and gi_settings.z == 0)
+	pipeline.on_message("drp_debug_command", {command="reset"})
+	pipeline.on_message("drp_debug_command", {command="reset_control", id="gi.adaptive"})
+	assert(pipeline.set_feature_property("gi.surface", true))
+	frame()
+	assert(gi_settings.y == 0 and gi_settings.w == 1 and lookup.z == 0)
+
+	-- Each proxy gathers six directions before the patch filter reuses its inputs.
+	local function submit(actors, count, waiting)
+		pipeline.on_message("gi_proxies", { actors = actors, waiting = waiting })
+		frame()
+		assert(pipeline.get_feature_diagnostics("gi").proxies == count and gi_motion.x == count)
+		local i = #calls
+		assert(calls[i].name == "drp_gi_filter")
+		if count == 0 then
+			assert(calls[i-1].name == "drp_gi_gather")
+			return
+		end
+		assert(calls[i-4].name == "drp_gi_groups")
+		assert(calls[i-3].name == "drp_gi_gather" and calls[i-3].gains.w == count)
+		assert(calls[i-2].name == "drp_gi_compact" and calls[i-2].x == 313)
+		local gather = calls[i-1]
+		assert(gather.name == "drp_gi_actors" and gather.x == count and gather.y == 6)
+		return gather.actors
+	end
+	local ball = { sphere = vmath.vector4(2, 1, 0, 0.5), albedo = vmath.vector4(1, 0, 0, 1), owner = 42 }
+	local limb = { sphere = ball.sphere, albedo = ball.albedo, owner = 7, skinned = true, reach = 2, weight = 0.5 }
+	pipeline.on_message("gi_lighting", { reflect = false })
+	local pose = submit({ball}, 1)
+	assert(gi_motion.y == 0 and gi_motion.z == 1)
+	assert(pose.gi_poses[2].w == 42 and pose.gi_support[1].z == 1 and ball.albedo.w == 1)
+	-- Reject the entire update including an otherwise valid first entry.
+	assert(submit({limb, {}}, 1).gi_poses[2].w == 42)
+	assert(submit({{sphere = ball.sphere, albedo = ball.albedo, weight = 0}}, 1).gi_poses[2].w == 42)
+	pipeline.on_message("gi_lighting", { block = false })
+	pose = submit({ball, limb, limb, limb, limb, limb, limb, limb}, 8, 16)
+	local info = pipeline.get_feature_diagnostics("gi")
+	assert(info.waiting == 16 and info.proxy_limit == 8 and info.debug_note:find("8/8"))
+	assert(gi_motion.y == 1 and gi_motion.z == 0)
+	assert(pose.gi_poses[16].w == 7 and pose.gi_support[8].z == -0.5)
+	submit({ball, ball, ball, ball, ball, ball, ball, ball, ball}, 8)
+	submit({}, 0)
+	assert(pipeline.get_feature_diagnostics("gi").waiting == 0)
+	pipeline.on_message("gi_lighting", {})
+	assert(pipeline.set_runtime_overrides({ lighting = { gi_enabled = false } }))
+	materials = {}
+	frame()
+	assert(gi_settings.x == 0 and gi_settings.w == 0)
+	assert(calls[#calls].name == "drp_gi_gather" and calls[#calls].gains.y == 1)
+	assert(materials.drp_gi_depth_opaque and materials.drp_gi_depth_mask and materials.drp_gi_opaque)
+	assert(pipeline.set_quality("low"))
+	materials = {}
+	frame()
+	assert(#calls == 0 and not materials.drp_gi_opaque and not materials.drp_gi_depth_mask)
+	pipeline.finalize()
+	assert(not next(targets) and count_buffers() == 0)
+	-- Prebound UVs and older DGI4 bakes must never select adaptive shaders.
+	hints, draw_gui = false, "1"
+	for _, tag in ipairs({0, 42}) do
+		binding_tag, launch_view = tag, "gi.receivers"
+		ui_draws, materials = {}, {}
+		start()
+		assert(pipeline.set_feature_property("gi.adaptive", true))
+		frame()
+		assert(gi_settings.y == 3 and materials.drp_gi_model and lookup.x == tag and lookup.z == 0)
+		assert(not pipeline.get_feature_diagnostics("gi").adaptive)
+		assert(table.concat(ui_draws, ",") == "gui,drp_debug_overlay")
+		pipeline.on_message("drp_debug_command", {command="reset"})
+		frame()
+		assert(gi_settings.y == 0, "launch view must only apply once")
+		pipeline.finalize()
+	end
+	-- An optional volume runs between gather and filter, with or without
+	-- enrolled proxies. Layout comes from disk, never from a mode message.
+	local volume = require("drp.features.gi.volume")
+	local load_volume = volume.load
+	launch_view, volume_path = nil, "/test.dgv"
+	renderer = "/drp/surface_gi.renderc"
+	volume.load = function() error("unexpected volume load") end
+	start()
+	frame()
+	local surface = pipeline.get_feature_diagnostics("gi")
+	assert(surface.available and surface.volume_reason:find("/drp/drp.renderc", 1, true))
+	assert(not surface.volume_sites and calls[#calls].name == "drp_gi_gather")
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	renderer = "/drp/drp.renderc"
+	for _, directional in ipairs({false, true}) do
+		volume_models, hints, binding_tag = directional and "1" or "0", true, 0
+		volume.load = function(data, path)
+			assert(path == volume_path)
+			data.sites, data.directional = 8, directional
+			for i = 10, 11 do data.buffers[i] = drp_native.create_storage_buffer(16) end
+		end
+		materials = {}
+		start()
+		assert(pipeline.set_runtime_overrides({lighting={gi_filter=true}}))
+		pipeline.on_message("gi_lighting", {base=.5, a=2, b=3})
+		local function check(mode)
+			frame()
+			local i = #calls
+			assert(calls[i].name == "drp_gi_filter")
+			if mode == 3 then
+				i = i-1
+				assert(calls[i].name == "drp_gi_volume" and calls[i].x == 8)
+			end
+			local gather = calls[i-1]
+			assert(gather.name == "drp_gi_gather" and gather.volume.x == mode)
+			assert(gather.volume.y == (directional and 1 or 0))
+			assert(gather.gains.x == .5 and gather.gains.y == 2 and gather.gains.z == 3)
+			assert(calls[i-3].name == (directional and "drp_gi_volume_sources" or "drp_gi_sources"))
+		end
+		check(3)
+		assert(pipeline.set_feature_property("gi.adaptive", true))
+		frame()
+		assert(materials.drp_gi_adaptive_opaque and lookup.z > 0)
+		assert(materials[directional and "drp_gi_volume_model" or "drp_gi_model"])
+		for _, mode in ipairs({1,2,3}) do
+			pipeline.on_message("gi_volume_mode", {mode=mode, directional=not directional})
+			pipeline.on_message("gi_volume_mode", {mode=2.7})
+			check(mode)
+		end
+		pipeline.finalize()
+		assert(count_buffers() == 0)
+	end
+	volume.load = function(data)
+		data.buffers[10] = drp_native.create_storage_buffer(16)
+		error("bad volume")
+	end
+	start()
+	frame()
+	assert(pipeline.get_feature_diagnostics("gi").volume_reason:find("bad volume"))
+	assert(pipeline.get_feature_diagnostics("gi").available)
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	volume.load = load_volume
+	reader.load = load
 
 	for _, name in ipairs({ "sys", "graphics", "vmath", "render", "camera", "drp_native", "hash" }) do
 		_G[name] = saved[name]

@@ -1,0 +1,8 @@
+/build/
+/.internal/
+/.editor_settings
+/libraries/
+/gallery/*.giz
+/gallery/gallery_gi/
+/dist/
+/bin/

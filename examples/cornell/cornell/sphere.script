@@ -1,0 +1,46 @@
+local gi = require("drp.gi")
+
+function init(self)
+	local target = go.get_position()
+	target.x = -target.x
+	go.animate(".", "position", go.PLAYBACK_LOOP_PINGPONG, target, go.EASING_INOUTSINE, 5)
+
+	self.enabled = sys.get_config_string("drp.gi_path", "") ~= ""
+	if self.enabled then
+		gi.register("#model")
+		msg.post(".", "acquire_input_focus")
+	end
+end
+
+function late_update(self)
+	if self.enabled then gi.update(go.get_world_position("/camera")) end
+end
+
+function on_input(self, id, action)
+	if id == hash("indirect") and action.pressed then
+		self.pending_view = true
+		msg.post("@render:", "drp_debug_command", { command = "status" })
+	elseif (id == hash("dim") or id == hash("brighten")) and (action.pressed or action.repeated) then
+		self.delta = id == hash("dim") and -0.25 or 0.25
+		msg.post("@render:", "drp_debug_command", { command = "controls" })
+	end
+end
+
+-- Read the current view and gain so the shortcuts also work after edits in F1.
+function on_message(self, id, message)
+	-- The renderer acknowledges every command, including our own view changes.
+	if id == hash("drp_debug_status") and self.pending_view then
+		self.pending_view = nil
+		local view = message.view == "gi.indirect" and "none" or "gi.indirect"
+		msg.post("@render:", "drp_debug_command", { command = "set", view = view })
+	elseif id == hash("drp_debug_control") and message.id == "gi.a" and self.delta then
+		msg.post("@render:", "drp_debug_command", {
+			command = "set_control", id = "gi.a", value = message.value + self.delta
+		})
+		self.delta = nil
+	end
+end
+
+function final(self)
+	gi.unregister("#model")
+end

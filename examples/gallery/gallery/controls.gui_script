@@ -1,0 +1,79 @@
+local MODE = hash("ball_mode")
+local VIEW = hash("view")
+local CLEAR = hash("clear_balls")
+local SHOOT = hash("shoot")
+local TOUCH = hash("touch")
+
+local function button(action, text, width, primary)
+	local panel = gui.new_box_node(vmath.vector3(), vmath.vector3(width, 38, 0))
+	gui.set_yanchor(panel, gui.ANCHOR_BOTTOM)
+	gui.set_color(panel, primary and vmath.vector4(1, 0.77, 0.4, 1) or vmath.vector4(0.06, 0.1, 0.13, 0.92))
+
+	local label = gui.new_text_node(vmath.vector3(), text)
+	gui.set_parent(label, panel)
+	gui.set_font(label, "controls")
+	if primary then
+		gui.set_color(label, vmath.vector4(0.1, 0.11, 0.13, 1))
+	end
+	return { panel = panel, label = label, action = action, width = width }
+end
+
+local function show_controls(self, playing)
+	self.playing = playing
+	gui.set_enabled(self.reticle, playing)
+	gui.set_text(self.mode.label, playing and "Tour [B]" or "Ball mode [B]")
+	gui.set_enabled(self.clear.panel, playing)
+	gui.set_enabled(self.shoot.panel, playing)
+
+	local width = self.mode.width + self.view.width + 6
+	if playing then
+		width = width + self.clear.width + self.shoot.width + 12
+	end
+	local x = (gui.get_width() - width) / 2
+	for _, item in ipairs(self.buttons) do
+		gui.set_position(item.panel, vmath.vector3(x + item.width / 2, 36, 0))
+		x = x + item.width + 6
+	end
+	msg.post(".", MODE, { enabled = playing })
+end
+
+function init(self)
+	self.mode = button(MODE, "Ball mode [B]", 140)
+	self.view = button(VIEW, "View [V]", 102)
+	self.clear = button(CLEAR, "Clear [R]", 112)
+	self.shoot = button(SHOOT, "Shoot [Space]", 146, true)
+	self.buttons = { self.mode, self.view, self.clear, self.shoot }
+	self.reticle = gui.new_text_node(vmath.vector3(gui.get_width() / 2, gui.get_height() / 2, 0), "+")
+	gui.set_font(self.reticle, "controls")
+	show_controls(self, false)
+	msg.post(".", "acquire_input_focus")
+end
+
+function on_input(self, action_id, action)
+	if not action.pressed then
+		return
+	end
+	if action_id == TOUCH then
+		for _, item in ipairs(self.buttons) do
+			if gui.is_enabled(item.panel) and gui.pick_node(item.panel, action.x, action.y) then
+				action_id = item.action
+				break
+			end
+		end
+	end
+
+	if action_id == MODE then
+		show_controls(self, not self.playing)
+	elseif action_id == VIEW or (action_id == TOUCH and not self.playing) then
+		msg.post("#views", VIEW)
+	elseif action_id == CLEAR then
+		msg.post("#views", CLEAR)
+	elseif action_id == SHOOT then
+		if not self.playing then
+			show_controls(self, true)
+		end
+		msg.post("#views", SHOOT)
+	elseif action_id == TOUCH then
+		msg.post("#views", SHOOT, { x = action.screen_x, y = action.screen_y })
+	end
+end

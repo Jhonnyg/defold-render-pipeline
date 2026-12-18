@@ -1,0 +1,62 @@
+mesh: "/gallery/gallery.gltf"
+name: "Gallery"
+materials {
+  name: "Orbit"
+  material: "/drp/materials/clustered_opaque.material"
+  textures {
+    sampler: "PbrMetallicRoughness_baseColorTexture"
+    texture: "/gallery/orbit.png"
+  }
+}
+materials {
+  name: "Plaster"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Terracotta"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Lagoon"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Limestone"
+  material: "/drp/materials/clustered_opaque.material"
+  textures {
+    sampler: "PbrMetallicRoughness_baseColorTexture"
+    texture: "/gallery/limestone.png"
+  }
+}
+materials {
+  name: "Oak"
+  material: "/drp/materials/clustered_opaque.material"
+  textures {
+    sampler: "PbrMetallicRoughness_baseColorTexture"
+    texture: "/gallery/oak.png"
+  }
+}
+materials {
+  name: "Graphite"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Solstice"
+  material: "/drp/materials/clustered_opaque.material"
+  textures {
+    sampler: "PbrMetallicRoughness_baseColorTexture"
+    texture: "/gallery/solstice.png"
+  }
+}
+materials {
+  name: "Tide"
+  material: "/drp/materials/clustered_opaque.material"
+  textures {
+    sampler: "PbrMetallicRoughness_baseColorTexture"
+    texture: "/gallery/tide.png"
+  }
+}
+materials {
+  name: "Ochre"
+  material: "/drp/materials/clustered_opaque.material"
+}

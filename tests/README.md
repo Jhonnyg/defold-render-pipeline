@@ -5,6 +5,11 @@ and a C++11 compiler:
 
 ```sh
 luajit tests/run.lua
+luajit tests/gi_package_spec.lua
+luajit tests/gi_registry_spec.lua
+luajit tests/gi_character_spec.lua
+luajit tests/cornell_spec.lua
+python3 tools/generate_render_resources.py --check
 python3 tests/compatibility_spec.py
 c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
@@ -12,9 +17,26 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+When changing the renderer list or GI receivers, edit `drp/drp.render`
+(one resource per line) and `drp/features/gi/opaque.material` (one cluster
+constant per line). Run `python3 tools/generate_render_resources.py` and
+check in the results. Only maintainers need this step. The smaller renderers
+and the other five rigid receiver materials are ready to use in the editor.
+
 The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,
 and resize/profile transitions with mocked rendering and native APIs.
+
+The GI package checks use synthetic DGI4 blocks for malformed offsets,
+prebound and hashed vertex lookups, multi-block uploads and cleanup after
+failed allocations. Volume cases cover both DGV1 layouts, invalid grid axes,
+stale bake tags, invalid nearest and ray indices, and device limits. They distinguish usable edge hints from legacy records.
+The clustered tests exercise GI dispatch, fixed light gains, proxy uploads,
+adaptive material selection and fallback, startup debug views, optional GUI
+ordering, shadow target cleanup and the forward fallback.
+The registry and character tests cover removal, priority, budget transitions,
+bone transforms and level of detail. Use a real native
+bake for a separate engine check of zlib decoding and shader output.
 
 The C++ fixture includes the actual GLSL geometry helpers through a small
 vector adapter. It checks the spotlight false-negative regression, 20,000
@@ -36,3 +58,19 @@ surface pass, presenter lifetime, target reuse and resize, runtime exposure,
 profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
+
+## Gallery package
+
+On Apple silicon, set the paths in the [Gallery guide](../examples/gallery/README.md)
+and run `./tests/gallery_smoke.sh`. Use absolute environment paths because
+the test works in a temporary directory. It uses tracked files from the
+checkout, resolves three local archives, checks the bake after a light edit,
+bundles with the supplied engine and verifies that restore and a subsequent
+build return to the source scene. It also exports a temporary compatibility
+project and checks both of Bob’s bundle graphs. The GI build must include
+the bake and the gather program. The compatibility build must start with
+the source lights and omit compute programs, GI materials and the bake.
+The test leaves the working project untouched.
+
+See the [six-scene Surface GI results](../docs/GI_VALIDATION.md) for the
+Metal configuration, performance measurements and remaining limitations.

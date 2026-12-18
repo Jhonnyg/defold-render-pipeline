@@ -1,3 +1,4 @@
+local config = require("drp.internal.config")
 local features = require("drp.internal.features")
 local native = require("drp.internal.native")
 local utils = require("drp.internal.utils")
@@ -62,6 +63,7 @@ function M.set_view(id)
 end
 
 function M.initialize()
+	state.launch_view = config.string("drp.debug_view", "")
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 	if state.render_available then
 		state.predicate = render.predicate({ "drp_debug_view" })
@@ -70,6 +72,14 @@ function M.initialize()
 end
 
 function M.begin_frame(context)
+	-- Apply the requested view once, after game scripts have initialized.
+	if state.launch_view then
+		if state.launch_view ~= "" then
+			local ok, err = M.set_view(state.launch_view)
+			if not ok then print("DRP debug: " .. err) end
+		end
+		state.launch_view = nil
+	end
 	-- Snapshot before feature begin_frame: scene debug modes can bypass post
 	-- processing, and texture debug submissions must precede the first draw.
 	local selected = find_view(state.view)

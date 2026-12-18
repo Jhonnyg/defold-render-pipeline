@@ -1,0 +1,73 @@
+mouse_trigger {
+  input: MOUSE_BUTTON_1
+  action: "touch"
+}
+key_trigger {
+  input: KEY_B
+  action: "ball_mode"
+}
+key_trigger {
+  input: KEY_V
+  action: "view"
+}
+key_trigger {
+  input: KEY_SPACE
+  action: "shoot"
+}
+key_trigger {
+  input: KEY_R
+  action: "clear_balls"
+}
+key_trigger {
+  input: KEY_W
+  action: "VANTAGE_W"
+}
+key_trigger {
+  input: KEY_A
+  action: "VANTAGE_A"
+}
+key_trigger {
+  input: KEY_S
+  action: "VANTAGE_S"
+}
+key_trigger {
+  input: KEY_D
+  action: "VANTAGE_D"
+}
+key_trigger {
+  input: KEY_Q
+  action: "VANTAGE_Q"
+}
+key_trigger {
+  input: KEY_E
+  action: "VANTAGE_E"
+}
+mouse_trigger {
+  input: MOUSE_BUTTON_2
+  action: "VANTAGE_MOUSE_1"
+}
+key_trigger { input: KEY_J action: "J" }
+key_trigger { input: KEY_K action: "K" }
+key_trigger { input: KEY_N action: "N" }
+key_trigger { input: KEY_M action: "M" }
+key_trigger { input: KEY_I action: "I" }
+key_trigger { input: KEY_G action: "G" }
+key_trigger { input: KEY_LEFT action: "left" }
+key_trigger { input: KEY_RIGHT action: "right" }
+key_trigger {
+  input: KEY_F1
+  action: "drp_debug_toggle"
+}
+key_trigger {
+  input: KEY_F2
+  action: "drp_debug_next"
+}
+key_trigger {
+  input: KEY_F3
+  action: "drp_debug_previous"
+}
+key_trigger {
+  input: KEY_F4
+  action: "drp_debug_reset"
+}
+key_trigger { input: KEY_T action: "adaptive" }

@@ -1,0 +1,5 @@
+/build/
+/.internal/
+/.editor_settings
+/cornell/*.giz
+/cornell/cornell_gi/

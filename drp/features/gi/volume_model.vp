@@ -1,0 +1,12 @@
+#version 430
+#include "/builtins/materials/gltf_vertex_inputs.glsl"
+#define main gltf_vertex_main
+#include "/builtins/materials/gltf_vertex.glsl"
+#undef main
+// Bound vertices use the same adaptive path, gated by gi_lookup.z.
+#define GI_ADAPTIVE
+#define GI_VOLUME_MODEL
+#include "/drp/features/gi/receiver_vertex.glsl"
+#ifndef EDITOR
+#include "/drp/features/gi/volume_sample.glsl"
+#endif

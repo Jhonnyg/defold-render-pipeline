@@ -29,6 +29,19 @@ activate the controls underneath.
 
 The panel reports the selected view, its availability, and texture dimensions.
 
+## Starting in a debug view
+
+For a project with [surface GI](../features/gi/README.md), launch with
+`--config=drp.debug_view=gi.receivers` to see the receiver colors immediately.
+The setting accepts a registered view ID and applies once on startup. F4
+still returns to the scene. The renderer logs an unknown view ID.
+
+Use `--config=drp_debug.start_hidden=1` to keep the panel hidden until F1.
+If DRP should also draw your game's ordinary `gui` materials, set
+`draw_gui = 1` under `[drp]`. That pass runs before the debug panel and
+stays visible when you hide the panel. Leave it off if your own renderer
+already draws the game UI.
+
 ## Quality selection
 
 The **Quality** selector switches between registered quality profiles, including

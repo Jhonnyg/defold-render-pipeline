@@ -1,0 +1,5 @@
+mesh: "/gallery/matte_sphere.glb"
+materials {
+  name: "matte"
+  material: "/drp/materials/clustered_opaque.material"
+}
