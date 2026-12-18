@@ -2,24 +2,41 @@ name: Publish DRP release candidate
 
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+']
+    tags: ['v*-rc.*']
+    branches: [feature-global-illumination]
 
 permissions:
   contents: write
 
 jobs:
   publish:
+    # Retry a missed tag event with a commit titled "Publish existing candidate vX.Y.Z-rc.N".
+    # Either trigger packages only the existing tag.
+    if: github.ref_type == 'tag' || startsWith(github.event.head_commit.message, 'Publish existing candidate ')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Select candidate tag
+        env:
+          MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          tag="$GITHUB_REF_NAME"
+          if [[ "$GITHUB_REF_TYPE" == branch ]]; then
+            subject=${MESSAGE%%$'\n'*}
+            tag=${subject#Publish existing candidate }
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v5
         with:
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
 
       - name: Check compatibility and package the renderer and examples
         run: |
           python3 tests/compatibility_spec.py
-          bash tools/package_rc.sh "$GITHUB_REF_NAME"
+          bash tools/package_rc.sh "$TAG"
 
       - name: Publish as a prerelease
         env:
@@ -27,10 +44,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          cd "build/release/$GITHUB_REF_NAME"
-          library="defold-render-pipeline-${GITHUB_REF_NAME#v}.zip"
+          cd "build/release/$TAG"
+          library="defold-render-pipeline-${TAG#v}.zip"
           sha256sum "$library" DRP-Cornell.zip DRP-Gallery.zip > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --verify-tag --prerelease \
-            --title "Defold Render Pipeline $GITHUB_REF_NAME" \
+          gh release create "$TAG" --verify-tag --prerelease \
+            --title "Defold Render Pipeline $TAG" \
             --notes-file "$GITHUB_WORKSPACE/docs/RELEASE_CANDIDATE.md" \
             "$library" DRP-Cornell.zip DRP-Gallery.zip SHA256SUMS
