@@ -1,8 +1,0 @@
-#version 430
-#include "/drp/shaders/clustered_config.glsl"
-#define MAX_LIGHT_COUNT DRP_CLUSTER_LIGHT_CAPACITY
-#include "/builtins/materials/gltf_vertex_inputs.glsl"
-#define main gltf_vertex_main
-#include "/builtins/materials/gltf_vertex.glsl"
-#undef main
-#include "/drp/features/gi/spot_vertex.glsl"

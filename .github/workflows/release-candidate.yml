@@ -35,6 +35,7 @@ jobs:
 
       - name: Check compatibility and package the renderer and examples
         run: |
+          python3 tools/generate_render_resources.py --check
           python3 tests/compatibility_spec.py
           bash tools/package_rc.sh "$TAG"
 

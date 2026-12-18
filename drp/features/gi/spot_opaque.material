@@ -1,9 +1,0 @@
-name: "drp_gi_spot_opaque"
-tags: "drp_gi_spot_opaque"
-vertex_program: "/drp/features/gi/spot.vp"
-fragment_program: "/drp/features/gtao/depth_opaque.fp"
-vertex_space: VERTEX_SPACE_LOCAL
-vertex_constants { name: "mtx_worldview" type: CONSTANT_TYPE_WORLDVIEW }
-vertex_constants { name: "mtx_view" type: CONSTANT_TYPE_VIEW }
-vertex_constants { name: "mtx_proj" type: CONSTANT_TYPE_PROJECTION }
-vertex_constants { name: "mtx_normal" type: CONSTANT_TYPE_NORMAL }

@@ -5,4 +5,5 @@
 #define main gltf_vertex_main
 #include "/builtins/materials/gltf_vertex.glsl"
 #undef main
+#define GI_DEPTH
 #include "/drp/features/gi/depth_vertex.glsl"

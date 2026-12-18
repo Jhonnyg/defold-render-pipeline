@@ -1,11 +1,15 @@
 #version 430
 #include "/drp/features/gi/graph.glsl"
+#include "/drp/features/gi/active.glsl"
 layout(std430, set=2, binding=8) buffer TransferLight { vec4 light_data[]; };
 layout(local_size_x=64) in;
 
 void main()
 {
     uint id = gl_GlobalInvocationID.x;
+    // Every graph has at least one group. Reset here so the write completes
+    // before any workgroup in the later proxy compaction dispatch can append.
+    if (id == 0u) gi_count = 0u;
     if (id >= graph[2]) return;
     uint address = graph[5] + id * 2u;
     uint start = graph[address], end = graph[address + 1u];

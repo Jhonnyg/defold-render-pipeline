@@ -3,10 +3,9 @@
 #define MAX_LIGHT_COUNT DRP_CLUSTER_LIGHT_CAPACITY
 #define PBR_SKINNED
 #include "/builtins/materials/gltf_vertex_inputs.glsl"
-#ifdef PBR_SKINNED
 #include "/builtins/materials/skinning.glsl"
-#endif
 #define main gltf_vertex_main
 #include "/builtins/materials/gltf_vertex.glsl"
 #undef main
+#define GI_DEPTH
 #include "/drp/features/gi/depth_vertex.glsl"

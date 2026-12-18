@@ -8,12 +8,19 @@ luajit tests/run.lua
 luajit tests/gi_package_spec.lua
 luajit tests/gi_registry_spec.lua
 luajit tests/gi_character_spec.lua
+python3 tools/generate_render_resources.py --check
 python3 tests/compatibility_spec.py
 c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
 c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
+
+When changing the renderer list or GI receivers, edit `drp/drp.render`
+(one resource per line) and `drp/features/gi/opaque.material` (one cluster
+constant per line). Run `python3 tools/generate_render_resources.py` and
+check in the results. Only maintainers need this step. The smaller renderers
+and the other five rigid receiver materials are ready to use in the editor.
 
 The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,

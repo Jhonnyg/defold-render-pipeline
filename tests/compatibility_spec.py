@@ -11,6 +11,33 @@ exporter = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(exporter)
 
 
+class RendererVariants(unittest.TestCase):
+    def test_program_selection(self):
+        def programs(renderer):
+            text = (ROOT / f"drp/{renderer}.render").read_text()
+            entries = re.findall(r'render_resources\s*\{\s*name:\s*"([^"]+)"\s*path:\s*"([^"]+)"\s*\}', text)
+            self.assertEqual(len(entries), text.count("render_resources"))
+            self.assertEqual(len(entries), len(dict(entries)))
+            for _, path in entries:
+                self.assertTrue((ROOT / path.lstrip("/")).is_file(), path)
+            return dict(entries)
+
+        full, surface, clustered = (programs(name) for name in ("drp", "surface_gi", "clustered"))
+        volumes = {"drp_gi_volume", "drp_gi_volume_sources", "drp_gi_volume_model"}
+        self.assertTrue(volumes.issubset(full))
+        self.assertEqual(surface, {k: v for k, v in full.items() if k not in volumes})
+        self.assertEqual(clustered, {k: v for k, v in surface.items() if "/features/gi/" not in v})
+        self.assertIn("drp_cluster_assign", clustered)
+        for family in ("opaque", "mask", "model"):
+            for prefix in ("", "adaptive_"):
+                name = prefix + family
+                material = (ROOT / surface["drp_gi_" + name].lstrip("/")).read_text()
+                vertex = "adaptive" if prefix else "receiver"
+                self.assertIn(f'/gi/{vertex}.vp"', material)
+                self.assertIn(f'/gi/{name}.fp"', material)
+                self.assertEqual('name: "cluster_grid"' in material, family != "model")
+
+
 class CompatibilityExport(unittest.TestCase):
     def test_reachable_resources_are_portable_and_source_is_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -36,7 +63,7 @@ class CompatibilityExport(unittest.TestCase):
             self.assertIn("render = /drp/compatibility.renderc", (output / "game.project").read_text())
 
             # Walk the actual material/include/render dependencies, starting
-            # from both renderer paths and the unchanged model material slots.
+            # from all stock renderer paths and the unchanged model material slots.
             visited = set()
             def visit(path):
                 # Engine and library resources are mounted outside the export.
@@ -51,7 +78,8 @@ class CompatibilityExport(unittest.TestCase):
                 for reference in re.findall(r'"(/[^"\n]+)"', text):
                     if reference.endswith((".material", ".fp", ".vp", ".glsl", ".compute")):
                         visit(reference)
-            for path in ("/drp/drp.render", "/drp/compatibility.render", "/scene.model"):
+            for path in ("/drp/drp.render", "/drp/clustered.render", "/drp/surface_gi.render",
+                         "/drp/compatibility.render", "/scene.model"):
                 visit(path)
             self.assertGreater(len(visited), 8)
             for surface in ("opaque", "mask", "transparent"):

@@ -29,7 +29,8 @@ The exporter:
   textures. It changes the three public DRP material resources to their
   conventional opaque, alpha-mask, and transparent shaders.
 - Selects `/drp/compatibility.render`, containing only conventional material
-  resources, and replaces the exported `/drp/drp.render` with the same contents.
+  resources, and replaces the exported `drp.render`, `surface_gi.render` and
+  `clustered.render` with the same contents.
 - Sets `drp.clustered_resources = 0`. Requests for `medium`, `high`, or `ultra`
   resolve to low, even on a capable device. Applications cannot
   restore omitted shaders with `set_capabilities()`.

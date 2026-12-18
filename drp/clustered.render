@@ -1,0 +1,16 @@
+script: "/drp/drp.render_script"
+render_resources { name: "drp_cluster_reset" path: "/drp/features/clustered/cluster_reset.compute" }
+render_resources { name: "drp_cluster_build" path: "/drp/features/clustered/cluster_build.compute" }
+render_resources { name: "drp_cluster_assign" path: "/drp/features/clustered/cluster_assign.compute" }
+render_resources { name: "drp_cluster_depth_opaque" path: "/drp/materials/cluster_depth_opaque.material" }
+render_resources { name: "drp_cluster_depth_mask" path: "/drp/materials/cluster_depth_mask.material" }
+render_resources { name: "drp_cluster_depth_transparent" path: "/drp/materials/cluster_depth_transparent.material" }
+render_resources { name: "drp_compat_opaque" path: "/drp/materials/compat_opaque.material" }
+render_resources { name: "drp_compat_mask" path: "/drp/materials/compat_mask.material" }
+render_resources { name: "drp_compat_transparent" path: "/drp/materials/compat_transparent.material" }
+render_resources { name: "drp_hdr_tonemap" path: "/drp/features/hdr/tonemap.material" }
+render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
+render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }
+render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }
+render_resources { name: "drp_gtao_blur" path: "/drp/features/gtao/blur.material" }
+render_resources { name: "drp_debug_view" path: "/drp/debug/view.material" }

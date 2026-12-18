@@ -167,6 +167,19 @@ for custom pipeline setup and matching render-resource dependencies.
 
 ## Project configuration
 
+Choose the renderer under **Bootstrap → Render** in the editor. The first
+three share the same render script and quality profiles. The choice controls
+which GPU programs Defold includes in the build.
+
+| Renderer | Use it for |
+| --- | --- |
+| `/drp/drp.render` | All features, including experimental L1 irradiance volumes. This is the default for Lightbaker's enable action. |
+| `/drp/surface_gi.render` | Surface GI with full and adaptive receivers, moving objects and shadows. Leaves out L1. |
+| `/drp/clustered.render` | Clustered lighting, AO and HDR without the GI programs. Leave `drp.gi_path` empty. |
+| `/drp/compatibility.render` | Forward lighting for a [compatibility build](docs/COMPATIBILITY.md). |
+
+Use the compiled `.renderc` path when editing `game.project` directly.
+
 ```ini
 [bootstrap]
 render = /drp/drp.renderc

@@ -36,7 +36,17 @@ local function shadow_target(name, size)
 	}), "cannot create " .. name)
 end
 
+-- Draw commands keep their constants until execution. Give each projection its own buffer.
+local function shadow_options(mode)
+	local constants = render.constant_buffer()
+	constants.gi_shadow_mode = vmath.vector4(mode, 0, 0, 0)
+	return { constants = constants }
+end
+
 local function load(context, path)
+	local renderer = config.string("bootstrap.render", "")
+	assert(renderer ~= "/drp/clustered.renderc" and renderer ~= "/drp/clustered.render",
+		"Surface GI needs /drp/surface_gi.renderc or /drp/drp.renderc")
 	local caps = context.capabilities
 	for _, name in ipairs(M.requirements) do
 		local supported = caps.features[name]
@@ -54,7 +64,10 @@ local function load(context, path)
 	local data = reader.load(path, limits)
 	state.data = data
 	local volume_path = config.string("drp.gi_volume_path", "")
-	if volume_path ~= "" then
+	if volume_path ~= "" and (renderer == "/drp/surface_gi.renderc" or renderer == "/drp/surface_gi.render") then
+		state.volume_reason = "L1 volumes need /drp/drp.renderc"
+		print("DRP GI volume unavailable: " .. state.volume_reason)
+	elseif volume_path ~= "" then
 		local ok, reason = pcall(volume.load, data, volume_path, limits)
 		if ok then
 			state.volume_models = config.boolean("drp.gi_volume_models", false)
@@ -86,6 +99,8 @@ local function load(context, path)
 		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
 	}
 	state.compute = render.constant_buffer()
+	state.sun_options = shadow_options(0)
+	state.spot_options = shadow_options(1)
 	print(("DRP GI loaded %s, %d patches, %d groups, %d buffer bytes"):format(path, data.n, data.groups, data.bytes))
 end
 
@@ -170,7 +185,7 @@ function M.begin_frame(context)
 	state.ready = state.data and context.camera and profile.rendering and profile.rendering.path == "forward_plus"
 end
 
-local function draw_shadow(target, size, prefix)
+local function draw_shadow(target, size, options)
 	render.set_render_target(target)
 	render.set_viewport(0, 0, size, size)
 	render.set_color_mask(true, true, true, true)
@@ -181,13 +196,13 @@ local function draw_shadow(target, size, prefix)
 	render.disable_state(graphics.STATE_BLEND)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	render.clear(state.clear)
-	render.enable_material(prefix .. "_opaque")
-	render.draw(state.opaque)
-	render.draw(state.model)
-	render.enable_material(prefix .. "_mask")
-	render.draw(state.mask)
-	render.enable_material(prefix .. "_skinned")
-	render.draw(state.skinned)
+	render.enable_material("drp_gi_depth_opaque")
+	render.draw(state.opaque, options)
+	render.draw(state.model, options)
+	render.enable_material("drp_gi_depth_mask")
+	render.draw(state.mask, options)
+	render.enable_material("drp_gi_depth_skinned")
+	render.draw(state.skinned, options)
 	render.disable_material()
 	render.set_render_target(render.RENDER_TARGET_DEFAULT)
 end
@@ -200,8 +215,8 @@ function M.render_before_scene()
 	render.set_camera()
 	render.set_view(state.identity)
 	render.set_projection(state.shadow_projection)
-	draw_shadow(state.sun, SUN_SIZE, "drp_gi_depth")
-	draw_shadow(state.spot, SPOT_SIZE, "drp_gi_spot")
+	draw_shadow(state.sun, SUN_SIZE, state.sun_options)
+	draw_shadow(state.spot, SPOT_SIZE, state.spot_options)
 end
 
 function M.configure_scene(_, pass)
@@ -236,7 +251,6 @@ local function solve(data, filter, pass)
 		-- Compact reachable, lit patches once for all six directions of every proxy.
 		state.compute.gi_poses = state.poses
 		state.compute.gi_support = state.support
-		dispatch("reset", 1)
 		dispatch("compact", math.ceil(data.n / 128))
 		dispatch_lit("actors", state.count, 6)
 	end

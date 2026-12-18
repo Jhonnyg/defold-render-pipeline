@@ -28,10 +28,23 @@ For command-line builds with a generated `drp.settings` overlay instead,
 pass it to Bob with `--settings`. An enabled project already has those
 settings. Use medium, high or ultra for surface GI.
 
-The default preset activates this feature only when the path is set. Use
-`/drp/drp.render` and the DRP native bridge on a device with compute, storage
-buffers and float targets. A load failure logs the bake path and reason.
-Check the resource path and rebuild stale data in Lightbaker.
+The default preset activates this feature only when the path is set.
+Use the DRP native bridge on a device with compute, storage buffers and float
+targets. A load failure logs the reason. Check the resource path and rebuild
+stale data in Lightbaker.
+
+The standard `/drp/drp.render` includes the optional L1 shaders. To omit
+them, select `/drp/surface_gi.render` after enabling GI. Both renderers
+support the same surface bakes, shadows, moving objects and debug controls.
+If a volume path is set on the smaller renderer, the diagnostics report
+`volume_reason` and the surface solve continues. For clustered lighting
+without GI, clear `drp.gi_path` and select `/drp/clustered.render`.
+
+If you copied an earlier DRP render file, refresh its GI resources from the
+matching stock renderer. The two shadow maps now share the three
+`drp_gi_depth_*` materials. The groups dispatch clears the proxy count at
+binding 9 before compaction. Remove the old `drp_gi_spot_*` materials and
+`drp_gi_reset` compute registration from custom lists.
 
 ## Changing the light
 

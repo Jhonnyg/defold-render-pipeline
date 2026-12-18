@@ -8,7 +8,7 @@ function M.run()
 	local width, height = 960, 640
 	local camera_near = 0.1
 	local build_resources = "1"
-	local gi_path, launch_view, draw_gui, volume_path, volume_models
+	local gi_path, launch_view, draw_gui, volume_path, volume_models, renderer
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute
@@ -26,6 +26,7 @@ function M.run()
 		get_config = function(name, default)
 			if name == "drp.debug_view" then return launch_view or default end
 			if name == "drp.draw_gui" then return draw_gui or default end
+			if name == "bootstrap.render" then return renderer or default end
 			if name == "drp.gi_path" then return gi_path or default end
 			if name == "drp.gi_volume_path" then return volume_path or default end
 			if name == "drp.gi_volume_models" then return volume_models or default end
@@ -251,8 +252,16 @@ function M.run()
 	render.set_projection = function(p)
 		if p.m00 == 1/256 then shadow_scale = p.m00 end
 	end
-	render.enable_material = function(name) materials[name] = true end
+	local shadow_draws, material = {}, nil
+	render.enable_material = function(name)
+		materials[name] = true
+		material = name
+	end
 	render.draw = function(predicate, options)
+		if options and options.constants and options.constants.gi_shadow_mode then
+			shadow_draws[#shadow_draws + 1] = { predicate, material, options.constants }
+			return
+		end
 		if predicate == "gui" or predicate == "drp_debug_overlay" then ui_draws[#ui_draws + 1] = predicate end
 		if options and options.constants then
 			lookup = options.constants.gi_lookup
@@ -268,7 +277,14 @@ function M.run()
 	assert(frame().depth_range_culling and not next(targets))
 	pipeline.finalize()
 
-	gi_path = "/gallery.giz"
+	-- A stale GI path in the clustered-only renderer must leave normal lighting usable.
+	gi_path, renderer = "/gallery.giz", "/drp/clustered.renderc"
+	start()
+	assert(pipeline.get_feature_diagnostics("gi").reason:find("surface_gi.renderc", 1, true))
+	assert(frame().depth_range_culling and not next(targets))
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	renderer = nil
 	fail_spot = true
 	start()
 	assert(pipeline.get_feature_diagnostics("gi").reason:find("spot"))
@@ -284,7 +300,15 @@ function M.run()
 	local cluster = frame()
 	assert(not cluster.depth_range_culling and shadow_scale)
 	assert(materials.drp_gi_model and materials.drp_gi_opaque and materials.drp_gi_mask)
-	assert(materials.drp_gi_spot_mask and materials.drp_gi_depth_opaque)
+	-- Inspect both queued passes after submission to catch reused mutable constants.
+	assert(#shadow_draws == 8)
+	for i, predicate in ipairs({ "drp_cluster_opaque", "model", "drp_cluster_mask", "drp_gi_receiver_skinned" }) do
+		local sun, spot = shadow_draws[i], shadow_draws[i+4]
+		assert(sun[1] == predicate and spot[1] == predicate and sun[2] == spot[2])
+		assert(sun[3].gi_shadow_mode.x == 0 and spot[3].gi_shadow_mode.x == 1)
+	end
+	assert(shadow_draws[1][2] == "drp_gi_depth_opaque" and shadow_draws[2][2] == "drp_gi_depth_opaque")
+	assert(shadow_draws[3][2] == "drp_gi_depth_mask" and shadow_draws[4][2] == "drp_gi_depth_skinned")
 	assert(gi_settings.x == 1 and gi_settings.z == 1 and gi_settings.w == 1)
 	local last = #calls
 	assert(calls[last - 3].name == "drp_gi_sources" and calls[last - 3].x == 313)
@@ -293,7 +317,7 @@ function M.run()
 	assert(gather.name == "drp_gi_gather" and gather.x == 32768 and gather.y == 2)
 	assert(gather.gains.x == 0 and gather.gains.y == 2 and gather.gains.z == 0.25)
 	assert(calls[last].name == "drp_gi_filter" and gi_motion.x == 0)
-	assert(materials.drp_gi_receiver_skinned and materials.drp_gi_depth_skinned and materials.drp_gi_spot_skinned)
+	assert(materials.drp_gi_receiver_skinned)
 
 	-- Default materials and GUI behavior stay unchanged until requested.
 	assert(lookup.z == 0 and not materials.drp_gi_adaptive_model)
@@ -337,7 +361,8 @@ function M.run()
 			assert(calls[i-1].name == "drp_gi_gather")
 			return
 		end
-		assert(calls[i-4].gains.w == count and calls[i-3].name == "drp_gi_reset")
+		assert(calls[i-4].name == "drp_gi_groups")
+		assert(calls[i-3].name == "drp_gi_gather" and calls[i-3].gains.w == count)
 		assert(calls[i-2].name == "drp_gi_compact" and calls[i-2].x == 313)
 		local gather = calls[i-1]
 		assert(gather.name == "drp_gi_actors" and gather.x == count and gather.y == 6)
@@ -367,7 +392,7 @@ function M.run()
 	frame()
 	assert(gi_settings.x == 0 and gi_settings.w == 0)
 	assert(calls[#calls].name == "drp_gi_gather" and calls[#calls].gains.y == 1)
-	assert(materials.drp_gi_spot_opaque and materials.drp_gi_depth_mask and materials.drp_gi_opaque)
+	assert(materials.drp_gi_depth_opaque and materials.drp_gi_depth_mask and materials.drp_gi_opaque)
 	assert(pipeline.set_quality("low"))
 	materials = {}
 	frame()
@@ -395,6 +420,16 @@ function M.run()
 	local volume = require("drp.features.gi.volume")
 	local load_volume = volume.load
 	launch_view, volume_path = nil, "/test.dgv"
+	renderer = "/drp/surface_gi.renderc"
+	volume.load = function() error("unexpected volume load") end
+	start()
+	frame()
+	local surface = pipeline.get_feature_diagnostics("gi")
+	assert(surface.available and surface.volume_reason:find("/drp/drp.renderc", 1, true))
+	assert(not surface.volume_sites and calls[#calls].name == "drp_gi_gather")
+	pipeline.finalize()
+	assert(count_buffers() == 0)
+	renderer = "/drp/drp.renderc"
 	for _, directional in ipairs({false, true}) do
 		volume_models, hints, binding_tag = directional and "1" or "0", true, 0
 		volume.load = function(data, path)
