@@ -14,7 +14,7 @@ mkdir -p "$stage/library" "$stage/cornell" "$stage/gallery" "$out"
 git archive HEAD LICENSE drp | tar -xf - -C "$stage/library"
 printf '[project]\ntitle = Defold Render Pipeline\nversion = %s\n\n[library]\ninclude_dirs = drp\n' "${tag#v}" > "$stage/library/game.project"
 for scene in cornell gallery; do
-    git archive "HEAD:examples/$scene" "$scene" input game.project README.md .gitignore | tar -xf - -C "$stage/$scene"
+    git archive "HEAD:examples/$scene" "$scene" input game.project README.md .gitignore .defignore | tar -xf - -C "$stage/$scene"
     cp "$stage/library/LICENSE" "$stage/$scene/"
 done
 

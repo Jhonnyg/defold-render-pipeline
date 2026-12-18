@@ -15,6 +15,8 @@ Add the [DRP ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/dow
 
 Update the DRP dependency and fetch libraries. The renderer and shaders are unchanged. Existing RC3 bakes still work.
 
+The examples now exclude Lightbaker’s restore file from the asset browser. If you keep an older sample, copy its new `.defignore` file or add `/cornell/cornell_gi/previous.settings` or `/gallery/gallery_gi/previous.settings` to your existing one. Keep the restore file on disk so **Restore Previous Project Settings** can use it.
+
 ## Upgrading from RC2
 
 - Update the DRP dependency, fetch libraries and rebuild. The receiver shaders now use separate uniform buffer slots to avoid layout warnings when GI or filtering is off and in diagnostic views. Existing bakes still work.
