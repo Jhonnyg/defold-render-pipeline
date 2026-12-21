@@ -216,6 +216,59 @@ those values through `lighting.cluster_debug` or the shared cluster-occupancy
 view; magenta identifies overflow. See [debug controls](../drp/debug/README.md)
 for the reusable panel, keybindings, and message API.
 
+## Additional clustered lights
+
+`drp.set_clustered_lights(records)` replaces the scene's supplementary point
+and spot lights. Call it when lighting changes, from the render context or a
+game script using `[script] shared_state = 1`. The renderer uploads a snapshot
+at the next clustered pass. To remove the lights, pass an empty array.
+Invalid records return `nil, error` and preserve the previous snapshot.
+
+```lua
+local drp = require("drp.drp")
+assert(drp.set_clustered_lights({
+    {position = vmath.vector3(0, 3, 0), color = vmath.vector3(1, .7, .4),
+     range = 12, intensity = 5},
+    {position = vmath.vector3(10, 8, 0), color = vmath.vector3(.6, .8, 1),
+     range = 22, intensity = 9, direction = vmath.vector3(0, -1, 0),
+     inner_angle = math.rad(30), outer_angle = math.rad(60)},
+}))
+```
+
+Position and direction are world-space vectors. Color is linear RGB. Intensity
+defaults to one. Supply a positive range. Omit direction for points. Spots
+use a nonzero direction and full cone angles in radians with
+`0 <= inner_angle <= outer_angle <= pi` and a positive outer angle.
+
+This API adds direct Forward+ lighting. The regular Defold components still
+drive shadow selection, ambient lighting and GI. Avoid submitting the same
+light through both paths. Forward-only profiles ignore the extra lights.
+Custom clustered shaders that read the compact list should call
+`drp_sample_cluster_light(id, view_position, view_matrix, direction, radiance)`
+from `/drp/shaders/clustered_pbr.glsl`. It returns true for directional lights.
+IDs starting at 64 refer to the supplementary records and cannot be used to
+index the engine uniform array.
+
+The assignment workgroup processes successive batches of 64 candidates for
+each active cluster. Record storage costs 48 bytes per scene light, followed
+by four bytes per reserved cluster index in the same SSBO. Allocation grows
+with demand and is bounded by the device storage-buffer range. If the records
+cannot be uploaded, the renderer retains engine lights and reports the failure.
+Check `local_light_count` and `local_light_bytes` in the clustered diagnostics.
+Increasing the per-cluster budget costs memory even where few lights overlap.
+To allow up to 256 overlapping lights per cluster, call this from the render
+context after initialization.
+
+```lua
+assert(drp.set_runtime_overrides({lighting = {max_lights_per_cluster = 256}}))
+```
+
+The overflow heatmap shows clusters where candidate lights had to be ranked
+and dropped. The list retains the highest estimated contributions, giving
+priority to the directional lights. For very large scenes, stream relevant
+lights in batches as their regions load. CPU scene selection and GPU assignment
+do different work.
+
 ## HDR rendering
 
 Select `/drp/drp.render` as the renderer; the native extension supplies the

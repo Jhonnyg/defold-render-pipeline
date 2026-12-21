@@ -37,10 +37,13 @@ The `/drp/compatibility.render` resource and compatibility build/preset names
 still describe the portable renderer configuration.
 
 `medium`, `high`, and `ultra` currently select the Forward+ clustered path.
-All three cap `max_lights_per_cluster` at 64 because the first implementation
-declares a 64-entry view of the engine-owned `LightBuffer` UBO. The engine may
-allocate a larger UBO, but it must not allocate a smaller one than the shader
-block being bound. The bundled project therefore sets `[light] max_count = 64`.
+All three default to 64 lights per cluster on desktop. Set
+`lighting.max_lights_per_cluster` from 1 to 256 to change the overlap
+budget. The effective value also depends on the device storage range.
+The engine-owned `LightBuffer` holds up to 64 component lights. Keep
+`[light] max_count = 64` for that binding. Additional scene lights use the
+[clustered light API](API.md#additional-clustered-lights) and a storage buffer.
+The assignment shader uses 64 threads and 2,320 bytes of workgroup memory.
 Actual engine glTF-based clustered shading is the default for these profiles;
 `lighting.cluster_debug = true` replaces it with the assignment heatmap.
 

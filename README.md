@@ -203,6 +203,13 @@ workgroup, shared-memory, or uniform-buffer limits cause fallback. Strict mode
 also rejects unknown required limits. Runtime settings are applied before
 validating these requirements.
 
+### Large light sets
+
+Use [`drp.set_clustered_lights()`](docs/API.md#additional-clustered-lights)
+to submit point and spot lights independently of the 64 engine light
+components. The desktop profiles default to 64 lights per cluster. You can
+raise the per-cluster budget to 256 for dense overlapping lights.
+
 ### Reuse GTAO depth for clustered lighting
 
 To opt in, set `cluster_depth_mode = compute` in the `[drp]` section of

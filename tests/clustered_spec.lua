@@ -55,7 +55,7 @@ function M.run()
 		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
 			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
-				depth = bound_depth, screen = options.constants.cluster_screen,
+				depth = bound_depth, screen = options.constants.cluster_screen, limits = options.constants.cluster_limits,
 				volume = options.constants.gi_volume_options,
 				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
 				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
@@ -138,7 +138,7 @@ function M.run()
 		max_compute_workgroup_size_y = 4,
 		max_compute_workgroup_size_z = 4,
 		max_compute_workgroup_invocations = 64,
-		max_compute_shared_memory_size = 1032,
+		max_compute_shared_memory_size = 2320,
 		max_uniform_buffer_range = 4112,
 	}
 	for name, minimum in pairs(minima) do
@@ -283,6 +283,58 @@ function M.run()
 		depth_mode = nil
 		render.enable_texture, render.disable_texture = nil, nil
 		width, height = original_width, original_height
+	end
+
+	-- Scene records share binding 3 with compact indices. Verify prefix growth,
+	-- upload reuse, profile reallocation and clear without another SSBO.
+	do
+		local api = require("drp.drp")
+		local previous = _G.buffer
+		local uploads, packed = 0, nil
+		_G.buffer = {
+			VALUE_TYPE_FLOAT32 = 1,
+			create = function(n, layout)
+				assert(layout[1].count == 4 and layout[1].type == 1)
+				return { size = n * 16 }
+			end,
+			get_stream = function(b) return b end,
+			get_bytes = function(b)
+				packed = b
+				assert(#b * 4 == b.size)
+				return string.rep("x", b.size)
+			end,
+		}
+		drp_native.submit_fullscreen = nil
+		drp_native.update_storage_buffer = function(id, offset, data)
+			assert(offset == 0 and buffers[id] >= #data)
+			uploads = uploads + 1
+			return true
+		end
+		local scene = {}
+		local point = { position = vmath.vector4(2, 3, 4), range = 10, color = vmath.vector4(1, .5, 0), intensity = 2 }
+		for i = 1, 2047 do scene[i] = point end
+		scene[2048] = { position = point.position, color = point.color, range = 9,
+			direction = vmath.vector4(0, -2, 0), inner_angle = .3, outer_angle = .7 }
+		assert(api.set_clustered_lights(scene))
+		assert(packed[4] == 10 and packed[9] == 2 and packed[10] == 1)
+		assert(packed[#packed-6] == -1 and packed[#packed-4] == .35)
+		assert(not api.set_clustered_lights({{position = point.position, color = point.color, range = -1}}))
+		assert(pipeline.initialize({ quality = "high" }))
+		local info = frame()
+		assert(info.local_light_count == 2048 and info.local_light_bytes == 2048 * 48)
+		assert(info.buffer_sizes.cluster_light_indices >= info.index_capacity * 4 + info.local_light_bytes)
+		assert(info.maximum_light_tests == info.cluster_count * (2048 + 64))
+		assert(calls[#calls].limits.z == 2048 and count_buffers() == 6)
+		frame()
+		assert(uploads == 1)
+		assert(pipeline.set_runtime_overrides({ lighting = { max_lights_per_cluster = 256 } }))
+		assert(frame().max_lights_per_cluster == 256 and uploads == 2)
+		assert(api.set_clustered_lights({}))
+		assert(frame().local_light_count == 0 and calls[#calls].limits.z == 0)
+		assert(uploads == 2)
+		pipeline.finalize()
+		_G.buffer = previous
+		drp_native.update_storage_buffer = nil
 	end
 
 	-- Drive static GI through the real renderer and clustered dispatch.

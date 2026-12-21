@@ -4,8 +4,7 @@
 #include "/drp/shaders/cluster_geometry.glsl"
 
 // Builds the compact light list consumed by clustered fragment shaders.
-// One workgroup handles one cluster, with one lane testing each entry in the
-// engine-owned LightBuffer UBO against the cluster's view-space bounds.
+// Each cluster tests batches of engine and storage-buffer lights in parallel.
 
 layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 
@@ -29,7 +28,7 @@ struct Light
 };
 
 // The engine recognizes this block by name and binds its existing std140 UBO.
-// Cluster resources remain extension-owned SSBOs; light data is not copied.
+// Engine light IDs remain stable. Additional lights start at MAX_LIGHT_COUNT.
 layout(std140) uniform LightBuffer
 {
     vec4 light_info;
@@ -57,11 +56,6 @@ layout(std430, set = 2, binding = 2) buffer ClusterMetadataBuffer
     uvec2 cluster_metadata[];
 };
 
-layout(std430, set = 2, binding = 3) buffer ClusterLightIndicesBuffer
-{
-    uint cluster_light_indices[];
-};
-
 layout(std430, set = 2, binding = 4) buffer ClusterCountersBuffer
 {
     uint cluster_counters[4];
@@ -72,12 +66,17 @@ layout(std430, set = 2, binding = 5) buffer ClusterOverflowBuffer
     uint cluster_overflow[];
 };
 
-shared uint scan_values[DRP_CLUSTER_LIGHT_CAPACITY];
-shared uint match_flags[DRP_CLUSTER_LIGHT_CAPACITY];
-shared float candidate_scores[DRP_CLUSTER_LIGHT_CAPACITY];
-shared uint accepted_indices[DRP_CLUSTER_LIST_CAPACITY];
-shared uint accepted_count;
-shared uint accepted_offset;
+#define DRP_CLUSTER_ASSIGN
+#include "/drp/shaders/cluster_lights.glsl"
+
+// Scan all resident lights in groups of 64. The shared memory footprint
+// depends on the maximum list length, never on the number of scene lights.
+shared uint hits[2];
+shared float scores[64];
+shared uint accepted[DRP_CLUSTER_LIST_CAPACITY];
+shared float priorities[DRP_CLUSTER_LIST_CAPACITY];
+shared uint count;
+shared uint offset;
 
 bool evaluate_candidate(Light light, ClusterBounds bounds, out float score)
 {
@@ -86,7 +85,7 @@ bool evaluate_candidate(Light light, ClusterBounds bounds, out float score)
     {
         // Directional lights affect the whole view and must remain resident
         // when local lights overflow a cluster list.
-        score = 1000000.0 + max(light.params.y, 0.0);
+        score = 3.4028234e38;
         return true;
     }
 
@@ -137,125 +136,107 @@ bool evaluate_candidate(Light light, ClusterBounds bounds, out float score)
     return true;
 }
 
-uint inclusive_scan(uint value)
+Light candidate_light(uint id)
 {
-    // Hillis-Steele scan converts per-lane match flags into stable, one-based
-    // output positions without serializing all 64 lanes on lane zero.
-    uint lane = gl_LocalInvocationIndex;
-    scan_values[lane] = value;
-    barrier();
-    for (uint offset = 1u; offset < gl_WorkGroupSize.x; offset <<= 1u)
-    {
-        uint addend = lane >= offset ? scan_values[lane - offset] : 0u;
-        barrier();
-        scan_values[lane] += addend;
-        barrier();
-    }
-    return scan_values[lane];
+    if (id < MAX_LIGHT_COUNT) return lights[id];
+    DrpLocalLight local_light = drp_read_light(id);
+    Light l;
+    l.position = vec4(local_light.position_range.xyz, 1.0);
+    l.color = vec4(local_light.radiance_inner.xyz, 1.0);
+    l.direction_range = vec4(local_light.direction_angle.xyz, local_light.position_range.w);
+    float angle = local_light.direction_angle.w;
+    l.params = vec4(angle > 0.0 ? 2.0 : 1.0, 1.0, 0.0, 2.0 * angle);
+    return l;
 }
 
 void main()
 {
-    uint cluster_index = gl_WorkGroupID.x + uint(cluster_grid.x) *
-        (gl_WorkGroupID.y + uint(cluster_grid.y) * gl_WorkGroupID.z);
-    uint cluster_count = uint(cluster_grid.x * cluster_grid.y * cluster_grid.z);
-    if (cluster_index >= cluster_count)
-    {
-        return;
-    }
-
+    uvec3 grid = uvec3(cluster_grid.xyz);
+    uint tile = gl_WorkGroupID.x + grid.x * gl_WorkGroupID.y;
+    uint cell = tile + grid.x * grid.y * gl_WorkGroupID.z;
     uint lane = gl_LocalInvocationIndex;
-    uvec3 dimensions = uvec3(cluster_grid.xyz);
-    uint tile_count = dimensions.x * dimensions.y;
-    uint tile_index = cluster_index % tile_count;
-    uvec2 depth_bits = cluster_depth_ranges[tile_index];
-    ClusterBounds bounds = cluster_bounds[cluster_index];
-
-    // Range producers cover the nearest opaque/masked surface plus transparent
-    // layers, or conservatively include occluded surfaces in raster mode.
-    // A pass without tile depths must assign lights across the full frustum.
-    bool active_cluster = cluster_limits.w > 0.5 || (depth_bits.x != 0xffffffffu &&
-        bounds.maximum.w >= uintBitsToFloat(depth_bits.x) &&
-        bounds.minimum.w <= uintBitsToFloat(depth_bits.y));
-    if (!active_cluster)
+    uvec2 span = cluster_depth_ranges[tile];
+    ClusterBounds bounds = cluster_bounds[cell];
+    if (cluster_limits.w < 0.5 && (span.x == 0xffffffffu ||
+        bounds.maximum.w < uintBitsToFloat(span.x) || bounds.minimum.w > uintBitsToFloat(span.y)))
     {
         if (lane == 0u)
         {
-            cluster_metadata[cluster_index] = uvec2(0u);
-            cluster_overflow[cluster_index] = 0u;
+            cluster_metadata[cell] = uvec2(0u);
+            cluster_overflow[cell] = 0u;
         }
         return;
     }
 
-    uint light_count = min(uint(light_info.w), MAX_LIGHT_COUNT);
+    uint engine_count = min(uint(light_info.w), MAX_LIGHT_COUNT);
+    uint total = engine_count + uint(cluster_limits.z);
     uint limit = min(uint(cluster_limits.x), MAX_CLUSTER_LIGHTS);
-
-    float score = 0.0;
-    bool matched = lane < light_count &&
-        evaluate_candidate(lights[lane], bounds, score);
-    match_flags[lane] = matched ? 1u : 0u;
-    candidate_scores[lane] = score;
-    uint prefix = inclusive_scan(matched ? 1u : 0u);
-
-    uint candidates = scan_values[gl_WorkGroupSize.x - 1u];
-    if (candidates <= limit && matched)
+    uint candidates = 0u;
+    for (uint base = 0u; base < total; base += 64u)
     {
-        accepted_indices[prefix - 1u] = lane;
+        if (lane < 2u) hits[lane] = 0u;
+        barrier();
+        uint i = base + lane;
+        if (i < total)
+        {
+            uint id = i < engine_count ? i : (i - engine_count) + MAX_LIGHT_COUNT;
+            float score;
+            if (evaluate_candidate(candidate_light(id), bounds, score))
+            {
+                scores[lane] = score;
+                atomicOr(hits[lane / 32u], 1u << (lane % 32u));
+            }
+        }
+        barrier();
+
+        // Enumerate only actual hits, in stable ID order. Keep the highest
+        // contributions on overflow, including the sun even in dense clusters.
+        if (lane == 0u)
+        {
+            for (uint word = 0u; word < 2u; ++word)
+            {
+                uint mask = hits[word];
+                while (mask != 0u)
+                {
+                    uint bit = word * 32u + uint(findLSB(mask));
+                    mask &= mask - 1u;
+                    uint source = base + bit;
+                    uint id = source < engine_count ? source : source - engine_count + MAX_LIGHT_COUNT;
+                    uint slot = candidates++;
+                    if (slot >= limit)
+                    {
+                        slot = 0u;
+                        for (uint j = 1u; j < limit; ++j)
+                            if (priorities[j] < priorities[slot] ||
+                                (priorities[j] == priorities[slot] && accepted[j] > accepted[slot])) slot = j;
+                        if (scores[bit] <= priorities[slot]) continue;
+                    }
+                    priorities[slot] = scores[bit];
+                    accepted[slot] = id;
+                }
+            }
+        }
+        barrier();
     }
-    barrier();
 
     if (lane == 0u)
     {
-        // Overflow is uncommon, so rank only that path. Repeatedly selecting
-        // the highest estimated contribution keeps the hot non-overflow path
-        // fully parallel and gives deterministic LightBuffer-order tie breaks.
         uint stored = min(candidates, limit);
-        if (candidates > limit)
-        {
-            for (uint output_index = 0u; output_index < stored; ++output_index)
-            {
-                uint best_index = MAX_LIGHT_COUNT;
-                float best_score = -1.0;
-                for (uint light_index = 0u; light_index < light_count; ++light_index)
-                {
-                    if (match_flags[light_index] != 0u &&
-                        candidate_scores[light_index] > best_score)
-                    {
-                        best_index = light_index;
-                        best_score = candidate_scores[light_index];
-                    }
-                }
-                accepted_indices[output_index] = best_index;
-                match_flags[best_index] = 0u;
-            }
-        }
-
-        // Atomically reserve this cluster's range in the global compact list.
-        // CPU configuration reserves cluster_count * limit entries, while the
-        // remaining capacity check protects against contract drift.
-        uint offset = atomicAdd(cluster_counters[0], stored);
+        uint start = atomicAdd(cluster_counters[0], stored);
         uint capacity = uint(cluster_limits.y);
-        uint write_count = offset < capacity ? min(stored, capacity - offset) : 0u;
-        uint dropped = candidates - write_count;
-
-        cluster_metadata[cluster_index] = uvec2(offset, write_count);
-        cluster_overflow[cluster_index] = dropped;
-        atomicAdd(cluster_counters[1], dropped);
+        count = start < capacity ? min(stored, capacity - start) : 0u;
+        offset = start + uint(cluster_limits.z) * DRP_LIGHT_WORDS;
+        uint dropped = candidates - count;
+        cluster_metadata[cell] = uvec2(offset, count);
+        cluster_overflow[cell] = dropped;
         if (dropped != 0u)
         {
+            atomicAdd(cluster_counters[1], dropped);
             atomicAdd(cluster_counters[2], 1u);
         }
         atomicMax(cluster_counters[3], candidates);
-        accepted_count = write_count;
-        accepted_offset = offset;
     }
     barrier();
-
-    // Publish the offset through shared memory. barrier() makes shared writes
-    // visible to every lane; it does not synchronize SSBO reads from metadata.
-    uint output_offset = accepted_offset;
-    for (uint index = lane; index < accepted_count; index += gl_WorkGroupSize.x)
-    {
-        cluster_light_indices[output_offset + index] = accepted_indices[index];
-    }
+    for (uint j = lane; j < count; j += gl_WorkGroupSize.x)
+        cluster_light_indices[offset + j] = accepted[j];
 }

@@ -51,6 +51,8 @@ geometry, including vertex deformation, LOD and alpha cutoff.
 - View-space cluster AABB construction.
 - Directional, point, and conservative spot-light assignment.
 - Engine-owned `LightBuffer` UBO consumption from compute and fragment stages.
+- [Additional point and spot lights](../../../docs/API.md#additional-clustered-lights)
+  in an SSBO, with a separate 1 to 256 entry budget per cluster.
 - Extension-owned cluster bounds, metadata, index, counter, overflow, and
   depth-range SSBOs.
 - Persistent allocation and resizing after viewport/profile changes.

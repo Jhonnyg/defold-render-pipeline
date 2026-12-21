@@ -6,10 +6,33 @@
 // ambient lighting and composition remain engine-owned.
 #include "/drp/shaders/clustered_common.glsl"
 
-layout(std430, set = 2, binding = 3) readonly buffer ClusterLightIndicesBuffer
+#include "/drp/shaders/cluster_lights.glsl"
+#define DRP_HAS_CLUSTERED_LIGHTS 1
+
+// Returns true for directional lights so custom shaders can apply sun shadows.
+bool drp_sample_cluster_light(uint id, vec3 position, mat4 view_matrix,
+    out vec3 direction, out vec3 radiance)
 {
-    uint cluster_light_indices[];
-};
+    if (id < uint(DRP_CLUSTER_LIGHT_CAPACITY))
+    {
+        sample_light(int(id), position, view_matrix, direction, radiance);
+        return int(lights[id].params.x) == LIGHT_DIRECTIONAL;
+    }
+    DrpLocalLight lamp = drp_read_light(id);
+    vec3 delta = world_to_view_point(lamp.position_range.xyz, view_matrix) - position;
+    float attenuation = clamp(1.0 - length(delta) / max(LIGHT_EPSILON, lamp.position_range.w), 0.0, 1.0);
+    attenuation *= attenuation;
+    direction = light_normalize(delta);
+    if (lamp.direction_angle.w > 0.0)
+    {
+        float outer = cos(lamp.direction_angle.w);
+        float inner = max(lamp.radiance_inner.w, outer + LIGHT_EPSILON);
+        vec3 axis = world_to_view_dir(lamp.direction_angle.xyz, view_matrix);
+        attenuation *= smoothstep(outer, inner, dot(-direction, axis));
+    }
+    radiance = lamp.radiance_inner.rgb * attenuation;
+    return false;
+}
 
 PBRLightContribution drp_evaluate_clustered_lighting(MaterialInfo material, PBRSurface surface)
 {
@@ -23,7 +46,7 @@ PBRLightContribution drp_evaluate_clustered_lighting(MaterialInfo material, PBRS
     {
         uint light_index = cluster_light_indices[entry.x + index];
         PBRLightSample light;
-        sample_light(int(light_index), surface.position, var_view, light.direction, light.radiance);
+        drp_sample_cluster_light(light_index, surface.position, var_view, light.direction, light.radiance);
 #ifdef DRP_SURFACE_GI
         if (int(light_index) == spot)
             light.radiance *= gi_spot_visibility(var_world, transpose(mat3(var_view))*var_normal, spot);
