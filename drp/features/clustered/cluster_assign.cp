@@ -171,9 +171,8 @@ void main()
     uvec2 depth_bits = cluster_depth_ranges[tile_index];
     ClusterBounds bounds = cluster_bounds[cluster_index];
 
-    // The depth-range pass records every visible opaque, masked, and
-    // transparent fragment. Clusters outside the tile's complete min/max span
-    // cannot contribute to any fragment shaded this frame.
+    // Range producers cover the nearest opaque/masked surface plus transparent
+    // layers, or conservatively include occluded surfaces in raster mode.
     // A pass without tile depths must assign lights across the full frustum.
     bool active_cluster = cluster_limits.w > 0.5 || (depth_bits.x != 0xffffffffu &&
         bounds.maximum.w >= uintBitsToFloat(depth_bits.x) &&

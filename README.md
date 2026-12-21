@@ -203,6 +203,14 @@ workgroup, shared-memory, or uniform-buffer limits cause fallback. Strict mode
 also rejects unknown required limits. Runtime settings are applied before
 validating these requirements.
 
+### Reuse GTAO depth for clustered lighting
+
+To opt in, set `cluster_depth_mode = compute` in the `[drp]` section of
+`game.project`. This replaces the opaque and masked cluster range draws with
+one compute dispatch when matching GTAO depth is available. The default is
+`raster`. See [cluster depth modes](drp/features/clustered/README.md#tile-depth-ranges)
+for fallback behavior and custom renderer setup.
+
 ## Status
 
 The configuration contracts, native SSBO bridge, clustered assignment,

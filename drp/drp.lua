@@ -50,6 +50,7 @@ local quality = require("drp.internal.quality")
 ---@field storage_bytes integer Total extension-owned cluster buffer bytes.
 ---@field maximum_light_tests integer Conservative upper bound before depth-range rejection.
 ---@field depth_range_culling boolean Whether tile depth ranges reject empty slices.
+---@field depth_source string Cluster depth source this frame (raster, compute, off or inactive).
 ---@field buffer_sizes table<string, integer> Per-buffer allocation sizes.
 
 ---@class drp.HDRDiagnostics

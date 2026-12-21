@@ -1,5 +1,6 @@
 script: "/drp/drp.render_script"
 render_resources { name: "drp_cluster_reset" path: "/drp/features/clustered/cluster_reset.compute" }
+render_resources { name: "drp_cluster_reduce_depth" path: "/drp/features/clustered/cluster_reduce_depth.compute" }
 render_resources { name: "drp_cluster_build" path: "/drp/features/clustered/cluster_build.compute" }
 render_resources { name: "drp_cluster_assign" path: "/drp/features/clustered/cluster_assign.compute" }
 render_resources { name: "drp_cluster_depth_opaque" path: "/drp/materials/cluster_depth_opaque.material" }

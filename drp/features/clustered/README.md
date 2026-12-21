@@ -16,6 +16,35 @@ contributes constants and storage-buffer bindings to the scene pass. It does
 not select the scene output target or coordinate other features. See
 [scene rendering and feature stages](../../internal/README.md).
 
+## Tile depth ranges
+
+Select the range producer at startup with `drp.cluster_depth_mode`. For example,
+use `--config=drp.cluster_depth_mode=compute` to test an existing build.
+
+| Mode | Work before cluster assignment |
+| --- | --- |
+| `raster` (default) | Reset the buffers and accumulate opaque, masked and transparent depth ranges with fragment atomics. |
+| `compute` | Read the current GTAO linear depth for opaque and masked surfaces, then expand the ranges with the transparent draw. |
+| `off` | Assign lights across all depth slices. Useful as a reference for checking lighting. |
+
+Compute dispatches one 16 x 4 group per screen tile. It ignores the zero sky
+clear, writes the tile min/max and resets the allocation counters. GTAO owns
+the texture. A missing target or a frame, camera or size mismatch selects raster
+for that frame. Passes that explicitly skip depth ranges still use all slices.
+
+The supplied clustered renderers register the compute program. Custom
+renderers must also include this resource before opting in.
+
+```text
+render_resources { name: "drp_cluster_reduce_depth" path: "/drp/features/clustered/cluster_reduce_depth.compute" }
+```
+
+Check `drp.get_feature_diagnostics("clustered").depth_source` after rendering
+to see which path ran. The value is `inactive` when clustering did not run.
+The compute path was tested on DX12. Check coverage against `off` when using
+other backends or custom materials. The GTAO depth pass must match the shaded
+geometry, including vertex deformation, LOD and alpha cutoff.
+
 ## Implemented MVP1 functionality
 
 - Forward+ frustum partitioning with screen tiles and logarithmic Z slices.

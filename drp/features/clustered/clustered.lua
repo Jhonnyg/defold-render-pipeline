@@ -1,4 +1,5 @@
 local native = require("drp.internal.native")
+local project_config = require("drp.internal.config")
 local resources = require("drp.internal.resources")
 local config = require("drp.features.clustered.config")
 local requirements = require("drp.features.clustered.requirements")
@@ -345,13 +346,18 @@ local function build_clusters(build, assign)
 	render.set_compute()
 end
 
-local function render_depth_ranges(constants)
-	-- Atomically accumulate the conservative depth interval for every XY tile.
-	-- This pass deliberately does not update hardware depth: fragment shaders
-	-- with SSBO atomics cannot also serve as a reliable depth prepass on every
-	-- backend. The scene renderer's shaded opaque/mask pass owns hardware depth.
-	-- Including occluded geometry can only add conservative false positives to
-	-- light assignment; it cannot omit a light needed by a visible fragment.
+local function reduce_depth(target, constants)
+	render.set_compute("drp_cluster_reduce_depth")
+	bind_cluster_buffers()
+	render.enable_texture("drp_scene_depth", target, graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.dispatch_compute(state.grid_x, state.grid_y, 1, { constants = constants })
+	render.disable_texture("drp_scene_depth")
+	render.set_compute()
+end
+
+local function render_depth_ranges(constants, transparent_only)
+	-- The linear depth buffer covers opaque and alpha-tested surfaces only.
+	-- Transparent layers still expand the range using the original atomics.
 	bind_cluster_buffers()
 	render.set_color_mask(false, false, false, false)
 	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
@@ -359,20 +365,21 @@ local function render_depth_ranges(constants)
 
 	-- Match color-pass sidedness through the glTF material, including back faces.
 	render.disable_state(graphics.STATE_CULL_FACE)
-	render.enable_material("drp_cluster_depth_opaque")
-	render.draw(state.opaque, {
-		constants = constants,
-		sort_order = render.SORT_FRONT_TO_BACK,
-	})
-	render.disable_material()
+	if not transparent_only then
+		render.enable_material("drp_cluster_depth_opaque")
+		render.draw(state.opaque, {
+			constants = constants,
+			sort_order = render.SORT_FRONT_TO_BACK,
+		})
+		render.disable_material()
 
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.enable_material("drp_cluster_depth_mask")
-	render.draw(state.mask, {
-		constants = constants,
-		sort_order = render.SORT_FRONT_TO_BACK,
-	})
-	render.disable_material()
+		render.enable_material("drp_cluster_depth_mask")
+		render.draw(state.mask, {
+			constants = constants,
+			sort_order = render.SORT_FRONT_TO_BACK,
+		})
+		render.disable_material()
+	end
 
 	render.enable_material("drp_cluster_depth_transparent")
 	render.draw(state.transparent, {
@@ -384,6 +391,8 @@ local function render_depth_ranges(constants)
 end
 
 function M.initialize(context)
+	-- Custom renderers must register drp_cluster_reduce_depth before opting in.
+	state.depth_mode = project_config.string("drp.cluster_depth_mode", "raster")
 	state.enabled = clustered_requested(context)
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 
@@ -437,6 +446,7 @@ end
 
 function M.begin_frame()
 	state.debug_pass, state.debug_frame = nil, nil
+	state.depth_source = "inactive"
 end
 
 function M.prepare_scene(context, pass)
@@ -459,16 +469,25 @@ function M.prepare_scene(context, pass)
 	local near_z = math.max(camera_near, 0.0001)
 	local far_z = math.max(camera_far, near_z + 0.0001)
 	update_projection(camera.projection, near_z, far_z)
-	state.depth_range_culling = not pass.skip_cluster_depth
+	state.depth_range_culling = not pass.skip_cluster_depth and state.depth_mode ~= "off"
+	local depth = pass.linear_depth
+	local use_depth = state.depth_range_culling and state.depth_mode == "compute"
+		and depth and depth.target and depth.frame == context.frame and depth.camera == camera.component
+		and depth.width == state.width and depth.height == state.height
 	local build, assign = make_constants(context, pass.constants,
 		camera.view, camera.projection, near_z, far_z)
 
-	-- The scene renderer already selected the camera and target, and cleared
-	-- hardware depth. Collect only tile depth ranges here; scene shading and
-	-- its target, output encoding, and completion belong to the scene renderer.
-	reset_clusters(assign)
+	-- Both producers overwrite all tiles and reset the allocation counters.
+	-- Missing or stale GTAO depth must never suppress lighting for this frame.
+	if use_depth then
+		reduce_depth(depth.target, build)
+		state.depth_source = "compute"
+	else
+		reset_clusters(assign)
+		state.depth_source = state.depth_range_culling and "raster" or "off"
+	end
 	if state.depth_range_culling then
-		render_depth_ranges(pass.constants)
+		render_depth_ranges(pass.constants, use_depth)
 	end
 	build_clusters(build, assign)
 
@@ -587,6 +606,7 @@ function M.get_diagnostics()
 		storage_bytes = state.total_buffer_bytes,
 		maximum_light_tests = cluster_count * MAX_SHADER_LIGHTS,
 		depth_range_culling = state.depth_range_culling,
+		depth_source = state.depth_source,
 		buffer_sizes = {
 			cluster_bounds = state.buffer_sizes.cluster_bounds or 0,
 			cluster_depth_ranges = state.buffer_sizes.cluster_depth_ranges or 0,
