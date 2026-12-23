@@ -27,7 +27,7 @@ local function release_targets()
 	end
 	state.ready = false
 	state.produced = false
-	state.produced_frame, state.produced_far = nil, nil
+	state.produced_frame, state.produced_camera, state.produced_far = nil, nil, nil
 	state.width, state.height = 0, 0
 	state.raw_width, state.raw_height = 0, 0
 end
@@ -209,7 +209,7 @@ end
 
 function M.begin_frame(context)
 	state.produced = false
-	state.produced_frame, state.produced_far = nil, nil
+	state.produced_frame, state.produced_camera, state.produced_far = nil, nil, nil
 	configure(context)
 	if not state.ready then
 		return
@@ -304,6 +304,7 @@ function M.render_before_scene(context)
 	render.set_render_target(render.RENDER_TARGET_DEFAULT)
 	state.produced = true
 	state.produced_frame = context.frame
+	state.produced_camera = context.camera.component
 	state.produced_far = context.camera.far
 end
 
@@ -324,6 +325,15 @@ function M.configure_scene(context, pass)
 		attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
 	pass.override_model_material = true
+	-- Borrow this frame's linear R32F attachment only through prepare_scene.
+	-- The target remains owned by GTAO, including resize and shutdown.
+	if state.produced_frame == context.frame then
+		pass.linear_depth = {
+			target = state.depth_target,
+			width = state.width, height = state.height,
+			camera = state.produced_camera, frame = state.produced_frame,
+		}
+	end
 end
 
 function M.get_properties()

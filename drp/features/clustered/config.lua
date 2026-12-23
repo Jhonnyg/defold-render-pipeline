@@ -5,7 +5,8 @@
 return {
 	shader_light_capacity = 64,
 	max_lights_per_cluster = 64,
-	-- Three 64-entry scan/candidate arrays, one 64-entry index array,
-	-- and the shared allocation count and offset, all four-byte values.
-	assignment_shared_memory_bytes = (3 * 64 + 64 + 2) * 4,
+	-- Profile budget and shader capacity are independent of engine light count.
+	list_capacity = 256,
+	-- Two hit masks, 64 scores, retained IDs/priorities and two output words.
+	assignment_shared_memory_bytes = (2 + 64 + 2 * 256 + 2) * 4,
 }

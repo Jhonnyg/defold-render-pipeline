@@ -1,4 +1,6 @@
+local local_lights = require("drp.features.clustered.lights")
 local native = require("drp.internal.native")
+local project_config = require("drp.internal.config")
 local resources = require("drp.internal.resources")
 local config = require("drp.features.clustered.config")
 local requirements = require("drp.features.clustered.requirements")
@@ -9,7 +11,7 @@ M.label = "Clustered"
 M.requirements = { "compute_shaders", "storage_buffers", "clustered_resources" }
 
 local MAX_SHADER_LIGHTS = config.shader_light_capacity
-local MAX_LIGHTS_PER_CLUSTER = config.max_lights_per_cluster
+local MAX_LIGHTS_PER_CLUSTER = config.list_capacity
 -- Material textures and uniform blocks occupy descriptor set 1. Keep all
 -- extension-owned storage buffers in set 2 so their explicit bindings cannot
 -- collide with resources contributed by built-in glTF or another material include.
@@ -61,7 +63,7 @@ end
 
 local function warn_once(message)
 	if not state.warned then
-		print("DRP clustered lighting disabled: " .. message)
+		print("DRP clustered lighting: " .. message)
 		state.warned = true
 	end
 end
@@ -81,6 +83,7 @@ local function delete_buffers()
 end
 
 local function reset_allocations()
+	state.uploaded_lights, state.local_count = nil, 0
 	delete_buffers()
 	state.available = false
 	state.debug_pass, state.debug_frame = nil, nil
@@ -113,6 +116,7 @@ local function buffer_size(descriptor, cluster_count, tile_count, index_capacity
 end
 
 local function configure(context, width, height)
+	state.uploaded_lights, state.local_count = nil, 0
 	if not state.enabled or width < 1 or height < 1 then
 		state.available = false
 		return
@@ -142,7 +146,7 @@ local function configure(context, width, height)
 	local tile_size = math.max(8, math.floor(lighting.cluster_tile_size or 96))
 	local grid_z = math.max(1, math.floor(lighting.cluster_z_slices or 16))
 	local requested_max_lights = math.max(1,
-		math.floor(lighting.max_lights_per_cluster or 64))
+		math.floor(lighting.max_lights_per_cluster or config.max_lights_per_cluster))
 	local max_lights = requested_max_lights
 	max_lights = math.min(max_lights, MAX_LIGHTS_PER_CLUSTER)
 
@@ -243,6 +247,35 @@ local function configure(context, width, height)
 	end
 end
 
+-- Grow only when needed. The GPU writes compact indices after the active
+-- records, so clearing or shortening the list requires no buffer resize.
+local function sync_lights(context)
+	local data = local_lights.data
+	if state.uploaded_lights == data then return true end
+	local size = state.buffer_sizes.cluster_light_indices
+	local required = state.index_capacity * 4 + #data
+	local limits = (context.capabilities or {}).limits or {}
+	local maximum = limits.max_storage_buffer_range or 0
+	if maximum <= 0 then maximum = 4294967292 end
+	if required > math.min(maximum, 4294967292) then
+		return nil, "local lights exceed the storage-buffer range"
+	end
+	local handle = state.buffers.cluster_light_indices
+	if required > size then
+		local bytes = math.min(maximum, 4294967292, state.index_capacity * 4 + math.ceil(#data / 4096) * 4096)
+		if not native.resize_storage_buffer(handle, bytes, native.BUFFER_USAGE_DYNAMIC_DRAW) then
+			return nil, "failed to grow clustered light storage"
+		end
+		state.total_buffer_bytes = state.total_buffer_bytes + bytes - size
+		state.buffer_sizes.cluster_light_indices = bytes
+	end
+	if #data > 0 and not native.update_storage_buffer(handle, 0, data) then
+		return nil, "failed to upload clustered lights"
+	end
+	state.uploaded_lights, state.local_count = data, local_lights.count
+	return true
+end
+
 local function bind_cluster_buffers()
 	for _, descriptor in ipairs(BUFFER_DESCRIPTORS) do
 		native.bind_storage_buffer(state.buffers[descriptor.name], STORAGE_SET, descriptor.binding)
@@ -306,7 +339,7 @@ local function make_constants(context, common, view, projection, near_z, far_z)
 	assign.cluster_limits = vmath.vector4(
 		state.max_lights_per_cluster,
 		state.index_capacity,
-		MAX_SHADER_LIGHTS,
+		state.local_count,
 		state.depth_range_culling and 0 or 1
 	)
 
@@ -345,13 +378,18 @@ local function build_clusters(build, assign)
 	render.set_compute()
 end
 
-local function render_depth_ranges(constants)
-	-- Atomically accumulate the conservative depth interval for every XY tile.
-	-- This pass deliberately does not update hardware depth: fragment shaders
-	-- with SSBO atomics cannot also serve as a reliable depth prepass on every
-	-- backend. The scene renderer's shaded opaque/mask pass owns hardware depth.
-	-- Including occluded geometry can only add conservative false positives to
-	-- light assignment; it cannot omit a light needed by a visible fragment.
+local function reduce_depth(target, constants)
+	render.set_compute("drp_cluster_reduce_depth")
+	bind_cluster_buffers()
+	render.enable_texture("drp_scene_depth", target, graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.dispatch_compute(state.grid_x, state.grid_y, 1, { constants = constants })
+	render.disable_texture("drp_scene_depth")
+	render.set_compute()
+end
+
+local function render_depth_ranges(constants, transparent_only)
+	-- The linear depth buffer covers opaque and alpha-tested surfaces only.
+	-- Transparent layers still expand the range using the original atomics.
 	bind_cluster_buffers()
 	render.set_color_mask(false, false, false, false)
 	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
@@ -359,20 +397,21 @@ local function render_depth_ranges(constants)
 
 	-- Match color-pass sidedness through the glTF material, including back faces.
 	render.disable_state(graphics.STATE_CULL_FACE)
-	render.enable_material("drp_cluster_depth_opaque")
-	render.draw(state.opaque, {
-		constants = constants,
-		sort_order = render.SORT_FRONT_TO_BACK,
-	})
-	render.disable_material()
+	if not transparent_only then
+		render.enable_material("drp_cluster_depth_opaque")
+		render.draw(state.opaque, {
+			constants = constants,
+			sort_order = render.SORT_FRONT_TO_BACK,
+		})
+		render.disable_material()
 
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.enable_material("drp_cluster_depth_mask")
-	render.draw(state.mask, {
-		constants = constants,
-		sort_order = render.SORT_FRONT_TO_BACK,
-	})
-	render.disable_material()
+		render.enable_material("drp_cluster_depth_mask")
+		render.draw(state.mask, {
+			constants = constants,
+			sort_order = render.SORT_FRONT_TO_BACK,
+		})
+		render.disable_material()
+	end
 
 	render.enable_material("drp_cluster_depth_transparent")
 	render.draw(state.transparent, {
@@ -384,6 +423,8 @@ local function render_depth_ranges(constants)
 end
 
 function M.initialize(context)
+	-- Custom renderers must register drp_cluster_reduce_depth before opting in.
+	state.depth_mode = project_config.string("drp.cluster_depth_mode", "raster")
 	state.enabled = clustered_requested(context)
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 
@@ -437,6 +478,7 @@ end
 
 function M.begin_frame()
 	state.debug_pass, state.debug_frame = nil, nil
+	state.depth_source = "inactive"
 end
 
 function M.prepare_scene(context, pass)
@@ -456,19 +498,34 @@ function M.prepare_scene(context, pass)
 		return
 	end
 
+	local ok, uploaded, reason = pcall(sync_lights, context)
+	if not ok or not uploaded then
+		-- Never read stale records. Keep ordinary engine lighting usable.
+		state.uploaded_lights, state.local_count = nil, 0
+		warn_once(tostring(reason or uploaded))
+	end
 	local near_z = math.max(camera_near, 0.0001)
 	local far_z = math.max(camera_far, near_z + 0.0001)
 	update_projection(camera.projection, near_z, far_z)
-	state.depth_range_culling = not pass.skip_cluster_depth
+	state.depth_range_culling = not pass.skip_cluster_depth and state.depth_mode ~= "off"
+	local depth = pass.linear_depth
+	local use_depth = state.depth_range_culling and state.depth_mode == "compute"
+		and depth and depth.target and depth.frame == context.frame and depth.camera == camera.component
+		and depth.width == state.width and depth.height == state.height
 	local build, assign = make_constants(context, pass.constants,
 		camera.view, camera.projection, near_z, far_z)
 
-	-- The scene renderer already selected the camera and target, and cleared
-	-- hardware depth. Collect only tile depth ranges here; scene shading and
-	-- its target, output encoding, and completion belong to the scene renderer.
-	reset_clusters(assign)
+	-- Both producers overwrite all tiles and reset the allocation counters.
+	-- Missing or stale GTAO depth must never suppress lighting for this frame.
+	if use_depth then
+		reduce_depth(depth.target, build)
+		state.depth_source = "compute"
+	else
+		reset_clusters(assign)
+		state.depth_source = state.depth_range_culling and "raster" or "off"
+	end
 	if state.depth_range_culling then
-		render_depth_ranges(pass.constants)
+		render_depth_ranges(pass.constants, use_depth)
 	end
 	build_clusters(build, assign)
 
@@ -515,7 +572,7 @@ function M.get_properties()
 			id = "max_lights_per_cluster", type = "number",
 			ui = { label = "Lights per cluster", min = 1, max = MAX_LIGHTS_PER_CLUSTER, step = 1 },
 			diagnostic_key = "max_lights_per_cluster",
-			path = "lighting.max_lights_per_cluster", default = MAX_LIGHTS_PER_CLUSTER,
+			path = "lighting.max_lights_per_cluster", default = config.max_lights_per_cluster,
 			limits = { min = 1, max = MAX_LIGHTS_PER_CLUSTER },
 			integer = true,
 		},
@@ -585,8 +642,11 @@ function M.get_diagnostics()
 		index_capacity = state.index_capacity,
 		capacity_clamped = state.capacity_clamped,
 		storage_bytes = state.total_buffer_bytes,
-		maximum_light_tests = cluster_count * MAX_SHADER_LIGHTS,
+		maximum_light_tests = cluster_count * (MAX_SHADER_LIGHTS + (state.local_count or 0)),
+		local_light_count = state.local_count or 0,
+		local_light_bytes = (state.local_count or 0) * local_lights.stride,
 		depth_range_culling = state.depth_range_culling,
+		depth_source = state.depth_source,
 		buffer_sizes = {
 			cluster_bounds = state.buffer_sizes.cluster_bounds or 0,
 			cluster_depth_ranges = state.buffer_sizes.cluster_depth_ranges or 0,

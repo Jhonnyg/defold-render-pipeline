@@ -43,13 +43,16 @@ local quality = require("drp.internal.quality")
 ---@field grid_z integer Number of logarithmic depth slices.
 ---@field cluster_count integer Total cluster count.
 ---@field tile_size integer Tile width and height in pixels.
----@field shader_light_capacity integer Reflected LightBuffer capacity.
+---@field shader_light_capacity integer Reflected engine LightBuffer capacity.
+---@field local_light_count integer Additional DRP point and spot lights uploaded.
+---@field local_light_bytes integer Active bytes in the light record prefix.
 ---@field max_lights_per_cluster integer Effective per-cluster list capacity.
 ---@field index_capacity integer Total compact-index capacity.
 ---@field capacity_clamped boolean Whether device limits reduced the profile request.
 ---@field storage_bytes integer Total extension-owned cluster buffer bytes.
 ---@field maximum_light_tests integer Conservative upper bound before depth-range rejection.
 ---@field depth_range_culling boolean Whether tile depth ranges reject empty slices.
+---@field depth_source string Cluster depth source this frame (raster, compute, off or inactive).
 ---@field buffer_sizes table<string, integer> Per-buffer allocation sizes.
 
 ---@class drp.HDRDiagnostics
@@ -320,6 +323,17 @@ end
 ---@return string|nil error
 function M.set_feature_property(id, value)
 	return pipeline.set_feature_property(id, value)
+end
+
+---Replace the scene's additional Forward+ lights. Supply an empty array to clear.
+---Submit in the render context, or from a script with script.shared_state enabled.
+---Records use world position, RGB color, range, optional intensity and optional
+---spot direction with full inner_angle and outer_angle in radians.
+---@param lights table[]
+---@return boolean|nil success
+---@return string|nil error
+function M.set_clustered_lights(lights)
+	return require("drp.features.clustered.lights").set(lights)
 end
 
 return M

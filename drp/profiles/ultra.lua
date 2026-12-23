@@ -12,7 +12,6 @@ return {
 		lighting = {
 			cluster_tile_size = 48,
 			cluster_z_slices = 32,
-			-- Increase this together with the clustered shader LightBuffer ABI.
 			max_lights_per_cluster = clustered.max_lights_per_cluster,
 		},
 		shadows = {

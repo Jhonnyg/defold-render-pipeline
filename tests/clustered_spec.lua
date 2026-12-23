@@ -11,7 +11,7 @@ function M.run()
 	local gi_path, launch_view, draw_gui, volume_path, volume_models, renderer
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
-	local selected_compute
+	local selected_compute, depth_mode, bound_depth
 	local limits = {
 		max_storage_buffers_per_stage = 8,
 		max_compute_workgroup_size_x = 256,
@@ -24,6 +24,7 @@ function M.run()
 	}
 	_G.sys = {
 		get_config = function(name, default)
+			if name == "drp.cluster_depth_mode" then return depth_mode or default end
 			if name == "drp.debug_view" then return launch_view or default end
 			if name == "drp.draw_gui" then return draw_gui or default end
 			if name == "bootstrap.render" then return renderer or default end
@@ -54,6 +55,7 @@ function M.run()
 		dispatch_compute = function(x, y, z, options)
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
 			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
+				depth = bound_depth, screen = options.constants.cluster_screen, limits = options.constants.cluster_limits,
 				volume = options.constants.gi_volume_options,
 				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
 				gains = selected_compute == "drp_gi_gather" and options.constants.gi_gains or nil }
@@ -102,6 +104,7 @@ function M.run()
 	assert(pipeline.initialize({ quality = "ultra", strict_capabilities = true }))
 	width, height = 3840, 2160
 	local diagnostics = frame()
+	assert(diagnostics.depth_source == "raster" and calls[1].name == "drp_cluster_reset")
 	assert(diagnostics.cluster_count == 115200)
 	local assignment = calls[#calls]
 	assert(assignment.name == "drp_cluster_assign")
@@ -135,7 +138,7 @@ function M.run()
 		max_compute_workgroup_size_y = 4,
 		max_compute_workgroup_size_z = 4,
 		max_compute_workgroup_invocations = 64,
-		max_compute_shared_memory_size = 1032,
+		max_compute_shared_memory_size = 2320,
 		max_uniform_buffer_range = 4112,
 	}
 	for name, minimum in pairs(minima) do
@@ -227,6 +230,112 @@ function M.run()
 	assert(target_alive and resolves == 2, "HDR must also work with forward material overrides")
 	pipeline.finalize()
 	assert(not target_alive)
+
+	-- Reuse GTAO depth across a grid with partial tiles on both axes.
+	do
+		local original_width, original_height = width, height
+		local ranges
+		width, height = 1375, 778
+		drp_native.submit_fullscreen = function() return true end
+		render.render_target = function(name) return name end
+		render.delete_render_target = function() end
+		render.enable_texture = function(name, target, attachment)
+			if name == "drp_scene_depth" then
+				assert(attachment == graphics.BUFFER_TYPE_COLOR0_BIT)
+				bound_depth = target
+			end
+		end
+		render.disable_texture = function(name)
+			if name == "drp_scene_depth" then bound_depth = nil end
+		end
+		render.enable_material = function(name)
+			local kind = name:match("^drp_cluster_depth_(.+)$")
+			if kind then ranges[#ranges + 1] = kind end
+		end
+		render.draw = function() end
+		local function check(source, draws)
+			ranges = {}
+			local result = frame()
+			assert(result.depth_source == source and result.depth_range_culling == (source ~= "off"))
+			local first, last = calls[1], calls[#calls]
+			if source == "compute" then
+				assert(first.name == "drp_cluster_reduce_depth" and first.depth == "drp_gtao_depth")
+				assert(first.x == 22 and first.y == 13 and first.z == 1)
+				assert(first.screen.x == width and first.screen.y == height and first.screen.z == 64)
+			else
+				assert(first.name == "drp_cluster_reset")
+			end
+			assert(last.name == "drp_cluster_assign" and not last.depth)
+			assert(table.concat(ranges, ",") == draws)
+		end
+		depth_mode = "compute"
+		assert(pipeline.initialize({ quality = "high" }))
+		check("compute", "transparent")
+		assert(pipeline.set_runtime_overrides({ post = { gtao = false } }))
+		check("raster", "opaque,mask,transparent")
+		assert(pipeline.set_runtime_overrides({ post = { gtao = true } }))
+		check("compute", "transparent")
+		pipeline.finalize()
+		depth_mode = "off"
+		assert(pipeline.initialize({ quality = "high" }))
+		check("off", "")
+		pipeline.finalize()
+		depth_mode = nil
+		render.enable_texture, render.disable_texture = nil, nil
+		width, height = original_width, original_height
+	end
+
+	-- Scene records share binding 3 with compact indices. Verify prefix growth,
+	-- upload reuse, profile reallocation and clear without another SSBO.
+	do
+		local api = require("drp.drp")
+		local previous = _G.buffer
+		local uploads, packed = 0, nil
+		_G.buffer = {
+			VALUE_TYPE_FLOAT32 = 1,
+			create = function(n, layout)
+				assert(layout[1].count == 4 and layout[1].type == 1)
+				return { size = n * 16 }
+			end,
+			get_stream = function(b) return b end,
+			get_bytes = function(b)
+				packed = b
+				assert(#b * 4 == b.size)
+				return string.rep("x", b.size)
+			end,
+		}
+		drp_native.submit_fullscreen = nil
+		drp_native.update_storage_buffer = function(id, offset, data)
+			assert(offset == 0 and buffers[id] >= #data)
+			uploads = uploads + 1
+			return true
+		end
+		local scene = {}
+		local point = { position = vmath.vector4(2, 3, 4), range = 10, color = vmath.vector4(1, .5, 0), intensity = 2 }
+		for i = 1, 2047 do scene[i] = point end
+		scene[2048] = { position = point.position, color = point.color, range = 9,
+			direction = vmath.vector4(0, -2, 0), inner_angle = .3, outer_angle = .7 }
+		assert(api.set_clustered_lights(scene))
+		assert(packed[4] == 10 and packed[9] == 2 and packed[10] == 1)
+		assert(packed[#packed-6] == -1 and packed[#packed-4] == .35)
+		assert(not api.set_clustered_lights({{position = point.position, color = point.color, range = -1}}))
+		assert(pipeline.initialize({ quality = "high" }))
+		local info = frame()
+		assert(info.local_light_count == 2048 and info.local_light_bytes == 2048 * 48)
+		assert(info.buffer_sizes.cluster_light_indices >= info.index_capacity * 4 + info.local_light_bytes)
+		assert(info.maximum_light_tests == info.cluster_count * (2048 + 64))
+		assert(calls[#calls].limits.z == 2048 and count_buffers() == 6)
+		frame()
+		assert(uploads == 1)
+		assert(pipeline.set_runtime_overrides({ lighting = { max_lights_per_cluster = 256 } }))
+		assert(frame().max_lights_per_cluster == 256 and uploads == 2)
+		assert(api.set_clustered_lights({}))
+		assert(frame().local_light_count == 0 and calls[#calls].limits.z == 0)
+		assert(uploads == 2)
+		pipeline.finalize()
+		_G.buffer = previous
+		drp_native.update_storage_buffer = nil
+	end
 
 	-- Drive static GI through the real renderer and clustered dispatch.
 	-- The loader has its own binary fixtures in gi_package_spec.lua.
