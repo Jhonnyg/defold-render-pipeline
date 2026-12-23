@@ -29,7 +29,7 @@ def set_setting(text, section, key, value):
     return "\n".join(lines) + "\n"
 
 
-def prepare(project, output):
+def copy_project(project, output):
     project, output = Path(project).resolve(), Path(output).resolve()
     if output == project or project in output.parents or output in project.parents:
         raise ValueError("output must be a separate directory outside the source project")
@@ -44,6 +44,11 @@ def prepare(project, output):
     libraries = project / ".internal/lib"
     if libraries.is_dir():
         shutil.copytree(libraries, output / ".internal/lib")
+    return output
+
+
+def prepare(project, output):
+    output = copy_project(project, output)
 
     for surface in ("opaque", "mask", "transparent"):
         material = (output / f"drp/materials/compat_{surface}.material").read_text()

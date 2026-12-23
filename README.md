@@ -141,6 +141,9 @@ For textured surfaces, try [mipmaps and 4× anisotropic filtering](drp/features/
 Build Sponza with `--settings examples/sponza/filtering.settings`, then use
 **Textures → Filtering** to compare modes while moving down the atrium.
 The default project keeps each material's own filtering settings.
+For cutouts and tangent-space normals, the optional [PBR mip baker](drp/features/textures/README.md#foliage-and-normal-maps)
+prepares an editable project with coverage-corrected foliage and unit-length
+normal mips. The original source images stay intact.
 
 ## Debug views
 

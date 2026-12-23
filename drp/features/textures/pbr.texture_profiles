@@ -3,6 +3,14 @@ path_settings {
   profile: "HDR"
 }
 path_settings {
+  path: "**/*.drp-mask.ktx2"
+  profile: "PBR"
+}
+path_settings {
+  path: "**/*.drp-normal.ktx2"
+  profile: "PBR"
+}
+path_settings {
   path: "/assets/pbr/**"
   profile: "PBR"
 }

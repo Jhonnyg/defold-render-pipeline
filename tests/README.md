@@ -76,6 +76,26 @@ java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
 java -cp "$BOB" tests/TextureProfilesSpec.java build/default
 ```
 
+Run the baker tests and compare an exported build with that baseline.
+Use an absolute `BOB` path and a new export directory.
+
+```sh
+mkdir -p build/mip-tests
+javac -cp "$BOB" -d build/mip-tests drp/features/textures/PbrMips.java tests/PbrMipsSpec.java
+java -cp "$BOB:build/mip-tests" PbrMipsSpec
+python3 tools/prepare_pbr_mips.py --bob "$BOB" --output ../sponza-mips
+(cd ../sponza-mips && java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build)
+java -cp "$BOB" tests/TextureProfilesSpec.java ../sponza-mips/build/default build/default
+```
+
+The synthetic checks cover orientation, cancellation, straight alpha,
+custom cutoffs, equal values and rectangular chains. The two-build check reads
+the compiled model bindings, compares all original base levels and untouched
+textures, checks every generated normal against RGB8 quantization error and
+measures the three cutouts both at texel centers and between texels. Bilinear
+coverage must stay within one percentage point down to 2×2 on these assets.
+Use uncompressed builds for the byte and direction checks.
+
 For a GPU check, hold the camera steady, hide the overlay and capture the
 same view at 4×, bilinear, trilinear, 2×, 4×, 8×, 16×, material and 4×.
 In Sponza, bilinear and material should match. Compare repeated 4× frames

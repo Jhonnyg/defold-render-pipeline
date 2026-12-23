@@ -1,7 +1,12 @@
 import com.dynamo.bob.util.TextureUtil;
+import com.dynamo.gamesys.proto.ModelProto.Model;
 import com.dynamo.graphics.proto.Graphics.TextureProfiles;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.HashSet;
 
 // Run with the same Bob jar used to build the filtering example.
 class TextureProfilesSpec {
@@ -13,6 +18,70 @@ class TextureProfilesSpec {
             throw new AssertionError(path + " should retain straight alpha");
     }
 
+    static int dataStart(byte[] bytes) {
+        return 4 + ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt();
+    }
+
+    // Independent UV-space check of quantized mask levels with repeat wrapping.
+    static double filteredCoverage(byte[] bytes, int offset, int w, int h) {
+        int passing = 0;
+        for (int y = 0; y < 4*h; y++) {
+            double v = (y % 4 + 0.5) / 4;
+            int row = offset + 4*w*(y/4) + 3;
+            int next = offset + 4*w*((y/4 + 1) % h) + 3;
+            for (int x = 0; x < 4*w; x++) {
+                double u = (x % 4 + 0.5) / 4;
+                int left = 4*(x/4), right = 4*((x/4 + 1) % w);
+                double a = (1-u)*(bytes[row+left] & 255) + u*(bytes[row+right] & 255);
+                double b = (1-u)*(bytes[next+left] & 255) + u*(bytes[next+right] & 255);
+                if ((1-v)*a + v*b >= 127.5) passing++;
+            }
+        }
+        return (double) passing / (16*w*h);
+    }
+
+    static void checkAuthored(Path file, byte[] bytes, Path ordinary, boolean mask) throws Exception {
+        var image = TextureUtil.textureResourceBytesToTextureImage(bytes).getAlternatives(0);
+        var before = Files.readAllBytes(ordinary);
+        int base = dataStart(bytes), original = dataStart(before);
+        int size = image.getMipMapSize(0);
+        if (!Arrays.equals(bytes, base, base+size, before, original, original+size))
+            throw new AssertionError(file + " changed level zero");
+        double target = 0, filteredTarget = 0;
+        for (int level = 0; level < image.getMipMapSizeCount(); level++) {
+            int offset = base + image.getMipMapOffset(level);
+            int w = image.getMipMapDimensions(level*2), h = image.getMipMapDimensions(level*2+1);
+            if (image.getMipMapSize(level) != w*h*(mask ? 4 : 3))
+                throw new AssertionError("Expected uncompressed Sponza textures");
+            if (mask) {
+                int passing = 0;
+                for (int i = 0; i < w*h; i++) if ((bytes[offset+4*i+3] & 255) >= 128) passing++;
+                double coverage = (double) passing / (w*h);
+                double filtered = filteredCoverage(bytes, offset, w, h);
+                if (level == 0) {
+                    target = coverage;
+                    filteredTarget = filtered;
+                }
+                if (Math.abs(coverage - target) > Math.max(0.01, 0.5 / (w*h)))
+                    throw new AssertionError(file + " coverage " + coverage + " at " + w + "x" + h);
+                if (w*h > 1 && Math.abs(filtered - filteredTarget) > 0.01)
+                    throw new AssertionError(file + " bilinear coverage " + filtered + " at " + w + "x" + h);
+                if (w == 8) System.out.printf("%s %.2f%% at base, %.2f%% at 8x8%n",
+                        file.getFileName(), 100*target, 100*coverage);
+            } else if (level > 0) {
+                for (int i = 0; i < w*h; i++) {
+                    double squared = 0;
+                    for (int c = 0; c < 3; c++) {
+                        double component = (bytes[offset+3*i+c] & 255) / 127.5 - 1;
+                        squared += component*component;
+                    }
+                    if (Math.abs(Math.sqrt(squared) - 1) > Math.sqrt(3) / 255)
+                        throw new AssertionError(file + " non-unit normal at level " + level);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         var build = Path.of(args[0]);
         var profiles = TextureProfiles.parseFrom(Files.readAllBytes(
@@ -21,15 +90,37 @@ class TextureProfilesSpec {
         checkProfile(profiles, "assets/pbr/walls/stone.png", "PBR", true);
         checkProfile(profiles, "assets/pbr/sky.hdr", "HDR", false);
         checkProfile(profiles, "assets/ui/pbr/icon.png", "Default", false);
+        checkProfile(profiles, "models/leaf.drp-mask.ktx2", "PBR", true);
+        checkProfile(profiles, "models/rock.drp-normal.ktx2", "PBR", true);
+        checkProfile(profiles, "models/other.ktx2", "Default", false);
         checkProfile(profiles, "examples/sponza/textures/base.png", "PBR", true);
 
-        int count = 0;
+        var model = Model.parseFrom(Files.readAllBytes(build.resolve("examples/sponza/sponza.modelc")));
+        var bindings = new HashSet<String>();
+        for (var material : model.getMaterialsList())
+            for (var texture : material.getTexturesList()) bindings.add(texture.getTexture());
+        int count = 0, normals = 0, masks = 0;
         long base = 0, full = 0;
         var folder = Path.of("examples/sponza/textures");
         try (var sources = Files.newDirectoryStream(folder, "*.png")) {
             for (var source : sources) {
-                var file = build.resolve(folder).resolve(source.getFileName().toString().replace(".png", ".texturec"));
-                var texture = TextureUtil.textureResourceBytesToTextureImage(Files.readAllBytes(file)).getAlternatives(0);
+                String name = source.getFileName().toString().replace(".png", "");
+                String path = "/examples/sponza/textures/" + name;
+                boolean mask = bindings.contains(path + ".drp-mask.texturec");
+                boolean normal = bindings.contains(path + ".drp-normal.texturec");
+                String suffix = mask ? ".drp-mask" : normal ? ".drp-normal" : "";
+                if (!bindings.contains(path + suffix + ".texturec")) throw new AssertionError("Missing " + name);
+                var file = build.resolve(folder).resolve(name + suffix + ".texturec");
+                var bytes = Files.readAllBytes(file);
+                if (mask) masks++;
+                if (normal) normals++;
+                if (args.length == 2) {
+                    var ordinary = Path.of(args[1]).resolve(folder).resolve(name + ".texturec");
+                    if (mask || normal) checkAuthored(file, bytes, ordinary, mask);
+                    else if (!Arrays.equals(bytes, Files.readAllBytes(ordinary)))
+                        throw new AssertionError("Unexpected change to " + name);
+                }
+                var texture = TextureUtil.textureResourceBytesToTextureImage(bytes).getAlternatives(0);
                 int w = texture.getWidth(), h = texture.getHeight();
                 int levels = 32 - Integer.numberOfLeadingZeros(Math.max(w, h));
                 if (texture.getMipMapSizeCount() != levels)
@@ -46,6 +137,8 @@ class TextureProfilesSpec {
             }
         }
         if (count == 0) throw new AssertionError("Missing Sponza textures");
+        if (args.length == 2 && (normals != 20 || masks != 3))
+            throw new AssertionError("Expected 20 normal maps and 3 masks in the compiled model");
         System.out.printf("%d complete mip chains, %d base bytes, %d total bytes%n", count, base, full);
     }
 }
