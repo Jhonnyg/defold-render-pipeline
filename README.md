@@ -129,10 +129,13 @@ its internal Lua surface are documented in
 > [Native glTF PBR Surface Modes](docs/GLTF_PBR_SURFACE_MODES.md). Until then,
 > DRP model material slots use explicit clustered surface variants.
 
-The runnable [Sponza clustered-shading example](examples/README.md) is the
+The runnable [Sponza clustered-shading example](examples/sponza/) is the
 default bootstrap collection. The [SMAA bridge](examples/antialiasing/README.md)
 compares Off, High and Ultra with a moving camera and two debug views.
 [SMAA 1x](drp/features/aa/README.md) is opt-in on all bundled renderers.
+To start with High, set `aa_method = smaa` under `[drp]` in `game.project`
+and rebuild the native extension. See [Sponza results](docs/SMAA_SPONZA.md)
+for GPU costs and the limits of spatial anti-aliasing.
 
 ## Debug views
 

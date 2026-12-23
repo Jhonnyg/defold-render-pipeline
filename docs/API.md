@@ -200,8 +200,9 @@ capabilities.
 
 ### `drp.get_feature_diagnostics(name)`
 
-Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names are `"clustered"`, `"hdr"`, and `"gtao"`. The clustered record contains the grid,
+Returns a defensive snapshot of CPU-visible diagnostics for an included feature.
+Bundled features include `"clustered"`, `"hdr"`, `"aa"`, `"gtao"` and optional
+`"gi"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -238,6 +239,23 @@ fullscreen support or unsupported targets disable HDR while retaining scene
 rendering. A failed fullscreen submission uses LDR for that frame and retries
 on the next frame without reallocating the target.
 See [HDR](../drp/features/hdr/README.md) for material and custom-render integration.
+
+## Anti-aliasing
+
+All bundled renderers support optional [SMAA 1x](../drp/features/aa/README.md).
+Use these properties in the render script to queue changes for the next frame.
+
+```lua
+assert(drp.set_feature_property("aa.method", "smaa"))  -- off or smaa
+assert(drp.set_feature_property("aa.quality", "high")) -- high or ultra
+```
+
+After rendering, `drp.get_feature_diagnostics("aa")` reports `enabled` for the
+request, `available` for this frame, the effective `method`, selected `quality`
+and a `reason` when inactive. The record also includes allocated `width` and
+`height`, estimated `target_bytes` including any LDR depth, and cached
+`lookup_bytes`. Use `drp.clear_runtime_overrides("antialiasing")` to restore
+the profile and project settings.
 
 ## Ambient occlusion
 

@@ -1,5 +1,6 @@
 -- SMAA 1x consumes display-referred color after opaque and transparent draws.
 -- Register after HDR so its display conversion can feed the same path as LDR.
+local config = require("drp.internal.config")
 local native = require("drp.internal.native")
 local lookup = require("drp.features.aa.lookup")
 local resources = require("drp.internal.resources")
@@ -7,13 +8,24 @@ local resources = require("drp.internal.resources")
 local M = { name = "aa", label = "AA" }
 local stages = { "edges", "weights", "blend" }
 local targets = { "color", "edges", "weights" }
-local state = {}
+local state = { width = 0, height = 0 }
+
+-- Use the same defaults in the profile resolver and the debug panel. Invalid
+-- project settings must not prevent the entire feature registry from loading.
+local function project_default(key, fallback, alternative)
+	local value = config.string(key, fallback):lower()
+	if value == fallback or value == alternative then return value end
+	print(("DRP AA: unknown %s '%s', using %s"):format(key, value, fallback))
+	return fallback
+end
 
 function M.get_properties()
 	return {
-		{ id = "method", path = "antialiasing.method", type = "enum", default = "off",
+		{ id = "method", path = "antialiasing.method", type = "enum",
+		  default = project_default("drp.aa_method", "off", "smaa"),
 		  options = { "off", "smaa" }, diagnostic_key = "method", ui = { label = "Method" } },
-		{ id = "quality", path = "antialiasing.quality", type = "enum", default = "high",
+		{ id = "quality", path = "antialiasing.quality", type = "enum",
+		  default = project_default("drp.aa_quality", "high", "ultra"),
 		  options = { "high", "ultra" }, diagnostic_key = "quality", ui = { label = "Quality" } },
 	}
 end
@@ -50,10 +62,12 @@ function M.initialize()
 end
 
 local function unavailable(context)
-	if state.method ~= "smaa" then return "disabled by profile" end
+	if state.method == "off" then return "disabled by profile" end
+	if state.method ~= "smaa" then return "unsupported AA method" end
 	if not state.constants or not native.is_fullscreen_available() then return "fullscreen rendering unavailable" end
 	local caps = context.capabilities or {}
 	if not native.has_lookup_textures() then return "rebuild the DRP extension for SMAA" end
+	if not state.lookup and not (_G.zlib and zlib.inflate) then return "SMAA lookup requires zlib" end
 	local debug = context.debug or {}
 	local lighting = context.profile.settings.lighting or {}
 	if debug.bypass_post or (lighting.cluster_debug and (not debug.view or debug.view == "none")) then
@@ -65,13 +79,14 @@ local function unavailable(context)
 	local function exceeds(value, limit) return limit and limit > 0 and value > limit end
 	if exceeds(math.max(size.width, size.height, 160), limits.max_texture_size_2d)
 		or exceeds(size.width, limits.max_framebuffer_width) or exceeds(size.height, limits.max_framebuffer_height)
-		or exceeds(2, limits.max_textures_per_stage) then
+		or exceeds(2, limits.max_textures_per_stage) or exceeds(2, limits.max_samplers_per_stage) then
 		return "SMAA exceeds device limits"
 	end
 end
 
 function M.begin_frame(context)
-	local aa = context.profile.settings.antialiasing or {}
+	local aa = context.profile.settings.antialiasing
+	if type(aa) ~= "table" then aa = {} end
 	state.method = aa.method or "off"
 	state.quality = aa.quality == "ultra" and "ultra" or "high"
 	state.produced, state.prepared = nil, nil
@@ -115,7 +130,7 @@ function M.configure_scene(context, pass)
 	if state.reason then return end
 	local width, height = context.viewport.width, context.viewport.height
 	local depth = not pass.linear_output
-	if depth and pass.target ~= render.RENDER_TARGET_DEFAULT then
+	if pass.display_target ~= nil or (depth and pass.target ~= render.RENDER_TARGET_DEFAULT) then
 		state.reason = "custom scene output"
 		return
 	end
@@ -185,16 +200,22 @@ function M.get_debug_source(context, id)
 end
 
 function M.get_diagnostics()
-	return { available = state.produced ~= nil, reason = state.reason, method = state.produced and "smaa" or "off",
-		quality = state.quality, width = state.width, height = state.height,
+	local target_bytes = state.width * state.height * (state.depth and 16 or 12)
+	local note = state.produced and ("SMAA 1x  |  %dx%d  |  %.1f MiB targets + 50 KiB lookup")
+		:format(state.width, state.height, target_bytes / 1048576)
+	return {
+		enabled = state.method == "smaa", available = state.produced ~= nil,
+		reason = state.reason, debug_note = note,
+		method = state.produced and "smaa" or "off", quality = state.quality or "high",
+		width = state.width, height = state.height, target_bytes = target_bytes,
 		lookup_bytes = state.lookup and 160 * 80 * 4 or 0,
-		target_bytes = state.width * state.height * (state.depth and 16 or 12) }
+	}
 end
 
 function M.finalize()
 	release_targets()
 	if state.lookup then native.delete_lookup_texture(state.lookup) end
-	state = {}
+	state = { width = 0, height = 0 }
 end
 
 return M

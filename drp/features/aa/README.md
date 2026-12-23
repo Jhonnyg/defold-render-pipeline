@@ -11,8 +11,21 @@ for measured costs at 1080p and 4K.
 All bundled renderers include AA. It defaults to `off`. Rebuild the native
 extension when upgrading so the render script can upload the lookup tables.
 
-Use the AA tab in the debug panel or set a profile override in the render
-script after pipeline initialization.
+To enable SMAA at startup, add these settings to the existing `[drp]` section
+of `game.project`. The bridge example selects High explicitly so its controls
+always start in the same state.
+
+```ini
+[drp]
+aa_method = smaa
+aa_quality = high
+```
+
+For a single run, pass `--config=drp.aa_method=smaa` to the engine.
+The project settings supply defaults. Explicit profile values take precedence,
+followed by runtime overrides. Resetting the **AA** tab removes those overrides.
+To change the mode from the render script after pipeline initialization, use
+the following call.
 
 ```lua
 local drp = require("drp.drp")
@@ -52,11 +65,29 @@ the AA color target. With LDR the scene writes directly to it.
 3. `blend.fp` chooses the stronger axis, mixes colors in linear light and
    writes display-encoded color to the backbuffer. It preserves center alpha.
 
+## Cost and fallback
+
+The **AA** tab reports physical resolution and estimated target memory.
 Three full-resolution RGBA8 targets cost 12 bytes per pixel. LDR also needs
-a depth attachment. Disabling AA releases these targets. A 50 KiB lookup
-texture is cached from first use until shutdown. If the bridge is outdated,
-submission fails or the targets cannot be allocated, DRP keeps its original
-scene output. Check the AA diagnostics for the reason.
+a depth attachment, estimated at four bytes per pixel. These numbers exclude
+backend padding and the existing HDR scene target.
+
+| Resolution | With HDR | With LDR |
+| --- | ---: | ---: |
+| 1920 × 1080 | 23.7 MiB | 31.6 MiB |
+| 3840 × 2160 | 94.9 MiB | 126.6 MiB |
+
+Disabling AA releases the targets. A 50 KiB lookup texture stays cached
+from first use until shutdown. SMAA needs the native lookup bridge, zlib
+for the initial upload, and two textures and samplers per stage. When these
+are unavailable, submission fails or target allocation fails, the original
+scene output stays in place. Custom LDR targets and existing HDR display
+destinations also bypass SMAA.
+
+After rendering, check `drp.get_feature_diagnostics("aa")` in the render
+script. `enabled` reflects the request and `available` indicates whether
+the current frame ran all three passes. See the [API](../../../docs/API.md#anti-aliasing)
+for the full record.
 
 ## Source and lookup data
 

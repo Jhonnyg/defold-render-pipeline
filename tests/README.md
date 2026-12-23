@@ -59,9 +59,23 @@ profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
 
-The AA suite covers disabled and missing-bridge paths, HDR and LDR ordering,
-both presets, debug source lifetime, resize, allocation failures and cleanup.
-Use the [bridge scene](../examples/antialiasing/README.md) for GPU checks.
+The AA suite covers project settings, runtime resets, missing dependencies,
+device limits, HDR and LDR ordering, custom outputs, both presets, debug source
+lifetime, resize, allocation failures and cleanup.
+
+### Optional SMAA pixel tests
+
+With ModernGL installed in a Python environment and an OpenGL 3.3 context
+available, run `python3 tests/aa_shader_spec.py -v`. The test compiles the
+three fragment shaders with the bundled fullscreen vertex shader and uses
+the actual packed lookup data. It checks flat colors, aligned edges,
+thresholds, diagonal and shallow lines, linear-light blending and alpha.
+ModernGL is only needed for this test.
+
+For engine integration, run the [bridge scene](../examples/antialiasing/README.md)
+in both clustered and compatibility builds. Compare **1**, **2** and **3**
+at the same pose, inspect **4** and **5**, then pan and reset. The stationary
+image should return and the HUD should stay crisp in every view.
 
 ## Gallery package
 

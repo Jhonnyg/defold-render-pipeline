@@ -21,8 +21,9 @@ farther surfaces are bright, and the empty background is black. Inspect contact
 points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
-features. The default list is Scene, AO, Raw AO, Scene depth, and Cluster
-occupancy. Longer lists have page buttons. F2/F3/F4 remain available and keep the
+features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
+occupancy, SMAA edges and SMAA weights. Longer lists have page buttons.
+F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
 activate the controls underneath.
@@ -65,12 +66,17 @@ can be open at a time.
 ## Live controls
 
 Tabs are generated from the renderer's included features and their property
-schemas. The default preset provides **AO**, **HDR**, and **Clustered**; a custom
-pipeline shows its own set without editing this overlay. Select a tab to edit
+schemas. The default preset provides **AO**, **HDR**, **Clustered** and **AA**.
+A custom pipeline shows its own set without editing this overlay. Select a tab to edit
 that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
 exposes tile size, depth slices, and lights per cluster.
+
+**AA** selects Off or SMAA and the High or Ultra preset. When SMAA runs, the
+footer shows its resolution and memory estimate. Select **SMAA edges** or
+**SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
+See [SMAA setup](../features/aa/README.md) for startup options.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

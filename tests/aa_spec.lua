@@ -1,6 +1,37 @@
 local M = {}
 
+local function check_project_defaults()
+	local pipeline = require("drp.internal.pipeline")
+	local previous_sys = _G.sys
+	local project = { ["drp.aa_method"] = "SMAA", ["drp.aa_quality"] = "Ultra" }
+	_G.sys = { get_config_string = function(key, fallback) return project[key] or fallback end }
+	local function check(method, quality)
+		local aa = pipeline.get_active_profile().settings.antialiasing
+		assert(aa.method == method and aa.quality == quality)
+	end
+	assert(pipeline.initialize({ quality = "low" }))
+	check("smaa", "ultra")
+	assert(not pipeline.set_feature_property("aa.quality", "low"))
+	assert(pipeline.set_feature_property("aa.method", "off"))
+	assert(pipeline.set_feature_property("aa.quality", "high"))
+	check("smaa", "ultra") -- Queue both changes until the next frame.
+	assert(pipeline.begin_frame(0, 960, 640))
+	check("off", "high")
+	assert(pipeline.clear_runtime_overrides("antialiasing"))
+	assert(pipeline.begin_frame(0, 960, 640))
+	check("smaa", "ultra")
+	pipeline.finalize()
+
+	project["drp.clustered_resources"] = "0"
+	project["drp.aa_method"], project["drp.aa_quality"] = "unknown", "unknown"
+	assert(pipeline.initialize({ quality = "low" }))
+	check("off", "high")
+	pipeline.finalize()
+	_G.sys = previous_sys
+end
+
 function M.run()
+	check_project_defaults()
 	local saved, names = {}, { "render", "graphics", "vmath", "drp_native", "zlib" }
 	for _, name in ipairs(names) do saved[name] = _G[name] end
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
@@ -112,13 +143,22 @@ function M.run()
 	end
 	assert(not frame().available and not next(submissions) and allocations == 0)
 	settings.antialiasing = { method = "smaa" }
-	assert(frame().reason:match("rebuild") and allocations == 0)
+	local missing = frame()
+	assert(missing.enabled and not missing.available and missing.method == "off")
+	assert(missing.reason:match("rebuild") and allocations == 0)
 	drp_native.create_lookup_texture = upload
+	local decoder = _G.zlib
+	_G.zlib = nil
+	assert(frame().reason:match("zlib") and not next(submissions))
+	_G.zlib = decoder
 	fail_material = "weights"
 	assert(frame().reason:match("render list full") and allocations == 0)
 	fail_material = nil
 	local sequence = "drp_smaa_edges,drp_smaa_weights,window"
-	assert(frame().available and table.concat(draws, ",") == sequence)
+	local ldr = frame()
+	assert(ldr.available and table.concat(draws, ",") == sequence)
+	assert(ldr.method == "smaa" and ldr.target_bytes == 960 * 640 * 16)
+	assert(ldr.lookup_bytes == 51200 and ldr.debug_note:match("960x640"))
 	assert(constants.z == 0.1 and constants.w == 16)
 	assert(targets.drp_smaa_color.BUFFER_TYPE_DEPTH_BIT)
 	assert(targets.drp_smaa_edges.BUFFER_TYPE_COLOR0_BIT.min_filter == graphics.TEXTURE_FILTER_LINEAR)
@@ -128,8 +168,20 @@ function M.run()
 	assert(frame().quality == "ultra" and allocations == 3)
 	assert(constants.z == 0.05 and constants.w == 32)
 	settings.rendering.hdr = true
-	assert(frame().available and table.concat(draws, ",") == "drp_smaa_color," .. sequence)
+	local linear = frame()
+	assert(linear.available and table.concat(draws, ",") == "drp_smaa_color," .. sequence)
+	assert(linear.target_bytes == 960 * 640 * 12)
 	assert(not targets.drp_smaa_color.BUFFER_TYPE_DEPTH_BIT and uploads == 1)
+	-- Another feature can own the display output. Leave it intact for either path.
+	for _, linear_output in ipairs({ false, true }) do
+		context.frame = context.frame + 1
+		aa.begin_frame(context)
+		local custom = { linear_output = linear_output, target = "custom" }
+		if linear_output then custom.display_target = "custom_display" end
+		aa.configure_scene(context, custom)
+		assert(custom.target == "custom" and custom.display_target == (linear_output and "custom_display" or nil))
+		assert(aa.get_diagnostics().reason == "custom scene output")
+	end
 	context.viewport.width = 800
 	assert(frame().width == 800 and constants.x == 1 / 800 and uploads == 1)
 	context.camera = nil
@@ -141,6 +193,9 @@ function M.run()
 	context.capabilities.limits.max_textures_per_stage = 1
 	assert(not frame().available and table.concat(draws) == "window")
 	context.capabilities.limits.max_textures_per_stage = 2
+	context.capabilities.limits.max_samplers_per_stage = 1
+	assert(frame().reason:match("device limits") and table.concat(draws) == "window")
+	context.capabilities.limits.max_samplers_per_stage = 2
 	fail_target = "drp_smaa_weights"
 	assert(frame().reason:match("out of memory") and table.concat(draws) == "window")
 	assert(not targets.drp_smaa_color and not targets.drp_smaa_edges)
@@ -150,8 +205,13 @@ function M.run()
 	context.viewport.height = 600
 	assert(frame().available and constants.y == 1 / 600)
 	settings.antialiasing.method = "off"
-	assert(not frame().available and not targets.drp_smaa_color and table.concat(draws) == "window")
+	local off = frame()
+	assert(not off.available and not off.enabled and not targets.drp_smaa_color and table.concat(draws) == "window")
+	assert(off.target_bytes == 0 and off.lookup_bytes == 51200 and not off.debug_note)
+	settings.antialiasing.method = "smaa"
+	assert(frame().available and uploads == 1)
 	aa.finalize()
+	assert(aa.get_diagnostics().lookup_bytes == 0)
 	hdr.finalize()
 	assert(not lookup and not next(targets))
 	resources.reset()

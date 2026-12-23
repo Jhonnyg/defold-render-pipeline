@@ -133,6 +133,14 @@ LDR while retaining the selected lighting profile. Strict capability mode requir
 `float_render_targets` capability; non-strict mode attempts allocation when it
 is unknown. The cluster heatmap always bypasses tone mapping.
 
+## Anti-aliasing settings
+
+Set `antialiasing.method` to `"off"` or `"smaa"` and `antialiasing.quality` to
+`"high"` or `"ultra"` in the profile's settings. The bundled profiles inherit
+`drp.aa_method` and `drp.aa_quality` from `game.project`, defaulting to Off and
+High. The preset is independent of the lighting tier. See
+[SMAA](../drp/features/aa/README.md) for costs and fallbacks.
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

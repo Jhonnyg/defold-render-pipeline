@@ -63,6 +63,17 @@ local quality = require("drp.internal.quality")
 ---@field color_format string Scene color format.
 ---@field color_bytes integer Scene color allocation, excluding depth.
 
+---@class drp.AADiagnostics
+---@field enabled boolean Whether the profile requests SMAA.
+---@field available boolean Whether all three passes ran this frame.
+---@field reason string|nil Why SMAA is inactive.
+---@field method string Effective method, "off" or "smaa".
+---@field quality string Selected SMAA preset, "high" or "ultra".
+---@field width integer Allocated width in physical pixels.
+---@field height integer Allocated height in physical pixels.
+---@field target_bytes integer Estimated bytes for three color targets and optional LDR depth.
+---@field lookup_bytes integer Cached lookup data in bytes.
+
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
 ---@field available boolean Whether current-frame AO passes have been queued.
@@ -207,7 +218,7 @@ end
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
 ---@param name string Feature name, for example `"clustered"`, `"hdr"`, `"gtao"` or `"aa"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.AADiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
