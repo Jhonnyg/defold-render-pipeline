@@ -3,11 +3,11 @@ local function control(id, value)
 end
 
 local function select_mode(self, mode)
-	if mode == 2 or mode == 3 then
-		self.quality = mode == 2 and "high" or "ultra"
+	if mode == 2 or mode == 3 or mode == 6 or mode == 7 then
+		self.quality = (mode == 2 or mode == 6) and "high" or "ultra"
 		control("aa.quality", self.quality)
 	end
-	control("aa.method", mode == 1 and "off" or "smaa")
+	control("aa.method", mode == 1 and "off" or mode >= 6 and "taa" or "smaa")
 	local view = mode == 4 and "aa.edges" or mode == 5 and "aa.weights" or "none"
 	msg.post("@render:", "drp_debug_command", { command = "set", view = view })
 	self.mode = mode
@@ -20,12 +20,14 @@ function init(self)
 	self.quality = "high"
 	-- Keep the unlit chart independent of the ambient occlusion pass.
 	control("gtao.enabled", false)
-	select_mode(self, 2)
+	local temporal = sys.get_config_string("drp.aa_method", "smaa") == "taa"
+	local ultra = sys.get_config_string("drp.aa_quality", "high") == "ultra"
+	select_mode(self, (temporal and 6 or 2) + (ultra and 1 or 0))
 end
 
 function on_input(self, id, action)
 	if not action.pressed then return end
-	for i = 1, 5 do
+	for i = 1, 7 do
 		if id == hash("EXAMPLE_" .. i) then select_mode(self, i) return end
 	end
 	if id == hash("EXAMPLE_SPACE") then
@@ -33,6 +35,7 @@ function on_input(self, id, action)
 	elseif id == hash("EXAMPLE_R") then
 		self.moving, self.phase = false, 0
 		go.set_position(vmath.vector3())
+		msg.post("@render:", "drp_reset_aa_history")
 	elseif id == hash("EXAMPLE_H") then
 		msg.post("#hud", "toggle")
 	end
@@ -47,6 +50,7 @@ end
 
 function on_message(self, id, message)
 	if id == hash("drp_debug_control") and message.id == "aa.method" then
-		msg.post("#hud", "mode", { mode = self.mode, quality = self.quality, available = message.feature_available })
+		msg.post("#hud", "mode", { mode = self.mode, quality = self.quality,
+			method = message.effective_value, available = message.feature_available })
 	end
 end

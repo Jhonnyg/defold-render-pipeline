@@ -345,7 +345,7 @@ local function build_clusters(build, assign)
 	render.set_compute()
 end
 
-local function render_depth_ranges(constants)
+local function render_depth_ranges(constants, frustum)
 	-- Atomically accumulate the conservative depth interval for every XY tile.
 	-- This pass deliberately does not update hardware depth: fragment shaders
 	-- with SSBO atomics cannot also serve as a reliable depth prepass on every
@@ -361,6 +361,7 @@ local function render_depth_ranges(constants)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	render.enable_material("drp_cluster_depth_opaque")
 	render.draw(state.opaque, {
+		frustum = frustum,
 		constants = constants,
 		sort_order = render.SORT_FRONT_TO_BACK,
 	})
@@ -369,6 +370,7 @@ local function render_depth_ranges(constants)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	render.enable_material("drp_cluster_depth_mask")
 	render.draw(state.mask, {
+		frustum = frustum,
 		constants = constants,
 		sort_order = render.SORT_FRONT_TO_BACK,
 	})
@@ -376,6 +378,7 @@ local function render_depth_ranges(constants)
 
 	render.enable_material("drp_cluster_depth_transparent")
 	render.draw(state.transparent, {
+		frustum = frustum,
 		constants = constants,
 		sort_order = render.SORT_BACK_TO_FRONT,
 	})
@@ -458,17 +461,18 @@ function M.prepare_scene(context, pass)
 
 	local near_z = math.max(camera_near, 0.0001)
 	local far_z = math.max(camera_far, near_z + 0.0001)
-	update_projection(camera.projection, near_z, far_z)
+	local projection = pass.projection or camera.projection
+	update_projection(projection, near_z, far_z)
 	state.depth_range_culling = not pass.skip_cluster_depth
 	local build, assign = make_constants(context, pass.constants,
-		camera.view, camera.projection, near_z, far_z)
+		camera.view, projection, near_z, far_z)
 
 	-- The scene renderer already selected the camera and target, and cleared
 	-- hardware depth. Collect only tile depth ranges here; scene shading and
 	-- its target, output encoding, and completion belong to the scene renderer.
 	reset_clusters(assign)
 	if state.depth_range_culling then
-		render_depth_ranges(pass.constants)
+		render_depth_ranges(pass.constants, pass.frustum)
 	end
 	build_clusters(build, assign)
 

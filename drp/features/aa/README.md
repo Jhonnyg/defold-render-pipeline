@@ -1,10 +1,14 @@
-# SMAA 1x
+# Anti-aliasing
 
 SMAA smooths edges in a single frame. Try the [bridge scene](../../../examples/antialiasing/README.md)
 to compare sloped lines, small silhouettes and thin geometry while stationary or in motion.
 Subpixel detail that disappears between samples can still shimmer during a pan.
 See the [Sponza GPU timings and frame comparisons](../../../docs/SMAA_SPONZA.md)
 for measured costs at 1080p and 4K.
+
+TAA combines samples across frames. Use it for static geometry and camera
+motion, especially when fine detail flickers in motion. Prefer SMAA 1x for
+independently moving, skinned or transparent objects if TAA leaves trails.
 
 ## Enable it
 
@@ -21,7 +25,8 @@ aa_method = smaa
 aa_quality = high
 ```
 
-For a single run, pass `--config=drp.aa_method=smaa` to the engine.
+For a single run, pass `--config=drp.aa_method=smaa` or
+`--config=drp.aa_method=taa` to the engine.
 The project settings supply defaults. Explicit profile values take precedence,
 followed by runtime overrides. Resetting the **AA** tab removes those overrides.
 To change the mode from the render script after pipeline initialization, use
@@ -42,15 +47,49 @@ msg.post("@render:", "drp_debug_command", {
 })
 ```
 
-Use `aa.method` to select `off` or `smaa` and `aa.quality` to select a preset.
-Quality changes reuse the existing render targets.
+Use `aa.method` to select `off`, `smaa` or `taa` and `aa.quality` to select
+a preset. Quality changes reuse targets and reset temporal accumulation.
+
+## Temporal anti-aliasing
+
+Set `aa_method = taa` in the same section or press **6** (High) or **7**
+(Ultra) on the bridge. High cycles through eight centered Halton offsets.
+Ultra uses sixteen and gives history more weight during camera motion.
+Both accumulate one new sample per frame. The camera component itself
+stays unchanged. Only the scene projection, culling and clustered lighting
+use the jitter. The GUI draws after the resolve.
+
+The resolve reprojects each sample with scene depth and the previous camera
+transform. It rejects offscreen history, checks depth during camera motion and
+clips old colors to a 3×3 neighborhood in YCoCg. A large local brightness
+change reduces history weight. Independently animated surfaces have no
+motion vectors, so their previous position is only an estimate. Transparent
+surfaces also share the depth of the opaque geometry behind them.
+
+History resets after a camera switch, large view change, projection change,
+viewport resize, profile transition, missed frame or a pause over 250 ms.
+Call `drp.reset_aa_history()` before `begin_frame` in the render script for an
+explicit cut. From a game script send `msg.post("@render:", "drp_reset_aa_history")`.
+
+Two RGBA16F targets alternate between reading and writing. RGB holds scene
+color and alpha holds positive view depth. HDR tone maps the result once.
+LDR uses a separate RGBA8 scene and sampled depth, then presents with the
+current scene alpha. At 1080p the estimated extra cost is 31.6 MiB for HDR
+or 47.5 MiB for LDR. TAA needs three samplers, floating-point targets,
+sampleable depth and a positive camera depth range. If unavailable, DRP tries
+SMAA before drawing the scene. Check `fallback_reason` in AA diagnostics.
+
+Custom renderers need `drp_taa_resolve` and `drp_taa_present` alongside the
+SMAA materials. Register AA after HDR. Existing custom destinations bypass AA.
+
+## SMAA 1x presets
 
 | Preset | Luma threshold | Axial search steps | Diagonal search steps |
 | --- | ---: | ---: | ---: |
 | `high` (default) | 0.10 | 16 | 8 |
 | `ultra` | 0.05 | 32 | 16 |
 
-## Integration
+## SMAA integration
 
 For custom presets, register `drp.features.aa.aa` after HDR and keep the three
 `drp_smaa_*` material resources in your renderer. The feature runs after
@@ -65,7 +104,7 @@ the AA color target. With LDR the scene writes directly to it.
 3. `blend.fp` chooses the stronger axis, mixes colors in linear light and
    writes display-encoded color to the backbuffer. It preserves center alpha.
 
-## Cost and fallback
+## SMAA cost and fallback
 
 The **AA** tab reports physical resolution and estimated target memory.
 Three full-resolution RGBA8 targets cost 12 bytes per pixel. LDR also needs

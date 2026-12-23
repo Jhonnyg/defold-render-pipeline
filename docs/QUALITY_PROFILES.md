@@ -135,11 +135,11 @@ is unknown. The cluster heatmap always bypasses tone mapping.
 
 ## Anti-aliasing settings
 
-Set `antialiasing.method` to `"off"` or `"smaa"` and `antialiasing.quality` to
+Set `antialiasing.method` to `"off"`, `"smaa"` or `"taa"` and `antialiasing.quality` to
 `"high"` or `"ultra"` in the profile's settings. The bundled profiles inherit
 `drp.aa_method` and `drp.aa_quality` from `game.project`, defaulting to Off and
 High. The preset is independent of the lighting tier. See
-[SMAA](../drp/features/aa/README.md) for costs and fallbacks.
+[anti-aliasing](../drp/features/aa/README.md) for costs and fallbacks.
 
 ## Texture filtering settings
 

@@ -1,4 +1,4 @@
-# SMAA bridge
+# Anti-aliasing bridge
 
 A single unlit glTF model provides thin suspension cables, diagonal trusses,
 curves, distant silhouettes and a flat sky. The camera starts still with SMAA
@@ -26,13 +26,19 @@ java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
 | **3** | SMAA 1x Ultra |
 | **4** | Show detected edges |
 | **5** | Show blend weights |
+| **6** | TAA High (8 jitter positions) |
+| **7** | TAA Ultra (16 jitter positions) |
 | **Space** | Start or pause a slow pan |
 | **R** | Stop and reset the camera |
 | **H** | Toggle the controls |
 
 Switch between **1** and **2** while watching the long cable to the left of the
 near tower. Press **Space** and watch the railings, then pause and use **4**
-and **5** to inspect the last selected preset. Return with **2** or **3**.
+and **5** to inspect the SMAA passes. Press **6** or **7** and let a full cycle
+accumulate. Compare the cables and the thin reflections on the water while
+panning. **R** resets the camera and its history. To start in TAA, pass
+`--config=drp.aa_method=taa` to the engine. A **SMAA FALLBACK** label means
+the renderer could not run the temporal path.
 
 The bridge isolates geometry edges. To see the same AA modes on textured
 surfaces with 4× anisotropic filtering, try the [Sponza demo](../../drp/features/textures/README.md#try-it-in-sponza).

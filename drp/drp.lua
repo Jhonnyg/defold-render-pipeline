@@ -1,5 +1,6 @@
 local pipeline = require("drp.internal.pipeline")
 local quality = require("drp.internal.quality")
+local taa = require("drp.features.aa.taa")
 
 ---@class drp.CapabilityRecord
 ---@field platform string Normalized platform name, such as `macos`, `windows`, or `html5`.
@@ -72,14 +73,16 @@ local quality = require("drp.internal.quality")
 ---@field texture_profile string Build profile path. Does not indicate the mip count of any individual image.
 
 ---@class drp.AADiagnostics
----@field enabled boolean Whether the profile requests SMAA.
----@field available boolean Whether all three passes ran this frame.
----@field reason string|nil Why SMAA is inactive.
----@field method string Effective method, "off" or "smaa".
----@field quality string Selected SMAA preset, "high" or "ultra".
+---@field enabled boolean Whether the profile requests anti-aliasing.
+---@field available boolean Whether the effective method ran this frame.
+---@field reason string|nil Why AA is inactive.
+---@field fallback_reason string|nil Why TAA fell back to SMAA.
+---@field method string Effective method, "off", "smaa" or "taa".
+---@field quality string Selected preset, "high" or "ultra".
+---@field history_samples integer|nil Temporal samples accumulated, capped at the sequence length.
 ---@field width integer Allocated width in physical pixels.
 ---@field height integer Allocated height in physical pixels.
----@field target_bytes integer Estimated bytes for three color targets and optional LDR depth.
+---@field target_bytes integer Estimated extra AA render-target storage in bytes.
 ---@field lookup_bytes integer Cached lookup data in bytes.
 
 ---@class drp.GTAODiagnostics
@@ -230,6 +233,11 @@ end
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
+end
+
+---Discard temporal history on a camera cut. Call before begin_frame in the render script.
+function M.reset_aa_history()
+	taa.reset()
 end
 
 ---Requests a quality profile.

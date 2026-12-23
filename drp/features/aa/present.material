@@ -1,0 +1,19 @@
+name: "drp_taa_present"
+tags: "drp_taa_present"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/aa/present.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+samplers {
+  name: "taa_color"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "taa_history"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

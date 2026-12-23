@@ -15,6 +15,8 @@ render_resources { name: "drp_hdr_tonemap" path: "/drp/features/hdr/tonemap.mate
 render_resources { name: "drp_smaa_edges" path: "/drp/features/aa/edges.material" }
 render_resources { name: "drp_smaa_weights" path: "/drp/features/aa/weights.material" }
 render_resources { name: "drp_smaa_blend" path: "/drp/features/aa/blend.material" }
+render_resources { name: "drp_taa_resolve" path: "/drp/features/aa/resolve.material" }
+render_resources { name: "drp_taa_present" path: "/drp/features/aa/present.material" }
 render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
 render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }
 render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }

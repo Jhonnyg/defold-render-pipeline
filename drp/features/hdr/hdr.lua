@@ -95,12 +95,13 @@ local function configure(context)
 		state.reason = state.failure.reason
 		return
 	end
-	if state.target and state.width == width and state.height == height then
+	local temporal = (settings.antialiasing or {}).method == "taa"
+	if state.target and state.width == width and state.height == height and state.temporal == temporal then
 		state.available = true
 		return
 	end
 	release_target()
-	local ok, target = pcall(render.render_target, "drp_hdr_scene", {
+	local desc = {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
 			format = graphics.TEXTURE_FORMAT_RGBA16F,
 			width = width, height = height,
@@ -113,8 +114,20 @@ local function configure(context)
 		[graphics.BUFFER_TYPE_DEPTH_BIT] = {
 			format = graphics.TEXTURE_FORMAT_DEPTH,
 			width = width, height = height,
+			flags = temporal and render.TEXTURE_BIT or nil,
+			min_filter = graphics.TEXTURE_FILTER_NEAREST,
+			mag_filter = graphics.TEXTURE_FILTER_NEAREST,
 		},
-	})
+	}
+	state.temporal = temporal
+	state.sampleable_depth = temporal
+	local ok, target = pcall(render.render_target, "drp_hdr_scene", desc)
+	if temporal and (not ok or not target) then
+		-- Keep ordinary HDR available when a sampled attachment can't be allocated.
+		state.sampleable_depth = false
+		desc[graphics.BUFFER_TYPE_DEPTH_BIT].flags = nil
+		ok, target = pcall(render.render_target, "drp_hdr_scene", desc)
+	end
 	if not ok or not target then
 		state.reason = "HDR target allocation failed: " .. tostring(target)
 		state.failure = { width = width, height = height, reason = state.reason }
@@ -137,7 +150,7 @@ function M.initialize()
 	end
 end
 
-function M.begin_frame(context)
+function M.begin_frame(context, outputs)
 	state.presented_pass = nil
 	configure(context)
 	if state.available then
@@ -147,6 +160,9 @@ function M.begin_frame(context)
 		if not submitted then
 			state.reason = "HDR fullscreen submission failed: " .. tostring(err)
 			state.available = false
+		elseif outputs then
+			outputs.linear_target = state.target
+			outputs.sampleable_depth = state.sampleable_depth
 		end
 	end
 end
@@ -180,7 +196,7 @@ function M.render_after_scene(context, pass)
 	render.set_depth_mask(false)
 	render.set_color_mask(true, true, true, true)
 	state.constants.hdr_settings = vmath.vector4(state.exposure, 0, 0, 0)
-	render.enable_texture("texture0", state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.enable_texture("texture0", pass.resolved_color or state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
 	render.enable_material("drp_hdr_tonemap")
 	render.draw(state.predicate, { constants = state.constants })
 	render.disable_material()

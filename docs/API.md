@@ -242,11 +242,11 @@ See [HDR](../drp/features/hdr/README.md) for material and custom-render integrat
 
 ## Anti-aliasing
 
-All bundled renderers support optional [SMAA 1x](../drp/features/aa/README.md).
+All bundled renderers support optional [SMAA 1x and TAA](../drp/features/aa/README.md).
 Use these properties in the render script to queue changes for the next frame.
 
 ```lua
-assert(drp.set_feature_property("aa.method", "smaa"))  -- off or smaa
+assert(drp.set_feature_property("aa.method", "taa"))   -- off, smaa or taa
 assert(drp.set_feature_property("aa.quality", "high")) -- high or ultra
 ```
 
@@ -256,6 +256,11 @@ and a `reason` when inactive. The record also includes allocated `width` and
 `height`, estimated `target_bytes` including any LDR depth, and cached
 `lookup_bytes`. Use `drp.clear_runtime_overrides("antialiasing")` to restore
 the profile and project settings.
+
+TAA reports `history_samples` up to the jitter cycle length. If the effective
+method is SMAA after requesting TAA, check `fallback_reason`. On a camera cut,
+call `drp.reset_aa_history()` in the render script before `begin_frame`, or send
+`msg.post("@render:", "drp_reset_aa_history")` from the game script.
 
 ## Texture filtering
 

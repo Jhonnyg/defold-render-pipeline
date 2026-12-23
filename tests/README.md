@@ -65,6 +65,12 @@ The AA suite covers project settings, runtime resets, missing dependencies,
 device limits, HDR and LDR ordering, custom outputs, both presets, debug source
 lifetime, resize, allocation failures and cleanup.
 
+TAA checks cover centered jitter, swapping history targets, HDR resolve order,
+LDR presentation, sampler limits, camera cuts, skipped frames, fallback and
+cleanup. Run the bridge on device with **6** and **7**. Pan with **Space**,
+reset with **R**, then switch to **1** (Off) and **2** (SMAA). Check that
+the camera stops jittering when leaving TAA and that the GUI stays sharp.
+
 ### Checking built mipmaps
 
 From the project root, use the same Bob jar to build Sponza and inspect the

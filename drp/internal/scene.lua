@@ -72,7 +72,15 @@ function M.begin(context, pass)
 
 	render.set_render_target(pass.target)
 	render.set_viewport(0, 0, width, height)
-	render.set_camera(context.camera.component, { use_frustum = true })
+	if pass.projection then
+		-- An active camera component would replace our per-sample projection at draw time.
+		render.set_camera()
+		render.set_view(context.camera.view)
+		render.set_projection(pass.projection)
+		pass.frustum = pass.projection * context.camera.view
+	else
+		render.set_camera(context.camera.component, { use_frustum = true })
+	end
 	render.disable_material()
 	-- Depth clears honor the write mask on several backends. The preceding
 	-- frame's transparent/fullscreen pass leaves writes disabled.
@@ -100,7 +108,7 @@ local function draw_surface(pass, predicate, material, sort_order)
 	-- Different features must reserve distinct descriptor slots, not reassign
 	-- the same slot between queued passes. Texture bindings below are queued.
 	bind_storage_buffers(pass)
-	render.draw(predicate, { constants = pass.constants, sort_order = sort_order })
+	render.draw(predicate, { constants = pass.constants, sort_order = sort_order, frustum = pass.frustum })
 	if material then
 		render.disable_material()
 	end

@@ -42,8 +42,8 @@ class RendererVariants(unittest.TestCase):
         self.assertEqual(clustered, {k: v for k, v in surface.items() if "/features/gi/" not in v})
         self.assertIn("drp_cluster_assign", clustered)
         for renderer in (full, surface, clustered, programs("compatibility")):
-            for stage in ("edges", "weights", "blend"):
-                name = "drp_smaa_" + stage
+            for stage in ("edges", "weights", "blend", "resolve", "present"):
+                name = ("drp_taa_" if stage in ("resolve", "present") else "drp_smaa_") + stage
                 self.assertEqual(renderer[name], f"/drp/features/aa/{stage}.material")
                 material = (ROOT / renderer[name].lstrip("/")).read_text()
                 self.assertIn(f'tags: "{name}"', material)

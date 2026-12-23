@@ -75,10 +75,10 @@ and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
 exposes tile size, depth slices, and lights per cluster.
 
-**AA** selects Off or SMAA and the High or Ultra preset. When SMAA runs, the
+**AA** selects Off, SMAA or TAA and the High or Ultra preset. When AA runs, the
 footer shows its resolution and memory estimate. Select **SMAA edges** or
 **SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
-See [SMAA setup](../features/aa/README.md) for startup options.
+See [AA setup](../features/aa/README.md) for startup options and TAA limits.
 
 **Textures** cycles between material defaults, bilinear, trilinear and
 2× through 16× anisotropic filtering. The footer counts the affected

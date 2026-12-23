@@ -55,8 +55,8 @@ same shared scene draws.
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
 
-[AA](aa/README.md) optionally runs SMAA 1x on the display-encoded scene.
-Register it after HDR so it can receive tone-mapped color before presentation.
+[AA](aa/README.md) runs TAA on scene color or SMAA on display-encoded color.
+Register it after HDR so it can discover the selected scene target and depth.
 
 [Textures](textures/README.md) sets PBR sampler filtering before the first
 draw of a frame. Mipmaps come from the project's build-time texture profiles.

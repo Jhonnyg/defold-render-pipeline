@@ -11,7 +11,7 @@ function init(self)
 	self.status = label(-362, "SMAA 1x")
 	gui.set_color(self.status, vmath.vector4(1, 0.78, 0.44, 1))
 	gui.set_parent(self.status, self.bar)
-	local help = label(89, "1 Off   2 High   3 Ultra   4 Edges   5 Weights    Space Pan    R Reset    H Hide")
+	local help = label(87, "1 Off   2/3 SMAA   4/5 Debug   6/7 TAA    Space Pan    R Reset    H Hide")
 	gui.set_parent(help, self.bar)
 end
 
@@ -20,9 +20,10 @@ function on_message(self, id, message)
 		self.hidden = not self.hidden
 		gui.set_enabled(self.bar, not self.hidden)
 	elseif id == hash("mode") then
-		local text = "SMAA 1x  /  " .. string.upper(message.quality)
+		local text = (message.method == "taa" and "TAA" or "SMAA 1x") .. "  /  " .. string.upper(message.quality)
 		if message.mode == 1 then text = "AA OFF"
 		elseif not message.available then text = "AA UNAVAILABLE"
+		elseif message.mode >= 6 and message.method == "smaa" then text = "SMAA FALLBACK"
 		elseif message.mode == 4 then text = "EDGES"
 		elseif message.mode == 5 then text = "WEIGHTS" end
 		gui.set_text(self.status, text)

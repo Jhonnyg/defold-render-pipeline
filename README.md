@@ -1,7 +1,7 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping, SMAA and one-bounce diffuse
+materials, ambient occlusion, HDR tone mapping, SMAA, TAA and one-bounce diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
@@ -92,7 +92,7 @@ material overrides for the same scene. These profiles also enable HDR scene
 rendering and tone mapping automatically when using `/drp/drp.render`; no HDR
 game object is required. They also enable screen-space ambient occlusion with
 depth-aware filtering. Low defaults to LDR with AO off. Shadows,
-depth of field and temporal settings still describe future rendering intent.
+depth of field and the older `post.temporal` setting still describe future rendering intent.
 See [HDR setup and controls](drp/features/hdr/README.md) and
 [GTAO setup and controls](drp/features/gtao/README.md).
 
@@ -130,11 +130,12 @@ its internal Lua surface are documented in
 > DRP model material slots use explicit clustered surface variants.
 
 The runnable [Sponza clustered-shading example](examples/sponza/) is the
-default bootstrap collection. The [SMAA bridge](examples/antialiasing/README.md)
-compares Off, High and Ultra with a moving camera and two debug views.
-[SMAA 1x](drp/features/aa/README.md) is opt-in on all bundled renderers.
-To start with High, set `aa_method = smaa` under `[drp]` in `game.project`
-and rebuild the native extension. See [Sponza results](docs/SMAA_SPONZA.md)
+default bootstrap collection. The [bridge](examples/antialiasing/README.md)
+compares Off, SMAA and TAA with a moving camera. Select `aa_method = smaa`
+or `aa_method = taa` under `[drp]` in `game.project`. AA defaults to Off.
+[TAA](drp/features/aa/README.md#temporal-anti-aliasing) uses camera motion and
+scene depth. Start with SMAA for fast-moving characters. Rebuild the native
+extension when upgrading. See [Sponza results](docs/SMAA_SPONZA.md)
 for GPU costs and the limits of spatial anti-aliasing.
 
 For textured surfaces, try [mipmaps and 4× anisotropic filtering](drp/features/textures/README.md).

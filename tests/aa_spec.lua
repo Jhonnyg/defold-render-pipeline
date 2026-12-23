@@ -1,5 +1,16 @@
 local M = {}
 
+-- A translation-only camera is enough to check projection offsets, motion
+-- transforms and camera cuts without depending on Defold's vmath runtime.
+local translation = {}
+local function matrix(x, y, z)
+	return setmetatable({ m00 = 1, m11 = 1, m22 = 1, m33 = 1,
+		m03 = x or 0, m13 = y or 0, m23 = z or 0, m32 = 0 }, translation)
+end
+function translation.__mul(a, b)
+	return matrix(a.m03 + b.m03, a.m13 + b.m13, a.m23 + b.m23)
+end
+
 local function check_project_defaults()
 	local pipeline = require("drp.internal.pipeline")
 	local previous_sys = _G.sys
@@ -22,6 +33,11 @@ local function check_project_defaults()
 	check("smaa", "ultra")
 	pipeline.finalize()
 
+	project["drp.aa_method"] = "TAA"
+	assert(pipeline.initialize({ quality = "medium" }))
+	check("taa", "ultra")
+	pipeline.finalize()
+
 	project["drp.clustered_resources"] = "0"
 	project["drp.aa_method"], project["drp.aa_quality"] = "unknown", "unknown"
 	assert(pipeline.initialize({ quality = "low" }))
@@ -37,13 +53,16 @@ function M.run()
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
 	_G.vmath = {
 		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
-		matrix4 = function() return {} end,
+		matrix4 = matrix,
+		inv = function(m) return matrix(-m.m03, -m.m13, -m.m23) end,
 	}
 	local targets, textures, draws, submissions = {}, {}, {}, {}
 	local active, lookup, fail_target, fail_material, constants
 	local allocations, uploads = 0, 0
+	local temporal, resolved, previous, projection
 	_G.render = setmetatable({
 		RENDER_TARGET_DEFAULT = "window",
+		TEXTURE_BIT = 1,
 		predicate = function(tags) return tags[1] end,
 		constant_buffer = function() return {} end,
 		render_target = function(name, desc)
@@ -61,8 +80,12 @@ function M.run()
 			assert(name == "window" or targets[name])
 			active = name
 		end,
-		enable_texture = function(sampler, texture)
+		enable_texture = function(sampler, texture, attachment)
 			assert(texture and texture ~= active and (targets[texture] or texture == lookup))
+			if sampler == "taa_depth" then
+				assert(attachment == graphics.BUFFER_TYPE_DEPTH_BIT)
+				assert(targets[texture][attachment].flags == render.TEXTURE_BIT)
+			end
 			textures[sampler] = texture
 		end,
 		disable_texture = function(sampler)
@@ -72,7 +95,15 @@ function M.run()
 		draw = function(predicate, options)
 			assert(submissions[predicate], "fullscreen entry missing")
 			if predicate == "drp_hdr_tonemap" then
-				assert(textures.texture0 == "drp_hdr_scene")
+				assert(textures.texture0 == (resolved or "drp_hdr_scene"))
+			elseif predicate == "drp_taa_resolve" then
+				assert(textures.taa_color == textures.taa_depth)
+				assert(targets[active].BUFFER_TYPE_COLOR0_BIT.format == graphics.TEXTURE_FORMAT_RGBA16F)
+				assert(not resolved)
+				temporal, resolved, previous = options.constants, active, textures.taa_history
+			elseif predicate == "drp_taa_present" then
+				assert(active == "window" and textures.taa_color == "drp_taa_scene")
+				assert(resolved and textures.taa_history == resolved)
 			elseif predicate == "drp_smaa_edges" then
 				constants = options.constants.aa_settings
 				assert(textures.aa_color == "drp_smaa_color" and active == "drp_smaa_edges")
@@ -99,7 +130,9 @@ function M.run()
 		submit_fullscreen = function(path)
 			local key = path:match("/(%w+)%.materialc$")
 			if key == fail_material then return nil, "render list full" end
-			submissions[(key == "tonemap" and "drp_hdr_" or "drp_smaa_") .. key] = true
+			local prefix = key == "tonemap" and "drp_hdr_"
+				or (key == "resolve" or key == "present") and "drp_taa_" or "drp_smaa_"
+			submissions[prefix .. key] = true
 			return true
 		end,
 		delete_lookup_texture = function(id)
@@ -122,12 +155,16 @@ function M.run()
 	local function frame()
 		context.frame = context.frame + 1
 		submissions, draws = {}, {}
-		hdr.begin_frame(context)
-		aa.begin_frame(context)
+		temporal, resolved, previous = nil, nil, nil
+		local outputs = {}
+		hdr.begin_frame(context, outputs)
+		aa.begin_frame(context, outputs)
 		local pass = { target = "window", linear_output = false }
 		hdr.configure_scene(context, pass)
 		aa.configure_scene(context, pass)
+		projection = pass.projection
 		render.set_render_target(pass.target)
+		aa.resolve_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
 		pass.rendered = true
@@ -135,6 +172,8 @@ function M.run()
 			aa.render_after_scene(context, pass)
 			assert(#draws == 0, "HDR must finish first")
 		end
+		aa.resolve_scene(context, pass)
+		aa.resolve_scene(context, pass)
 		hdr.render_after_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		aa.render_after_scene(context, pass)
@@ -210,6 +249,73 @@ function M.run()
 	assert(off.target_bytes == 0 and off.lookup_bytes == 51200 and not off.debug_note)
 	settings.antialiasing.method = "smaa"
 	assert(frame().available and uploads == 1)
+
+	-- Low sampler limits must choose SMAA without jitter or reallocating every frame.
+	context.camera = { component = "main", view = matrix(), projection = matrix(), near = 0.1, far = 100 }
+	settings.antialiasing = { method = "taa", quality = "high" }
+	local fallback = frame()
+	assert(fallback.method == "smaa" and fallback.fallback_reason:match("three") and not projection)
+	before = allocations
+	assert(frame().method == "smaa" and allocations == before)
+	context.capabilities.limits = {}
+	context.capabilities.features.sampleable_depth = false
+	assert(frame().fallback_reason:match("depth") and not projection)
+	context.capabilities.features.sampleable_depth = true
+
+	-- Seed the first LDR resolve, then ping-pong without sampling the write attachment.
+	settings.rendering.hdr = false
+	local start = frame()
+	assert(start.method == "taa" and start.history_samples == 1 and start.target_bytes == 800 * 600 * 24)
+	assert(previous == "drp_taa_scene" and temporal.taa_settings.x == 0)
+	assert(#draws == 2 and draws[2] == "window" and not aa.get_debug_source(context, "aa.edges"))
+	local sum_x, sum_y, last = projection.m03, projection.m13, resolved
+	for sample = 2, 8 do
+		assert(frame().history_samples == sample and previous == last and resolved ~= last)
+		last = resolved
+		sum_x, sum_y = sum_x + projection.m03, sum_y + projection.m13
+		assert(math.abs(projection.m03) <= 1 / 800 and math.abs(projection.m13) <= 1 / 600)
+	end
+	assert(math.abs(sum_x) + math.abs(sum_y) < 1e-10)
+	assert(context.camera.projection.m03 == 0 and context.camera.projection.m13 == 0)
+	context.camera.view = matrix(0.1)
+	assert(frame().history_samples == 8 and temporal.taa_reprojection.m03 == -0.1)
+	context.camera.view = matrix(5)
+	assert(frame().history_samples == 1 and temporal.taa_settings.x == 0)
+	assert(frame().history_samples == 2)
+	require("drp.drp").reset_aa_history()
+	assert(frame().history_samples == 1)
+	context.camera.component = "other"
+	assert(frame().history_samples == 1)
+	context.frame = context.frame + 1
+	assert(frame().history_samples == 1)
+	context.viewport.width = 900
+	assert(frame().history_samples == 1)
+	settings.antialiasing.quality = "ultra"
+	assert(frame().history_samples == 1)
+
+	-- HDR tone maps the resolved image once. No separate LDR target is retained.
+	settings.rendering.hdr = true
+	local hdr_taa = frame()
+	assert(hdr_taa.history_samples == 1 and hdr_taa.target_bytes == 900 * 600 * 16)
+	assert(not targets.drp_taa_scene and previous == "drp_hdr_scene" and #draws == 2)
+	assert(frame().history_samples == 2)
+	fail_material = "resolve"
+	assert(frame().method == "smaa" and not projection and not targets.drp_taa_history_a)
+	fail_material = nil
+	fail_target = "drp_taa_history_b"
+	assert(frame().method == "smaa" and not targets.drp_taa_history_a and not projection)
+	before = allocations
+	assert(frame().method == "smaa" and allocations == before)
+	fail_target = nil
+	context.transition = {}
+	assert(frame().history_samples == 1)
+	context.transition = nil
+	context.debug.bypass_post = true
+	assert(not frame().available and not projection and not next(targets))
+	context.debug.bypass_post = false
+	assert(frame().history_samples == 1)
+	settings.antialiasing.method = "off"
+	assert(not frame().available and not targets.drp_taa_history_a and not projection)
 	aa.finalize()
 	assert(aa.get_diagnostics().lookup_bytes == 0)
 	hdr.finalize()
