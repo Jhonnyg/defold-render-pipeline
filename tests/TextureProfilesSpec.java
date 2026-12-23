@@ -1,3 +1,4 @@
+import com.dynamo.bob.util.BobProjectProperties;
 import com.dynamo.bob.util.TextureUtil;
 import com.dynamo.gamesys.proto.ModelProto.Model;
 import com.dynamo.graphics.proto.Graphics.TextureProfiles;
@@ -11,6 +12,21 @@ import java.util.Set;
 
 // Run with the same Bob jar used to build the filtering example.
 class TextureProfilesSpec {
+    // Both Sponza presets should start in the same rendering mode when used alone.
+    static void checkPreset(Path build, String profile) throws Exception {
+        var project = new BobProjectProperties();
+        try (var input = Files.newInputStream(build.resolve("game.projectc"))) {
+            project.load(input);
+        }
+        if (!"/examples/sponza/sponza.collectionc".equals(project.getStringValue("bootstrap", "main_collection"))
+                || !("/drp/features/textures/" + profile).equals(project.getStringValue("graphics", "texture_profiles"))
+                || !"0".equals(project.getStringValue("display", "samples"))
+                || !"smaa".equals(project.getStringValue("drp", "aa_method"))
+                || !"high".equals(project.getStringValue("drp", "aa_quality"))
+                || !"4x".equals(project.getStringValue("drp", "texture_filtering")))
+            throw new AssertionError(build + " should start Sponza with " + profile + ", SMAA High and 4x filtering");
+    }
+
     static void checkProfile(TextureProfiles profiles, String path, String name, boolean mipmaps) {
         var profile = TextureUtil.getTextureProfileByPath(profiles, path);
         if (profile == null || !profile.getName().equals(name) || profile.getPlatforms(0).getMipmaps() != mipmaps)
@@ -87,8 +103,9 @@ class TextureProfilesSpec {
         var build = Path.of(args[0]);
         var profileDir = build.resolve("drp/features/textures");
         boolean filtered = args.length == 2;
-        var profiles = TextureProfiles.parseFrom(Files.readAllBytes(
-                profileDir.resolve(filtered ? "surfaces.texture_profilesc" : "pbr.texture_profilesc")));
+        String preset = filtered ? "surfaces.texture_profiles" : "pbr.texture_profiles";
+        checkPreset(build, preset);
+        var profiles = TextureProfiles.parseFrom(Files.readAllBytes(profileDir.resolve(preset + "c")));
         checkProfile(profiles, "assets/pbr/stone.png", "PBR", true);
         checkProfile(profiles, "assets/pbr/walls/stone.png", "PBR", true);
         checkProfile(profiles, "assets/pbr/sky.hdr", "HDR", false);
@@ -118,7 +135,7 @@ class TextureProfilesSpec {
                 boolean mask = Set.of("sponza_01_base_color", "sponza_04_base_color", "sponza_50_base_color").contains(name);
                 boolean normal = name.endsWith("_normal");
                 String profile = filtered && mask ? "Cutout" : filtered && normal ? "Normal" : "PBR";
-                checkProfile(profiles, source.toString(), profile, true);
+                checkProfile(profiles, path.substring(1) + ".png", profile, true);
                 if (!bindings.contains(path + ".texturec")) throw new AssertionError("Missing " + name);
                 var file = build.resolve(folder).resolve(name + ".texturec");
                 var bytes = Files.readAllBytes(file);

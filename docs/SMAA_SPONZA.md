@@ -104,5 +104,15 @@ filtering and 0.53 ms with anisotropic filtering.
 
 The [opt-in texture filtering preset](../drp/features/textures/README.md)
 now lets you compare these modes in one build. The timings above come from
-the earlier 1080p experiment with separate builds. Check alpha coverage,
-normal-map filtering, memory and performance on your target GPUs.
+the earlier 1080p experiment with separate builds.
+
+## Combined preset check
+
+The [surface preset](../drp/features/textures/README.md#foliage-and-normal-maps)
+adds coverage-preserving cutouts and normalized normal maps. We built its
+content with Defold Bob `0184cd397e` and ran it on the existing `0902205`
+Metal runtime with the DRP extension. At 1920 × 1080, the renderer kept
+4× filtering on 80 surface samplers while switching from High to Ultra,
+Off and back to High. The stationary scene returned to the same pixels
+outside the debug panel. The [texture checks](../tests/README.md#checking-built-mipmaps)
+also verified all 65 mip chains against the standard preset.

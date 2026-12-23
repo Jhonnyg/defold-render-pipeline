@@ -141,9 +141,12 @@ For textured surfaces, try [mipmaps and 4× anisotropic filtering](drp/features/
 Build Sponza with `--settings examples/sponza/filtering.settings`, then use
 **Textures → Filtering** to compare modes while moving down the atrium.
 The default project keeps each material's own filtering settings.
-With a build of Defold that includes [#14164](https://github.com/defold/defold/issues/14164),
-the [surface texture profile](drp/features/textures/README.md#foliage-and-normal-maps)
-generates coverage-preserving cutouts and normalized normal maps directly from PNGs.
+
+For the combined Sponza demo, use `--settings examples/sponza/surfaces.settings`
+with [Bob from the Defold mipmap branch](drp/features/textures/README.md#foliage-and-normal-maps).
+This starts on the AA tab with SMAA High and 4× filtering. Bob also preserves
+foliage coverage and normalizes normal maps when building mipmaps from PNGs.
+The bridge and standard filtering preset work independently of that branch.
 
 ## Debug views
 

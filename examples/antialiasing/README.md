@@ -34,4 +34,6 @@ Switch between **1** and **2** while watching the long cable to the left of the
 near tower. Press **Space** and watch the railings, then pause and use **4**
 and **5** to inspect the last selected preset. Return with **2** or **3**.
 
-See [AA settings and integration](../../drp/features/aa/README.md).
+The bridge isolates geometry edges. To see the same AA modes on textured
+surfaces with 4× anisotropic filtering, try the [Sponza demo](../../drp/features/textures/README.md#try-it-in-sponza).
+See [AA settings and integration](../../drp/features/aa/README.md) for your own renderer.

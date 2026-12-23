@@ -76,12 +76,13 @@ java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
 java -cp "$BOB" tests/TextureProfilesSpec.java build/default
 ```
 
-With Bob built from the [mipmap filter change](https://github.com/defold/defold/issues/14164),
-compare the surface profile to the standard build above.
+With [Bob from the mipmap branch](../drp/features/textures/README.md#foliage-and-normal-maps),
+compare the combined SMAA and surface preset to the standard build above.
+Use each settings file on its own. The check reads `game.projectc` to verify
+SMAA High, 4× filtering and the selected profile in the compiled project.
 
 ```sh
-java -jar "$BOB" --settings examples/sponza/filtering.settings \
-  --settings examples/sponza/surfaces.settings --output build/surfaces build
+java -jar "$BOB" --settings examples/sponza/surfaces.settings --output build/surfaces build
 java -cp "$BOB" tests/TextureProfilesSpec.java build/surfaces build/default
 ```
 

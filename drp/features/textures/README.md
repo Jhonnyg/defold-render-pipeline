@@ -21,18 +21,32 @@ strafe. Keep the camera still to compare sharpness.
 
 ## Foliage and normal maps
 
-The [surface profile](surfaces.texture_profiles) requires a Bob or editor build
-with the mipmap filters proposed in [Defold #14164](https://github.com/defold/defold/issues/14164).
-Use the standard filtering example above on older versions.
+Until [Defold #14164](https://github.com/defold/defold/issues/14164) lands,
+use Bob or the editor from [`feature-texture-mipmap-filtering`](https://github.com/defold/defold/tree/feature-texture-mipmap-filtering)
+for the [surface profile](surfaces.texture_profiles). The tested revision is
+[`0184cd397e`](https://github.com/defold/defold/commit/0184cd397e79fde677cfaa0e32b8f369c8b2155c).
+Only the texture build needs the new filters. SMAA and the runtime samplers
+use the existing DRP native extension.
+
+Set `DEFOLD` to the checkout where you [built Bob](https://github.com/defold/defold/blob/0184cd397e79fde677cfaa0e32b8f369c8b2155c/com.dynamo.cr/README.md).
+From the DRP root, use the [combined Sponza preset](../../../examples/sponza/surfaces.settings)
+on its own. Keep your usual platform and native build options.
 
 ```sh
-java -jar "$BOB" --settings examples/sponza/filtering.settings \
-  --settings examples/sponza/surfaces.settings resolve build
+BOB="$DEFOLD/com.dynamo.cr/com.dynamo.cr.bob/dist/bob.jar"
+java -jar "$BOB" --settings examples/sponza/surfaces.settings resolve build
 ```
 
-The second settings file selects the profile. Bob processes the original PNGs
-in the normal texture build, before compression. Editing an image and rebuilding
-updates its mip chain. The model bindings stay the same.
+If the native build server lacks the branch SDK, pass `--defoldsdk` with
+the SDK revision from your working DRP build. This selects the SDK for the
+native extension while the local Bob jar builds textures. Once your regular
+Bob and editor include these fields, use them with the same settings file.
+
+The demo opens on the **AA** tab. Use **Quality** for High and Ultra, and
+**Method** to turn SMAA off. Then keep AA fixed and change **Textures → Filtering** to
+compare the floor and banners. Bob processes the original PNGs before
+compression. Editing an image and rebuilding updates its mip chain without
+changing the model bindings.
 
 For another project, set **Graphics → Texture Profiles** to
 `/drp/features/textures/surfaces.texture_profiles` and place images under
