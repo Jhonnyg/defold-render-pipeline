@@ -21,45 +21,34 @@ strafe. Keep the camera still to compare sharpness.
 
 ## Foliage and normal maps
 
-The optional [baker](PbrMips.java) stores custom mip levels in KTX2 source files.
-Bob compiles them to the same runtime texture format as the ordinary PNGs.
-This needs a Defold build with KTX2 import and authored mip support. It was
-tested with the local 1.14.4 build. Use a matching JDK and an absolute path
-to its Bob jar in `BOB`.
-
-From the repository root, prepare Sponza in a **new directory** and build it.
+The [surface profile](surfaces.texture_profiles) requires a Bob or editor build
+with the mipmap filters proposed in [Defold #14164](https://github.com/defold/defold/issues/14164).
+Use the standard filtering example above on older versions.
 
 ```sh
-python3 tools/prepare_pbr_mips.py --bob "$BOB" --output ../sponza-mips
-cd ../sponza-mips
-java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
+java -jar "$BOB" --settings examples/sponza/filtering.settings \
+  --settings examples/sponza/surfaces.settings resolve build
 ```
 
-You can also open the exported project in the editor. The [exporter](../../../tools/prepare_pbr_mips.py)
-copies the project, writes KTX2 files beside the PNGs and updates the copied
-model's texture bindings. It sets the PBR profile and 4× filtering when those
-settings are absent. Re-export from the original project after editing a PNG.
-Changing the live filtering mode only changes the sampler.
+The second settings file selects the profile. Bob processes the original PNGs
+in the normal texture build, before compression. Editing an image and rebuilding
+updates its mip chain. The model bindings stay the same.
 
-Use `--project PATH --model path/to/scene.model --cutoff 0.5` for another
-project with a local DRP directory. The model path is project-relative.
-The exporter processes explicit PNG bindings for normal maps and for base color
-on the standard DRP mask materials. It leaves opaque and blended base colors,
-packed material data and embedded glTF images alone. Repeated slots share
-one generated file per image and use. An image shared by mask and blend slots
-keeps its original PNG binding for blending.
+For another project, set **Graphics → Texture Profiles** to
+`/drp/features/textures/surfaces.texture_profiles` and place images under
+`/assets/pbr/`. The profile matches files in subfolders too.
 
-For individual images or different cutoffs within one model, run the baker
-directly and assign each output in the model's texture slot.
+| Filename | Filter |
+| --- | --- |
+| `*_normal.png` | Average tangent-space XYZ directions, then normalize. Alpha stays independent. |
+| `*_cutout.png` | Average sRGB in linear light with alpha weighting. Preserve coverage at 0.5. |
+| `*_base_color.png` | Filter sRGB in linear light without adjusting coverage. |
+| Other surface maps | Use standard mipmaps for packed material data. |
 
-```sh
-java -cp "$BOB" drp/features/textures/PbrMips.java mask leaves.png leaves.drp-mask.ktx2 0.5
-java -cp "$BOB" drp/features/textures/PbrMips.java normal rock.png rock.drp-normal.ktx2
-```
-
-Use power-of-two 8-bit RGB or RGBA inputs. Masks need alpha. Both suffixes
-match the bundled PBR profile anywhere in the project. In a custom profile,
-enable mipmaps, keep straight alpha and avoid resampling to a different size.
+Sponza has three cutouts named like regular base colors. Explicit path rules
+select them. Defold picks the first matching rule, so put specific paths
+before broad ones. A shared source has one profile per platform. Give cutout
+and blended uses separate source paths if they need different filtering.
 Lossy compression can change coverage and normal lengths. Check the target
 format on device.
 
@@ -72,11 +61,11 @@ improves bilinear coverage under repeat wrapping while preserving each
 texel's pass or fail result. Color is averaged in linear light with alpha
 weighting, then stored as straight sRGB.
 
-**Normal maps** use linear RGB tangent-space XYZ. The baker averages decoded
+**Normal maps** use linear RGB tangent-space XYZ. Defold averages decoded
 unit vectors and normalizes each output texel. It keeps unnormalized sums for
 the next reduction to avoid giving cancelled directions extra weight. A
 near-zero result falls back to +Z. An optional alpha channel is averaged
-independently. Level zero stays unchanged for both types of map.
+independently. The Sponza preset leaves level zero unchanged.
 
 ## Enable it in another project
 
@@ -148,12 +137,12 @@ image data grew from **195 MiB to 260 MiB**. Actual GPU allocation and archive
 size depend on format, compression and backend. Larger anisotropy limits can
 increase sampling cost without changing the size of the mip chains.
 
-The baker replaces 3 masks and 20 normal maps in the compiled Sponza model.
+The surface profile filters 3 masks and 20 normal maps in Sponza.
 All 65 textures together still use 260 MiB of uncompressed image data.
 On the compiled `sponza_01_base_color` mask, a 4×4 grid of bilinear samples
 per texel at a 0.5 cutoff gave the following coverage.
 
-| Level size | Standard | Baked |
+| Level size | Standard | Surface profile |
 | --- | ---: | ---: |
 | 1024² | 43.97% | 43.97% |
 | 32² | 41.30% | 44.01% |

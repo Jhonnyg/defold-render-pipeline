@@ -76,20 +76,17 @@ java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
 java -cp "$BOB" tests/TextureProfilesSpec.java build/default
 ```
 
-Run the baker tests and compare an exported build with that baseline.
-Use an absolute `BOB` path and a new export directory.
+With Bob built from the [mipmap filter change](https://github.com/defold/defold/issues/14164),
+compare the surface profile to the standard build above.
 
 ```sh
-mkdir -p build/mip-tests
-javac -cp "$BOB" -d build/mip-tests drp/features/textures/PbrMips.java tests/PbrMipsSpec.java
-java -cp "$BOB:build/mip-tests" PbrMipsSpec
-python3 tools/prepare_pbr_mips.py --bob "$BOB" --output ../sponza-mips
-(cd ../sponza-mips && java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build)
-java -cp "$BOB" tests/TextureProfilesSpec.java ../sponza-mips/build/default build/default
+java -jar "$BOB" --settings examples/sponza/filtering.settings \
+  --settings examples/sponza/surfaces.settings --output build/surfaces build
+java -cp "$BOB" tests/TextureProfilesSpec.java build/surfaces build/default
 ```
 
-The synthetic checks cover orientation, cancellation, straight alpha,
-custom cutoffs, equal values and rectangular chains. The two-build check reads
+Defold's texture generator tests cover normal cancellation, straight and
+premultiplied alpha, cutoff handling and authored KTX2 levels. This check reads
 the compiled model bindings, compares all original base levels and untouched
 textures, checks every generated normal against RGB8 quantization error and
 measures the three cutouts both at texel centers and between texels. Bilinear

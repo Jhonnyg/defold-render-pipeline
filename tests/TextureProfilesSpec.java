@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.Set;
 
 // Run with the same Bob jar used to build the filtering example.
 class TextureProfilesSpec {
@@ -40,7 +41,7 @@ class TextureProfilesSpec {
         return (double) passing / (16*w*h);
     }
 
-    static void checkAuthored(Path file, byte[] bytes, Path ordinary, boolean mask) throws Exception {
+    static void checkFiltered(Path file, byte[] bytes, Path ordinary, boolean mask) throws Exception {
         var image = TextureUtil.textureResourceBytesToTextureImage(bytes).getAlternatives(0);
         var before = Files.readAllBytes(ordinary);
         int base = dataStart(bytes), original = dataStart(before);
@@ -66,8 +67,8 @@ class TextureProfilesSpec {
                     throw new AssertionError(file + " coverage " + coverage + " at " + w + "x" + h);
                 if (w*h > 1 && Math.abs(filtered - filteredTarget) > 0.01)
                     throw new AssertionError(file + " bilinear coverage " + filtered + " at " + w + "x" + h);
-                if (w == 8) System.out.printf("%s %.2f%% at base, %.2f%% at 8x8%n",
-                        file.getFileName(), 100*target, 100*coverage);
+                if (w == 8) System.out.printf("%s %.2f%% at base, %.2f%% at 8x8, bilinear %.2f%% to %.2f%%%n",
+                        file.getFileName(), 100*target, 100*coverage, 100*filteredTarget, 100*filtered);
             } else if (level > 0) {
                 for (int i = 0; i < w*h; i++) {
                     double squared = 0;
@@ -84,14 +85,22 @@ class TextureProfilesSpec {
 
     public static void main(String[] args) throws Exception {
         var build = Path.of(args[0]);
+        var profileDir = build.resolve("drp/features/textures");
+        boolean filtered = args.length == 2;
         var profiles = TextureProfiles.parseFrom(Files.readAllBytes(
-                build.resolve("drp/features/textures/pbr.texture_profilesc")));
+                profileDir.resolve(filtered ? "surfaces.texture_profilesc" : "pbr.texture_profilesc")));
         checkProfile(profiles, "assets/pbr/stone.png", "PBR", true);
         checkProfile(profiles, "assets/pbr/walls/stone.png", "PBR", true);
         checkProfile(profiles, "assets/pbr/sky.hdr", "HDR", false);
         checkProfile(profiles, "assets/ui/pbr/icon.png", "Default", false);
-        checkProfile(profiles, "models/leaf.drp-mask.ktx2", "PBR", true);
-        checkProfile(profiles, "models/rock.drp-normal.ktx2", "PBR", true);
+        if (filtered) {
+            checkProfile(profiles, "assets/pbr/stone_normal.png", "Normal", true);
+            checkProfile(profiles, "assets/pbr/walls/stone_normal.png", "Normal", true);
+            checkProfile(profiles, "assets/pbr/leaf_cutout.png", "Cutout", true);
+            checkProfile(profiles, "assets/pbr/plants/leaf_cutout.png", "Cutout", true);
+            checkProfile(profiles, "assets/pbr/stone_base_color.png", "Color", true);
+            checkProfile(profiles, "assets/ui/icon_normal.png", "Default", false);
+        }
         checkProfile(profiles, "models/other.ktx2", "Default", false);
         checkProfile(profiles, "examples/sponza/textures/base.png", "PBR", true);
 
@@ -106,17 +115,18 @@ class TextureProfilesSpec {
             for (var source : sources) {
                 String name = source.getFileName().toString().replace(".png", "");
                 String path = "/examples/sponza/textures/" + name;
-                boolean mask = bindings.contains(path + ".drp-mask.texturec");
-                boolean normal = bindings.contains(path + ".drp-normal.texturec");
-                String suffix = mask ? ".drp-mask" : normal ? ".drp-normal" : "";
-                if (!bindings.contains(path + suffix + ".texturec")) throw new AssertionError("Missing " + name);
-                var file = build.resolve(folder).resolve(name + suffix + ".texturec");
+                boolean mask = Set.of("sponza_01_base_color", "sponza_04_base_color", "sponza_50_base_color").contains(name);
+                boolean normal = name.endsWith("_normal");
+                String profile = filtered && mask ? "Cutout" : filtered && normal ? "Normal" : "PBR";
+                checkProfile(profiles, source.toString(), profile, true);
+                if (!bindings.contains(path + ".texturec")) throw new AssertionError("Missing " + name);
+                var file = build.resolve(folder).resolve(name + ".texturec");
                 var bytes = Files.readAllBytes(file);
                 if (mask) masks++;
                 if (normal) normals++;
-                if (args.length == 2) {
+                if (filtered) {
                     var ordinary = Path.of(args[1]).resolve(folder).resolve(name + ".texturec");
-                    if (mask || normal) checkAuthored(file, bytes, ordinary, mask);
+                    if (mask || normal) checkFiltered(file, bytes, ordinary, mask);
                     else if (!Arrays.equals(bytes, Files.readAllBytes(ordinary)))
                         throw new AssertionError("Unexpected change to " + name);
                 }
@@ -137,7 +147,7 @@ class TextureProfilesSpec {
             }
         }
         if (count == 0) throw new AssertionError("Missing Sponza textures");
-        if (args.length == 2 && (normals != 20 || masks != 3))
+        if (normals != 20 || masks != 3)
             throw new AssertionError("Expected 20 normal maps and 3 masks in the compiled model");
         System.out.printf("%d complete mip chains, %d base bytes, %d total bytes%n", count, base, full);
     }

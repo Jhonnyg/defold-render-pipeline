@@ -1,0 +1,120 @@
+path_settings {
+  path: "**/*.hdr"
+  profile: "HDR"
+}
+path_settings {
+  path: "/assets/pbr/**/*_normal.png"
+  profile: "Normal"
+}
+path_settings {
+  path: "/assets/pbr/**/*_cutout.png"
+  profile: "Cutout"
+}
+path_settings {
+  path: "/assets/pbr/**/*_base_color.png"
+  profile: "Color"
+}
+path_settings {
+  path: "/examples/sponza/textures/*_normal.png"
+  profile: "Normal"
+}
+path_settings {
+  path: "/examples/sponza/textures/sponza_01_base_color.png"
+  profile: "Cutout"
+}
+path_settings {
+  path: "/examples/sponza/textures/sponza_04_base_color.png"
+  profile: "Cutout"
+}
+path_settings {
+  path: "/examples/sponza/textures/sponza_50_base_color.png"
+  profile: "Cutout"
+}
+path_settings {
+  path: "/assets/pbr/**"
+  profile: "PBR"
+}
+path_settings {
+  path: "/examples/sponza/textures/**"
+  profile: "PBR"
+}
+path_settings {
+  path: "**"
+  profile: "Default"
+}
+profiles {
+  name: "Normal"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: true
+    premultiply_alpha: false
+    mipmap_filter: MIPMAP_FILTER_NORMAL_MAP
+  }
+}
+profiles {
+  name: "Cutout"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: true
+    premultiply_alpha: false
+    mipmap_filter: MIPMAP_FILTER_SRGB
+    preserve_alpha_coverage: true
+    alpha_cutoff: 0.5
+  }
+}
+profiles {
+  name: "Color"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: true
+    premultiply_alpha: false
+    mipmap_filter: MIPMAP_FILTER_SRGB
+  }
+}
+profiles {
+  name: "PBR"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: true
+    premultiply_alpha: false
+  }
+}
+profiles {
+  name: "Default"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: false
+  }
+}
+profiles {
+  name: "HDR"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA32F
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: false
+  }
+}
