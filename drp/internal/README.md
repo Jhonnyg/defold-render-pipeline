@@ -98,7 +98,7 @@ resources. A feature can implement these optional hooks:
   `texture` or `scene`. The registry attaches the feature name.
 - `get_debug_source(context, id)` returns the current frame's source, or
   `nil, reason` when it was not produced. A texture source supplies
-  `{ target, attachment, width, height, mode }`; mode is `visibility`, `edges`, `weights` or
+  `{ target, attachment, width, height, mode }`; mode is `visibility`, `edges`, `weights`, `motion` or
   `depth` (also supplying the positive camera `far` plane). A scene source
   confirms completion of its visualization and may supply dimensions.
 

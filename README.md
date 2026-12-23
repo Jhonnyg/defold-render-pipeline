@@ -131,11 +131,13 @@ its internal Lua surface are documented in
 
 The runnable [Sponza clustered-shading example](examples/sponza/) is the
 default bootstrap collection. The [bridge](examples/antialiasing/README.md)
-compares Off, SMAA and TAA with a moving camera. Select `aa_method = smaa`
+compares Off, SMAA and TAA with a moving camera and an optional biplane. Select `aa_method = smaa`
 or `aa_method = taa` under `[drp]` in `game.project`. AA defaults to Off.
-[TAA](drp/features/aa/README.md#temporal-anti-aliasing) uses camera motion and
-scene depth. Start with SMAA for fast-moving characters. Rebuild the native
-extension when upgrading. See [Sponza results](docs/SMAA_SPONZA.md)
+[TAA](drp/features/aa/README.md#temporal-anti-aliasing) uses scene depth and
+camera motion. Build the runtime and DRP extension with Defold's
+`feature-motion-vectors` branch to add [rigid and skinned model motion](drp/features/aa/README.md#motion-vectors).
+On the bridge, press **6**, then **M** to fly and **8** to inspect motion.
+See [Sponza results](docs/SMAA_SPONZA.md)
 for GPU costs and the limits of spatial anti-aliasing.
 
 For textured surfaces, try [mipmaps and 4× anisotropic filtering](drp/features/textures/README.md).
@@ -154,7 +156,7 @@ The bridge and standard filtering preset work independently of that branch.
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
 and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth,
-clustered-light occupancy, SMAA edges and blend weights.
+clustered-light occupancy, SMAA edges, blend weights and TAA motion vectors.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live

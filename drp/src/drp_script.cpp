@@ -4,6 +4,7 @@
 #define LIB_NAME "drp_native"
 
 #include <dmsdk/sdk.h>
+#include <dmsdk/gamesys/components/comp_model.h>
 
 #include "drp.h"
 
@@ -100,6 +101,9 @@ namespace dmDRP
         SetBooleanField(L, "texture_arrays", graphics_context && dmGraphics::IsContextFeatureSupported(graphics_context, dmGraphics::CONTEXT_FEATURE_TEXTURE_ARRAY));
         SetBooleanField(L, "textures_3d", graphics_context && dmGraphics::IsContextFeatureSupported(graphics_context, dmGraphics::CONTEXT_FEATURE_3D_TEXTURES));
         SetBooleanField(L, "instancing", graphics_context && dmGraphics::IsContextFeatureSupported(graphics_context, dmGraphics::CONTEXT_FEATURE_INSTANCING));
+#if defined(DM_MODEL_HAS_PREVIOUS_TRANSFORMS)
+        SetBooleanField(L, "model_history", true);
+#endif
         SetBooleanField(L, "multiple_render_targets", graphics_context && dmGraphics::IsContextFeatureSupported(graphics_context, dmGraphics::CONTEXT_FEATURE_MULTI_TARGET_RENDERING));
         SetBooleanField(L, "blend_equation_min_max", graphics_context && dmGraphics::IsContextFeatureSupported(graphics_context, dmGraphics::CONTEXT_FEATURE_BLEND_EQUATION_MIN_MAX));
         lua_setfield(L, -2, "features");

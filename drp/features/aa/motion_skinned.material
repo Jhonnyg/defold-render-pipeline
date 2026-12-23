@@ -1,0 +1,11 @@
+name: "drp_taa_motion_skinned"
+tags: "drp_taa_motion_skinned"
+vertex_program: "/drp/features/aa/motion_skinned.vp"
+fragment_program: "/drp/features/aa/motion.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+vertex_constants { name: "mtx_worldview" type: CONSTANT_TYPE_WORLDVIEW }
+vertex_constants { name: "mtx_proj" type: CONSTANT_TYPE_PROJECTION }
+vertex_constants { name: "mtx_world_previous" type: CONSTANT_TYPE_USER_MATRIX4 }
+vertex_constants { name: "motion_previous_view" type: CONSTANT_TYPE_USER_MATRIX4 }
+vertex_constants { name: "motion_projection" type: CONSTANT_TYPE_USER_MATRIX4 }
+vertex_constants { name: "model_history_valid" type: CONSTANT_TYPE_USER }

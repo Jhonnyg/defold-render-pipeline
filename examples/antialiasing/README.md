@@ -1,8 +1,8 @@
 # Anti-aliasing bridge
 
-A single unlit glTF model provides thin suspension cables, diagonal trusses,
+An unlit glTF model provides thin suspension cables, diagonal trusses,
 curves, distant silhouettes and a flat sky. The camera starts still with SMAA
-High enabled. The controls are drawn after AA.
+High enabled. A separate biplane can fly across the scene. The controls are drawn after AA.
 
 ## Run
 
@@ -28,8 +28,11 @@ java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
 | **5** | Show blend weights |
 | **6** | TAA High (8 jitter positions) |
 | **7** | TAA Ultra (16 jitter positions) |
+| **8** | Show TAA motion vectors |
+| **M** | Start or pause the biplane |
+| **V** | Toggle model motion vectors during TAA |
 | **Space** | Start or pause a slow pan |
-| **R** | Stop and reset the camera |
+| **R** | Reset the camera and history and hide the plane |
 | **H** | Toggle the controls |
 
 Switch between **1** and **2** while watching the long cable to the left of the
@@ -39,6 +42,14 @@ accumulate. Compare the cables and the thin reflections on the water while
 panning. **R** resets the camera and its history. To start in TAA, pass
 `--config=drp.aa_method=taa` to the engine. A **SMAA FALLBACK** label means
 the renderer could not run the temporal path.
+
+For the [motion test](../../drp/features/aa/README.md#motion-vectors), use
+the Defold `feature-motion-vectors` runtime and rebuild the extension with its SDK.
+Press **6**, then **M**. Watch the wing struts crossing the suspension cables
+and press **V** to compare **+ MV** (model and camera motion) with **CAM**
+(camera only). Press **8** with vectors active. Only the plane should light
+up until you pan the camera. Pause both and the image should turn black.
+Press **6** or **7** to return to the resolved image.
 
 The bridge isolates geometry edges. To see the same AA modes on textured
 surfaces with 4× anisotropic filtering, try the [Sponza demo](../../drp/features/textures/README.md#try-it-in-sponza).

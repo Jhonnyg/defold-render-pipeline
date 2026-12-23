@@ -16,6 +16,10 @@ render_resources { name: "drp_smaa_edges" path: "/drp/features/aa/edges.material
 render_resources { name: "drp_smaa_weights" path: "/drp/features/aa/weights.material" }
 render_resources { name: "drp_smaa_blend" path: "/drp/features/aa/blend.material" }
 render_resources { name: "drp_taa_resolve" path: "/drp/features/aa/resolve.material" }
+render_resources { name: "drp_taa_motion" path: "/drp/features/aa/motion.material" }
+render_resources { name: "drp_taa_motion_mask" path: "/drp/features/aa/motion_mask.material" }
+render_resources { name: "drp_taa_motion_skinned" path: "/drp/features/aa/motion_skinned.material" }
+render_resources { name: "drp_taa_resolve_motion" path: "/drp/features/aa/resolve_motion.material" }
 render_resources { name: "drp_taa_present" path: "/drp/features/aa/present.material" }
 render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
 render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }

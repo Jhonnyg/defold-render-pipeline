@@ -27,6 +27,9 @@ function M.get_properties()
 		{ id = "quality", path = "antialiasing.quality", type = "enum",
 		  default = project_default("drp.aa_quality", "high", "ultra"),
 		  options = { "high", "ultra" }, diagnostic_key = "quality", ui = { label = "Quality" } },
+		{ id = "motion_vectors", path = "antialiasing.motion_vectors", type = "boolean",
+		  default = config.boolean("drp.aa_motion_vectors", true), diagnostic_key = "motion_vectors",
+		  ui = { label = "Model motion" } },
 	}
 end
 
@@ -36,6 +39,8 @@ function M.get_debug_views()
 		  description = "Luma edges along X (red) and Y (green)." },
 		{ id = "aa.weights", label = "SMAA weights", kind = "texture",
 		  description = "Horizontal (red) and vertical (green) blend weights at 2x gain." },
+		{ id = "aa.motion", label = "Motion vectors", kind = "texture",
+		  description = "TAA pixel motion. Right is red, left cyan, up green and down magenta." },
 	}
 end
 
@@ -222,6 +227,10 @@ function M.render_after_scene(context, pass)
 end
 
 function M.get_debug_source(context, id)
+	if id == "aa.motion" then
+		if not state.temporal then return nil, state.fallback or "select TAA to see motion vectors" end
+		return taa.get_motion_source(context)
+	end
 	if not state.produced or state.produced ~= context.frame then return nil, state.reason or "SMAA did not run" end
 	local key = id == "aa.edges" and "edges" or id == "aa.weights" and "weights"
 	if not key then return nil, "unknown AA view" end
@@ -242,6 +251,7 @@ function M.get_diagnostics()
 	return {
 		enabled = state.method == "smaa" or state.method == "taa", available = state.produced ~= nil,
 		reason = state.reason, fallback_reason = state.fallback,
+		motion_vectors = false,
 		debug_note = state.fallback and ("SMAA fallback: " .. state.fallback) or note,
 		method = state.produced and "smaa" or "off", quality = state.quality or "high",
 		width = state.width, height = state.height, target_bytes = target_bytes,

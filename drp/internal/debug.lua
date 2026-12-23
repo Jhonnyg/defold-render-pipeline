@@ -4,7 +4,7 @@ local native = require("drp.internal.native")
 local utils = require("drp.internal.utils")
 
 local M = {}
-local texture_modes = { visibility = 0, depth = 1, edges = 2, weights = 3 }
+local texture_modes = { visibility = 0, depth = 1, edges = 2, weights = 3, motion = 4 }
 
 local state = {
 	view = "none",
@@ -171,7 +171,7 @@ function M.render(context)
 	render.set_depth_mask(false)
 	render.set_color_mask(true, true, true, true)
 	state.constants.drp_debug_settings = vmath.vector4(
-		texture_modes[source.mode], source.far or 1, 0, 0)
+		texture_modes[source.mode], source.far or 1, source.width, source.height)
 	render.enable_texture("drp_debug_texture", source.target, source.attachment)
 	render.enable_material("drp_debug_view")
 	render.draw(state.predicate, { constants = state.constants })

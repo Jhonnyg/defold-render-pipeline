@@ -34,8 +34,13 @@ local function check_project_defaults()
 	pipeline.finalize()
 
 	project["drp.aa_method"] = "TAA"
+	project["drp.aa_motion_vectors"] = "0"
 	assert(pipeline.initialize({ quality = "medium" }))
 	check("taa", "ultra")
+	assert(pipeline.get_active_profile().settings.antialiasing.motion_vectors == false)
+	assert(pipeline.set_feature_property("aa.motion_vectors", true))
+	assert(pipeline.begin_frame(0, 960, 640))
+	assert(pipeline.get_active_profile().settings.antialiasing.motion_vectors)
 	pipeline.finalize()
 
 	project["drp.clustered_resources"] = "0"
@@ -60,6 +65,7 @@ function M.run()
 	local active, lookup, fail_target, fail_material, constants
 	local allocations, uploads = 0, 0
 	local temporal, resolved, previous, projection
+	local motion_view, material
 	_G.render = setmetatable({
 		RENDER_TARGET_DEFAULT = "window",
 		TEXTURE_BIT = 1,
@@ -92,11 +98,28 @@ function M.run()
 			assert(textures[sampler])
 			textures[sampler] = nil
 		end,
+		enable_material = function(name) material = name end,
+		disable_material = function() material = nil end,
 		draw = function(predicate, options)
+			if active == "drp_taa_motion" then
+				local surfaces = { model = "motion", drp_cluster_opaque = "motion",
+					drp_cluster_mask = "motion_mask", drp_gi_receiver_skinned = "motion_skinned" }
+				assert(material == "drp_taa_" .. surfaces[predicate])
+				assert(options.constants.motion_projection.m03 == 0 and not resolved)
+				motion_view = options.constants.motion_previous_view
+				draws[#draws + 1] = predicate
+				return
+			end
 			assert(submissions[predicate], "fullscreen entry missing")
 			if predicate == "drp_hdr_tonemap" then
 				assert(textures.texture0 == (resolved or "drp_hdr_scene"))
-			elseif predicate == "drp_taa_resolve" then
+			elseif predicate == "drp_taa_resolve" or predicate == "drp_taa_resolve_motion" then
+				if predicate == "drp_taa_resolve_motion" then
+					assert(textures.taa_motion == "drp_taa_motion")
+					assert(table.concat(draws, ",") == "model,drp_cluster_opaque,drp_cluster_mask,drp_gi_receiver_skinned")
+				else
+					assert(not textures.taa_motion and not motion_view)
+				end
 				assert(textures.taa_color == textures.taa_depth)
 				assert(targets[active].BUFFER_TYPE_COLOR0_BIT.format == graphics.TEXTURE_FORMAT_RGBA16F)
 				assert(not resolved)
@@ -128,10 +151,10 @@ function M.run()
 	end
 	_G.drp_native = {
 		submit_fullscreen = function(path)
-			local key = path:match("/(%w+)%.materialc$")
+			local key = path:match("/([%w_]+)%.materialc$")
 			if key == fail_material then return nil, "render list full" end
 			local prefix = key == "tonemap" and "drp_hdr_"
-				or (key == "resolve" or key == "present") and "drp_taa_" or "drp_smaa_"
+				or (key == "resolve" or key == "resolve_motion" or key == "present") and "drp_taa_" or "drp_smaa_"
 			submissions[prefix .. key] = true
 			return true
 		end,
@@ -156,6 +179,7 @@ function M.run()
 		context.frame = context.frame + 1
 		submissions, draws = {}, {}
 		temporal, resolved, previous = nil, nil, nil
+		motion_view = nil
 		local outputs = {}
 		hdr.begin_frame(context, outputs)
 		aa.begin_frame(context, outputs)
@@ -167,6 +191,7 @@ function M.run()
 		aa.resolve_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
+		assert(not aa.get_debug_source(context, "aa.motion"))
 		pass.rendered = true
 		if pass.linear_output then
 			aa.render_after_scene(context, pass)
@@ -299,6 +324,39 @@ function M.run()
 	assert(hdr_taa.history_samples == 1 and hdr_taa.target_bytes == 900 * 600 * 16)
 	assert(not targets.drp_taa_scene and previous == "drp_hdr_scene" and #draws == 2)
 	assert(frame().history_samples == 2)
+	-- Older engines and three-sampler devices retain camera-only TAA.
+	assert(aa.get_diagnostics().motion_reason:match("model history"))
+	context.capabilities.features.model_history = true
+	context.capabilities.limits.max_samplers_per_stage = 3
+	assert(frame().motion_reason:match("four") and not targets.drp_taa_motion)
+	context.capabilities.limits.max_samplers_per_stage = 4
+	local first = frame()
+	assert(first.motion_vectors and first.history_samples == 1 and first.target_bytes == 900 * 600 * 28)
+	assert(aa.get_debug_source(context, "aa.motion").target == "drp_taa_motion")
+	local old_view = context.camera.view
+	context.camera.view = matrix(5.1)
+	assert(frame().history_samples == 2 and motion_view == old_view)
+	settings.rendering.hdr = false
+	assert(frame().target_bytes == 900 * 600 * 36 and draws[6] == "window")
+	context.viewport.width = 920
+	assert(frame().history_samples == 1 and targets.drp_taa_motion.BUFFER_TYPE_DEPTH_BIT.width == 920)
+	settings.antialiasing.motion_vectors = false
+	assert(frame().motion_reason:match("profile") and not targets.drp_taa_motion)
+	settings.antialiasing.motion_vectors = true
+	fail_target = "drp_taa_motion"
+	assert(frame().motion_reason:match("allocation") and not targets.drp_taa_motion)
+	before = allocations
+	assert(frame().method == "taa" and allocations == before)
+	fail_target = nil
+	context.transition = {}
+	fail_material = "resolve_motion"
+	assert(frame().motion_reason:match("resolve") and not targets.drp_taa_motion)
+	context.transition = nil
+	assert(frame().history_samples == 2 and not motion_view)
+	fail_material = nil
+	settings.rendering.hdr = true
+	assert(frame().motion_vectors)
+	context.capabilities.features.model_history = false
 	fail_material = "resolve"
 	assert(frame().method == "smaa" and not projection and not targets.drp_taa_history_a)
 	fail_material = nil

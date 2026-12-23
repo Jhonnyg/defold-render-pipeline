@@ -80,6 +80,8 @@ local taa = require("drp.features.aa.taa")
 ---@field method string Effective method, "off", "smaa" or "taa".
 ---@field quality string Selected preset, "high" or "ultra".
 ---@field history_samples integer|nil Temporal samples accumulated, capped at the sequence length.
+---@field motion_vectors boolean Whether this frame used per-model motion vectors.
+---@field motion_reason string|nil Why TAA used camera motion alone.
 ---@field width integer Allocated width in physical pixels.
 ---@field height integer Allocated height in physical pixels.
 ---@field target_bytes integer Estimated extra AA render-target storage in bytes.

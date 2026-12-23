@@ -6,9 +6,8 @@ Subpixel detail that disappears between samples can still shimmer during a pan.
 See the [Sponza GPU timings and frame comparisons](../../../docs/SMAA_SPONZA.md)
 for measured costs at 1080p and 4K.
 
-TAA combines samples across frames. Use it for static geometry and camera
-motion, especially when fine detail flickers in motion. Prefer SMAA 1x for
-independently moving, skinned or transparent objects if TAA leaves trails.
+TAA combines samples across frames. It tracks camera motion and can also
+follow moving models and animated skeletons with [motion vectors](#motion-vectors).
 
 ## Enable it
 
@@ -56,15 +55,14 @@ Set `aa_method = taa` in the same section or press **6** (High) or **7**
 (Ultra) on the bridge. High cycles through eight centered Halton offsets.
 Ultra uses sixteen and gives history more weight during camera motion.
 Both accumulate one new sample per frame. The camera component itself
-stays unchanged. Only the scene projection, culling and clustered lighting
-use the jitter. The GUI draws after the resolve.
+stays unchanged. Scene draws, culling, the motion pass and clustered lighting
+share the jittered projection. The GUI draws after the resolve.
 
-The resolve reprojects each sample with scene depth and the previous camera
-transform. It rejects offscreen history, checks depth during camera motion and
+The resolve uses the motion vector at each covered pixel. Without a matching
+sample it reconstructs camera motion from scene depth and the previous camera
+transform. It rejects offscreen history, checks depth during motion and
 clips old colors to a 3×3 neighborhood in YCoCg. A large local brightness
-change reduces history weight. Independently animated surfaces have no
-motion vectors, so their previous position is only an estimate. Transparent
-surfaces also share the depth of the opaque geometry behind them.
+change reduces history weight.
 
 History resets after a camera switch, large view change, projection change,
 viewport resize, profile transition, missed frame or a pause over 250 ms.
@@ -74,13 +72,50 @@ explicit cut. From a game script send `msg.post("@render:", "drp_reset_aa_histor
 Two RGBA16F targets alternate between reading and writing. RGB holds scene
 color and alpha holds positive view depth. HDR tone maps the result once.
 LDR uses a separate RGBA8 scene and sampled depth, then presents with the
-current scene alpha. At 1080p the estimated extra cost is 31.6 MiB for HDR
+current scene alpha. Camera-only TAA at 1080p adds an estimated 31.6 MiB for HDR
 or 47.5 MiB for LDR. TAA needs three samplers, floating-point targets,
 sampleable depth and a positive camera depth range. If unavailable, DRP tries
 SMAA before drawing the scene. Check `fallback_reason` in AA diagnostics.
 
 Custom renderers need `drp_taa_resolve` and `drp_taa_present` alongside the
 SMAA materials. Register AA after HDR. Existing custom destinations bypass AA.
+
+## Motion vectors
+
+Until Defold merges model history, build the runtime and native extension
+against the matching `feature-motion-vectors` engine and SDK. The extension
+reports `features.model_history` when the SDK advertises
+`DM_MODEL_HAS_PREVIOUS_TRANSFORMS`. Existing engines retain camera-only TAA.
+No per-object scripts, registration or asset conversion are needed.
+
+With TAA active, model motion defaults to on. Set `aa_motion_vectors = 0`
+under `[drp]` or turn off **AA → Model motion** to skip the pass. It adds
+one geometry pass, a fourth resolve sampler and an RGBA16F target with
+depth, about 23.7 MiB more at 1080p. Total estimated AA target storage at
+1080p is 55.4 MiB in HDR or 71.2 MiB in LDR. This excludes the engine's
+per-mesh history and the extra pose texture for animated models. If allocation
+or submission fails, TAA continues with camera motion. Inspect
+`motion_vectors` and `motion_reason` in the AA diagnostics.
+
+The pass covers the stock `model`, `drp_cluster_opaque`, `drp_cluster_mask`
+and `drp_gi_receiver_skinned` tags. It repeats sidedness and alpha testing,
+then compares the result with visible scene depth. Local, non-instanced
+override materials read `mtx_world_previous` and `model_history_valid`.
+Skinned receivers also use `animation_data_previous` and
+`pose_matrix_cache_previous`. First draws and gaps reject history.
+Transparent draws still use the surface behind them. Morph targets and
+custom vertex displacement have no previous deformation data.
+
+Both clip positions use the unjittered projection. The buffer stores
+current UV minus previous UV in RG, previous view depth in B and current
+view depth in A. Zero A indicates background and negative B invalidates
+history. The **Motion vectors** view (`aa.motion`) shows rightward motion in
+red, leftward in cyan, upward in green and downward in magenta. Stationary
+surfaces are black, including during subpixel jitter.
+
+Custom renderers supporting this pass must also include `drp_taa_motion`,
+`drp_taa_motion_mask`, `drp_taa_motion_skinned` and `drp_taa_resolve_motion`
+from the bundled renderers. Otherwise disable model motion.
 
 ## SMAA 1x presets
 

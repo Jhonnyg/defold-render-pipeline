@@ -79,5 +79,8 @@ key_trigger { input: KEY_4 action: "EXAMPLE_4" }
 key_trigger { input: KEY_5 action: "EXAMPLE_5" }
 key_trigger { input: KEY_6 action: "EXAMPLE_6" }
 key_trigger { input: KEY_7 action: "EXAMPLE_7" }
+key_trigger { input: KEY_8 action: "EXAMPLE_8" }
+key_trigger { input: KEY_M action: "EXAMPLE_M" }
+key_trigger { input: KEY_V action: "EXAMPLE_V" }
 key_trigger { input: KEY_SPACE action: "EXAMPLE_SPACE" }
 key_trigger { input: KEY_H action: "EXAMPLE_H" }

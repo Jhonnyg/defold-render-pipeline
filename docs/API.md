@@ -248,6 +248,7 @@ Use these properties in the render script to queue changes for the next frame.
 ```lua
 assert(drp.set_feature_property("aa.method", "taa"))   -- off, smaa or taa
 assert(drp.set_feature_property("aa.quality", "high")) -- high or ultra
+assert(drp.set_feature_property("aa.motion_vectors", true))
 ```
 
 After rendering, `drp.get_feature_diagnostics("aa")` reports `enabled` for the
@@ -257,7 +258,11 @@ and a `reason` when inactive. The record also includes allocated `width` and
 `lookup_bytes`. Use `drp.clear_runtime_overrides("antialiasing")` to restore
 the profile and project settings.
 
-TAA reports `history_samples` up to the jitter cycle length. If the effective
+TAA reports `history_samples` up to the jitter cycle length. The boolean
+`motion_vectors` reports use of the model pass. If false during TAA,
+`motion_reason` explains why only camera motion was available.
+See [model history requirements](../drp/features/aa/README.md#motion-vectors).
+If the effective
 method is SMAA after requesting TAA, check `fallback_reason`. On a camera cut,
 call `drp.reset_aa_history()` in the render script before `begin_frame`, or send
 `msg.post("@render:", "drp_reset_aa_history")` from the game script.

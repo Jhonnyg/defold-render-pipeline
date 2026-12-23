@@ -4,6 +4,11 @@ embedded_instances {
   data: "components { id: \"bridge\" component: \"/examples/antialiasing/bridge.model\" }\n"
 }
 embedded_instances {
+  id: "plane"
+  position { x: -12.0 z: -9.0 }
+  data: "components { id: \"plane\" component: \"/examples/antialiasing/plane.model\" }\n"
+}
+embedded_instances {
   id: "camera"
   data: "embedded_components {\n"
   "  id: \"camera\"\n"

@@ -8,7 +8,7 @@ local function select_mode(self, mode)
 		control("aa.quality", self.quality)
 	end
 	control("aa.method", mode == 1 and "off" or mode >= 6 and "taa" or "smaa")
-	local view = mode == 4 and "aa.edges" or mode == 5 and "aa.weights" or "none"
+	local view = mode == 4 and "aa.edges" or mode == 5 and "aa.weights" or mode == 8 and "aa.motion" or "none"
 	msg.post("@render:", "drp_debug_command", { command = "set", view = view })
 	self.mode = mode
 end
@@ -16,6 +16,8 @@ end
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.phase = 0
+	self.flight = 0
+	self.vectors = require("drp.internal.config").boolean("drp.aa_motion_vectors", true)
 	self.moving = false
 	self.quality = "high"
 	-- Keep the unlit chart independent of the ambient occlusion pass.
@@ -27,13 +29,20 @@ end
 
 function on_input(self, id, action)
 	if not action.pressed then return end
-	for i = 1, 7 do
+	for i = 1, 8 do
 		if id == hash("EXAMPLE_" .. i) then select_mode(self, i) return end
 	end
 	if id == hash("EXAMPLE_SPACE") then
 		self.moving = not self.moving
+	elseif id == hash("EXAMPLE_M") then
+		self.flying = not self.flying
+	elseif id == hash("EXAMPLE_V") then
+		self.vectors = not self.vectors
+		control("aa.motion_vectors", self.vectors)
 	elseif id == hash("EXAMPLE_R") then
 		self.moving, self.phase = false, 0
+		self.flying, self.flight = false, 0
+		go.set_position(vmath.vector3(-12, 0, -9), "/plane")
 		go.set_position(vmath.vector3())
 		msg.post("@render:", "drp_reset_aa_history")
 	elseif id == hash("EXAMPLE_H") then
@@ -42,6 +51,13 @@ function on_input(self, id, action)
 end
 
 function update(self, dt)
+	if self.flying then
+		self.flight = self.flight + dt
+		local x = (self.flight * 2.3 + 3.5) % 18 - 9
+		local phase = self.flight * 1.8
+		go.set_position(vmath.vector3(x, 1.5 + 0.62 * math.sin(phase), -9), "/plane")
+		go.set_rotation(vmath.quat_rotation_z(0.18 * math.cos(phase)), "/plane")
+	end
 	if self.moving then
 		self.phase = self.phase + dt * 0.55
 		go.set_position(vmath.vector3(0.7 * math.sin(self.phase), 0.06 * math.sin(self.phase * 2), 0))
@@ -49,8 +65,14 @@ function update(self, dt)
 end
 
 function on_message(self, id, message)
-	if id == hash("drp_debug_control") and message.id == "aa.method" then
+	if id == hash("drp_debug_control") then
+		if message.id == "aa.motion_vectors" then
+			self.active_vectors = message.effective_value == true
+		elseif message.id == "aa.method" then
+			self.method, self.available = message.effective_value, message.feature_available
+		end
+	elseif id == hash("drp_debug_controls_end") then
 		msg.post("#hud", "mode", { mode = self.mode, quality = self.quality,
-			method = message.effective_value, available = message.feature_available })
+			method = self.method, available = self.available, vectors = self.active_vectors })
 	end
 end

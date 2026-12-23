@@ -1,0 +1,3 @@
+#version 140
+#include "/builtins/materials/gltf_vertex_inputs.glsl"
+#include "/drp/features/aa/motion_vertex.glsl"

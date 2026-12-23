@@ -22,7 +22,7 @@ points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
 features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
-occupancy, SMAA edges and SMAA weights. Longer lists have page buttons.
+occupancy, SMAA edges, SMAA weights and motion vectors. Longer lists have page buttons.
 F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
@@ -78,7 +78,9 @@ exposes tile size, depth slices, and lights per cluster.
 **AA** selects Off, SMAA or TAA and the High or Ultra preset. When AA runs, the
 footer shows its resolution and memory estimate. Select **SMAA edges** or
 **SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
-See [AA setup](../features/aa/README.md) for startup options and TAA limits.
+In TAA, **Model motion** toggles the model pass. Select **Motion vectors**
+to see each pixel's direction and speed. Stationary geometry stays black.
+See [AA setup](../features/aa/README.md#motion-vectors) for runtime requirements.
 
 **Textures** cycles between material defaults, bilinear, trilinear and
 2× through 16× anisotropic filtering. The footer counts the affected

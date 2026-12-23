@@ -66,8 +66,11 @@ device limits, HDR and LDR ordering, custom outputs, both presets, debug source
 lifetime, resize, allocation failures and cleanup.
 
 TAA checks cover centered jitter, swapping history targets, HDR resolve order,
-LDR presentation, sampler limits, camera cuts, skipped frames, fallback and
-cleanup. Run the bridge on device with **6** and **7**. Pan with **Space**,
+LDR presentation, sampler limits, camera cuts, skipped frames, motion draw
+order, previous camera transforms, vector target lifetime and camera-only
+fallback. With the motion-enabled engine, press **6**, **M**, then **8**.
+Verify that only the plane moves, **M** freezes it and clears velocity, and
+**V** toggles the extra target. Return to **6** or **7**. Pan with **Space**,
 reset with **R**, then switch to **1** (Off) and **2** (SMAA). Check that
 the camera stops jittering when leaving TAA and that the GUI stays sharp.
 
