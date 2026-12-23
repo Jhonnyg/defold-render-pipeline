@@ -3,6 +3,8 @@
 SMAA smooths edges in a single frame. Try the [bridge scene](../../../examples/antialiasing/README.md)
 to compare sloped lines, small silhouettes and thin geometry while stationary or in motion.
 Subpixel detail that disappears between samples can still shimmer during a pan.
+See the [Sponza GPU timings and frame comparisons](../../../docs/SMAA_SPONZA.md)
+for measured costs at 1080p and 4K.
 
 ## Enable it
 
