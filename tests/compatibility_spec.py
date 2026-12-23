@@ -12,6 +12,19 @@ spec.loader.exec_module(exporter)
 
 
 class RendererVariants(unittest.TestCase):
+    def test_texture_filtering_covers_all_pbr_materials(self):
+        drp = ROOT / "drp"
+        feature = (drp / "features/textures/textures.lua").read_text()
+        renderer = (drp / "drp.render").read_text()
+        for material in drp.rglob("*.material"):
+            samplers = re.findall(r'samplers\s*\{\s*name:\s*"(Pbr[^"]+)"', material.read_text())
+            if samplers:
+                # The renderer retains materials even before any matching model is spawned.
+                self.assertIn(f'"/{material.relative_to(ROOT).as_posix()}"', renderer)
+                self.assertIn(f'"{material.relative_to(drp).with_suffix("").as_posix()}"', feature)
+                for sampler in samplers:
+                    self.assertIn(f'hash("{sampler}")', feature)
+
     def test_program_selection(self):
         def programs(renderer):
             text = (ROOT / f"drp/{renderer}.render").read_text()

@@ -302,8 +302,8 @@ local function rebuild_controls(self)
 				row.thumb = box(row.track, 0, -2, 8, 10, ACCENT)
 				gui.set_pivot(row.thumb, gui.PIVOT_N)
 			else
-				row.hit = box(root, 212, 0, 92, 24)
-				row.value = text(row.hit, 7, 4, "", ACCENT, 85)
+				row.hit = box(root, 196, 0, 108, 24)
+				row.value = text(row.hit, 7, 4, "", ACCENT, 101)
 			end
 			self.rows[#self.rows + 1] = row
 			self.control_nodes[#self.control_nodes + 1] = root
@@ -646,6 +646,7 @@ end
 
 function init(self)
 	self.visible = not config.boolean("drp_debug.start_hidden", false)
+	self.active_feature = config.string("drp_debug.start_feature", nil)
 	self.font = gui.get_font_resource("default")
 	self.poll_time = 0
 	self.pending, self.controls, self.control_order, self.features = {}, {}, {}, {}

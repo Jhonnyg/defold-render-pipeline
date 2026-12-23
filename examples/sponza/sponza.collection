@@ -106,6 +106,20 @@ instances {
 }
 scale_along_z: 0
 embedded_instances {
+  id: "camera_origin"
+  children: "camera"
+  data: ""
+  position {
+    x: 3.866715
+    y: 2.0
+    z: -0.802087
+  }
+  rotation {
+    y: 0.7049931
+    w: 0.70921415
+  }
+}
+embedded_instances {
   id: "camera"
   data: "components {\n"
   "  id: \"vantage\"\n"
@@ -127,15 +141,6 @@ embedded_instances {
   "\"\n"
   "}\n"
   ""
-  position {
-    x: 3.866715
-    y: 2.0
-    z: -0.802087
-  }
-  rotation {
-    y: 0.7049931
-    w: 0.70921415
-  }
 }
 collection_instances {
   id: "drp_debug"

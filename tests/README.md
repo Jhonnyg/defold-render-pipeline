@@ -26,6 +26,8 @@ and the other five rigid receiver materials are ready to use in the editor.
 The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,
 and resize/profile transitions with mocked rendering and native APIs.
+The texture tests also check sampler selection, reset, rollback on failure,
+compatibility mode and the absence of sampler writes on unchanged frames.
 
 The GI package checks use synthetic DGI4 blocks for malformed offsets,
 prebound and hashed vertex lookups, multi-block uploads and cleanup after
@@ -62,6 +64,25 @@ including highlight values above 1 and the maximum half-float scene value.
 The AA suite covers project settings, runtime resets, missing dependencies,
 device limits, HDR and LDR ordering, custom outputs, both presets, debug source
 lifetime, resize, allocation failures and cleanup.
+
+### Checking built mipmaps
+
+From the project root, use the same Bob jar to build Sponza and inspect the
+compiled texture profiles and every source PNG's mip chain through 1×1.
+The second command uses Java source-file mode and expects a loose build.
+
+```sh
+java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
+java -cp "$BOB" tests/TextureProfilesSpec.java build/default
+```
+
+For a GPU check, hold the camera steady, hide the overlay and capture the
+same view at 4×, bilinear, trilinear, 2×, 4×, 8×, 16×, material and 4×.
+In Sponza, bilinear and material should match. Compare repeated 4× frames
+within a run to catch stale sampler state. On the Mac test machine, these
+matched byte for byte on both Metal and Vulkan with Forward+ and compatibility
+rendering. Allow small differences between launches. Separate 1080p Metal
+captures of the interactive example differed at up to 19 pixels.
 
 ### Optional SMAA pixel tests
 

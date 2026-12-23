@@ -201,7 +201,7 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for an included feature.
-Bundled features include `"clustered"`, `"hdr"`, `"aa"`, `"gtao"` and optional
+Bundled features include `"clustered"`, `"hdr"`, `"aa"`, `"textures"`, `"gtao"` and optional
 `"gi"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
@@ -256,6 +256,17 @@ and a `reason` when inactive. The record also includes allocated `width` and
 `height`, estimated `target_bytes` including any LDR depth, and cached
 `lookup_bytes`. Use `drp.clear_runtime_overrides("antialiasing")` to restore
 the profile and project settings.
+
+## Texture filtering
+
+Use `drp.set_feature_property("textures.filtering", "4x")` after initialization.
+The [Textures feature](../drp/features/textures/README.md) applies changes at
+the next frame boundary. Use `drp.clear_runtime_overrides("textures")` to reset.
+
+`drp.get_feature_diagnostics("textures")` reports `available`, `reason`, active
+`filtering`, the requested `max_anisotropy` before hardware limits, the number
+of overridden samplers in `sampler_count` and the configured `texture_profile`
+path. It cannot inspect individual textures' mip counts.
 
 ## Ambient occlusion
 

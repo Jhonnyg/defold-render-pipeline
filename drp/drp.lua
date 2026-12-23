@@ -63,6 +63,14 @@ local quality = require("drp.internal.quality")
 ---@field color_format string Scene color format.
 ---@field color_bytes integer Scene color allocation, excluding depth.
 
+---@class drp.TextureDiagnostics
+---@field available boolean Whether the selected sampler policy was applied.
+---@field reason string|nil Why a requested policy could not be applied.
+---@field filtering string Material defaults, bilinear, trilinear or a requested anisotropy level.
+---@field max_anisotropy integer|nil Requested limit before device clamping. Nil for material defaults.
+---@field sampler_count integer Overridden surface samplers across all loaded passes.
+---@field texture_profile string Build profile path. Does not indicate the mip count of any individual image.
+
 ---@class drp.AADiagnostics
 ---@field enabled boolean Whether the profile requests SMAA.
 ---@field available boolean Whether all three passes ran this frame.
@@ -217,8 +225,8 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name, for example `"clustered"`, `"hdr"`, `"gtao"` or `"aa"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.AADiagnostics|nil diagnostics
+---@param name string Feature name, for example `"clustered"`, `"hdr"`, `"gtao"`, `"aa"` or `"textures"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)

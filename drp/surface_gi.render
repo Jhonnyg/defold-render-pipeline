@@ -5,6 +5,9 @@ render_resources { name: "drp_cluster_assign" path: "/drp/features/clustered/clu
 render_resources { name: "drp_cluster_depth_opaque" path: "/drp/materials/cluster_depth_opaque.material" }
 render_resources { name: "drp_cluster_depth_mask" path: "/drp/materials/cluster_depth_mask.material" }
 render_resources { name: "drp_cluster_depth_transparent" path: "/drp/materials/cluster_depth_transparent.material" }
+render_resources { name: "drp_clustered_opaque" path: "/drp/materials/clustered_opaque.material" }
+render_resources { name: "drp_clustered_mask" path: "/drp/materials/clustered_mask.material" }
+render_resources { name: "drp_clustered_transparent" path: "/drp/materials/clustered_transparent.material" }
 render_resources { name: "drp_compat_opaque" path: "/drp/materials/compat_opaque.material" }
 render_resources { name: "drp_compat_mask" path: "/drp/materials/compat_mask.material" }
 render_resources { name: "drp_compat_transparent" path: "/drp/materials/compat_transparent.material" }
@@ -32,4 +35,5 @@ render_resources { name: "drp_gi_adaptive_opaque" path: "/drp/features/gi/adapti
 render_resources { name: "drp_gi_actors" path: "/drp/features/gi/actors.compute" }
 render_resources { name: "drp_gi_compact" path: "/drp/features/gi/compact.compute" }
 render_resources { name: "drp_gi_receiver_skinned" path: "/drp/features/gi/receiver_skinned.material" }
+render_resources { name: "drp_gi_compat_skinned" path: "/drp/features/gi/compat_skinned.material" }
 render_resources { name: "drp_gi_depth_skinned" path: "/drp/features/gi/depth_skinned.material" }

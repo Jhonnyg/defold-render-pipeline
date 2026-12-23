@@ -38,6 +38,8 @@ The setting accepts a registered view ID and applies once on startup. F4
 still returns to the scene. The renderer logs an unknown view ID.
 
 Use `--config=drp_debug.start_hidden=1` to keep the panel hidden until F1.
+Use `--config=drp_debug.start_feature=textures` to open a specific feature tab.
+An unknown or excluded feature falls back to the first tab.
 If DRP should also draw your game's ordinary `gui` materials, set
 `draw_gui = 1` under `[drp]`. That pass runs before the debug panel and
 stays visible when you hide the panel. Leave it off if your own renderer
@@ -66,7 +68,7 @@ can be open at a time.
 ## Live controls
 
 Tabs are generated from the renderer's included features and their property
-schemas. The default preset provides **AO**, **HDR**, **Clustered** and **AA**.
+schemas. The default preset provides **AO**, **HDR**, **Clustered**, **AA** and **Textures**.
 A custom pipeline shows its own set without editing this overlay. Select a tab to edit
 that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
@@ -77,6 +79,11 @@ exposes tile size, depth slices, and lights per cluster.
 footer shows its resolution and memory estimate. Select **SMAA edges** or
 **SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
 See [SMAA setup](../features/aa/README.md) for startup options.
+
+**Textures** cycles between material defaults, bilinear, trilinear and
+2× through 16× anisotropic filtering. The footer counts the affected
+samplers. [Build mipmaps](../features/textures/README.md) first to see the
+difference on distant surfaces.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

@@ -137,6 +137,11 @@ To start with High, set `aa_method = smaa` under `[drp]` in `game.project`
 and rebuild the native extension. See [Sponza results](docs/SMAA_SPONZA.md)
 for GPU costs and the limits of spatial anti-aliasing.
 
+For textured surfaces, try [mipmaps and 4× anisotropic filtering](drp/features/textures/README.md).
+Build Sponza with `--settings examples/sponza/filtering.settings`, then use
+**Textures → Filtering** to compare modes while moving down the atrium.
+The default project keeps each material's own filtering settings.
+
 ## Debug views
 
 The Sponza and clustered examples include a shared debug panel: **F1** shows or

@@ -141,6 +141,13 @@ Set `antialiasing.method` to `"off"` or `"smaa"` and `antialiasing.quality` to
 High. The preset is independent of the lighting tier. See
 [SMAA](../drp/features/aa/README.md) for costs and fallbacks.
 
+## Texture filtering settings
+
+All lighting tiers inherit `drp.texture_filtering` from `game.project`.
+Set `textures.filtering` in a profile to select `"material"` (the default),
+`"bilinear"`, `"trilinear"`, `"2x"`, `"4x"`, `"8x"` or `"16x"`. The last five
+choices need [mipmaps built into the images](../drp/features/textures/README.md).
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

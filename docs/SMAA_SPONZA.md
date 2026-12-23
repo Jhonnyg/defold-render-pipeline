@@ -102,8 +102,7 @@ so the 0.06 ms difference is too small to call a performance gain. Each
 filtering test used its own Off control. High added 0.49 ms with trilinear
 filtering and 0.53 ms with anisotropic filtering.
 
-Try mip generation and 4× anisotropic filtering as an opt-in
-preset for 3D surfaces. Check alpha coverage, normal-map filtering, memory
-and performance on other GPUs before changing defaults. This experiment
-used ordinary generated mipmaps for all maps and only measured filtering
-variants at 1080p.
+The [opt-in texture filtering preset](../drp/features/textures/README.md)
+now lets you compare these modes in one build. The timings above come from
+the earlier 1080p experiment with separate builds. Check alpha coverage,
+normal-map filtering, memory and performance on your target GPUs.

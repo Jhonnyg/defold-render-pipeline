@@ -1,8 +1,8 @@
 # Render features
 
 Render features are Lua modules selected in render-script initialization through
-`pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR and AA. The compatibility preset includes GTAO, HDR and AA.
+`pipeline.initialize({ features = { ... } })`. Both presets include GTAO, HDR,
+AA and texture filtering. The default preset also includes clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -57,6 +57,9 @@ geometry requires no scene helper.
 
 [AA](aa/README.md) optionally runs SMAA 1x on the display-encoded scene.
 Register it after HDR so it can receive tone-mapped color before presentation.
+
+[Textures](textures/README.md) sets PBR sampler filtering before the first
+draw of a frame. Mipmaps come from the project's build-time texture profiles.
 
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
