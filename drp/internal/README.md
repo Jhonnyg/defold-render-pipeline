@@ -6,7 +6,7 @@ they do not import one another or own the complete scene draw sequence.
 
 The clustered feature supplies depth ranges, light assignment, shader constants
 and buffer bindings. HDR supplies a scene target and linear-output requirement,
-then presents the completed scene. `scene.lua` owns camera/viewport setup,
+then tone maps the completed scene. Optional AA runs on display-encoded color. `scene.lua` owns camera/viewport setup,
 clearing, material selection, shared bindings and the opaque, masked, model and
 transparent draws for both lighting paths.
 
@@ -35,7 +35,9 @@ transparent draws for both lighting paths.
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
 9. Call `render_after_scene(context, pass)`. HDR presents only if its target was
-   selected and the scene was rendered, once per pass.
+   selected and the scene was rendered, once per pass. With AA enabled, HDR
+   writes to `display_target` and marks it ready. SMAA resolves this color or
+   the direct LDR scene to the backbuffer.
 10. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
@@ -55,6 +57,8 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | --- | --- | --- |
 | `target` | Backbuffer | Output feature selects the scene render target. |
 | `linear_output` | `false` | Requests linear shader output for later presentation. |
+| `display_target` | `nil` | Optional destination for HDR tone mapping, supplied by AA. |
+| `display_ready` | `nil` | HDR marks the display conversion complete before AA reads it. |
 | `lighting_path` | `"forward"` | A ready lighting feature selects `"clustered"`. |
 | `override_model_material` | `false` | Requests DRP's glTF override for the conventional opaque `model` predicate. Linear output also requires this override. |
 | `constants` | New render constant buffer | Features write their named shader constants. Scene owns `drp_output_settings`. |
@@ -88,14 +92,14 @@ resources. A feature can implement these optional hooks:
   `texture` or `scene`. The registry attaches the feature name.
 - `get_debug_source(context, id)` returns the current frame's source, or
   `nil, reason` when it was not produced. A texture source supplies
-  `{ target, attachment, width, height, mode }`; mode is `visibility` or
+  `{ target, attachment, width, height, mode }`; mode is `visibility`, `edges`, `weights` or
   `depth` (also supplying the positive camera `far` plane). A scene source
   confirms completion of its visualization and may supply dimensions.
 
 The controller borrows targets only after feature/scene rendering. It does not
 cache handles, allocate copies, enable features, or alter quality overrides.
 Features must reject previous-frame data after camera loss, disable, or failed
-passes. Texture views are presented after HDR without tone mapping or gamma.
+passes. Texture views are presented after AA without tone mapping or gamma.
 Scene visualizations use `context.debug.bypass_post` to request neutral post
 processing; features need not know which other feature owns that view.
 

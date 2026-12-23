@@ -168,7 +168,7 @@ function M.render_after_scene(context, pass)
 
 	-- This is the sole display conversion. Transparent surfaces have already
 	-- blended into the linear scene, before exposure and the nonlinear curve.
-	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	render.set_render_target(pass.display_target or render.RENDER_TARGET_DEFAULT)
 	render.set_viewport(0, 0, state.width, state.height)
 	render.set_camera()
 	render.set_view(vmath.matrix4())
@@ -185,6 +185,7 @@ function M.render_after_scene(context, pass)
 	render.draw(state.predicate, { constants = state.constants })
 	render.disable_material()
 	render.disable_texture("texture0")
+	pass.display_ready = true
 	state.presented_pass = pass
 end
 

@@ -74,3 +74,8 @@ key_trigger {
   input: KEY_F4
   action: "drp_debug_reset"
 }
+key_trigger { input: KEY_3 action: "EXAMPLE_3" }
+key_trigger { input: KEY_4 action: "EXAMPLE_4" }
+key_trigger { input: KEY_5 action: "EXAMPLE_5" }
+key_trigger { input: KEY_SPACE action: "EXAMPLE_SPACE" }
+key_trigger { input: KEY_H action: "EXAMPLE_H" }

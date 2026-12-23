@@ -1,0 +1,12 @@
+[bootstrap]
+main_collection = /examples/antialiasing/aa.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 640
+high_dpi = 0
+samples = 0
+
+[graphics]
+opengl_version_hint = 43

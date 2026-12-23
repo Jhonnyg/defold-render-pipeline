@@ -4,6 +4,7 @@ local native = require("drp.internal.native")
 local utils = require("drp.internal.utils")
 
 local M = {}
+local texture_modes = { visibility = 0, depth = 1, edges = 2, weights = 3 }
 
 local state = {
 	view = "none",
@@ -148,7 +149,7 @@ function M.render(context)
 		debug.reason = "invalid debug texture source"
 		return
 	end
-	if source.mode ~= "visibility" and source.mode ~= "depth" then
+	if not texture_modes[source.mode] then
 		debug.reason = "unsupported debug texture mode"
 		return
 	end
@@ -170,7 +171,7 @@ function M.render(context)
 	render.set_depth_mask(false)
 	render.set_color_mask(true, true, true, true)
 	state.constants.drp_debug_settings = vmath.vector4(
-		source.mode == "depth" and 1 or 0, source.far or 1, 0, 0)
+		texture_modes[source.mode], source.far or 1, 0, 0)
 	render.enable_texture("drp_debug_texture", source.target, source.attachment)
 	render.enable_material("drp_debug_view")
 	render.draw(state.predicate, { constants = state.constants })

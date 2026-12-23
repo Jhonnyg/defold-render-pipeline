@@ -206,7 +206,7 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name: `"clustered"`, `"hdr"`, or `"gtao"`.
+---@param name string Feature name, for example `"clustered"`, `"hdr"`, `"gtao"` or `"aa"`.
 ---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)

@@ -59,6 +59,10 @@ profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
 
+The AA suite covers disabled and missing-bridge paths, HDR and LDR ordering,
+both presets, debug source lifetime, resize, allocation failures and cleanup.
+Use the [bridge scene](../examples/antialiasing/README.md) for GPU checks.
+
 ## Gallery package
 
 On Apple silicon, set the paths in the [Gallery guide](../examples/gallery/README.md)

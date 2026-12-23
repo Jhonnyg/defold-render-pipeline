@@ -1,7 +1,7 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping and one-bounce diffuse
+materials, ambient occlusion, HDR tone mapping, SMAA and one-bounce diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
@@ -130,18 +130,20 @@ its internal Lua surface are documented in
 > DRP model material slots use explicit clustered surface variants.
 
 The runnable [Sponza clustered-shading example](examples/README.md) is the
-default bootstrap collection. Smaller cluster-assignment and quality API
-examples remain available for focused testing.
+default bootstrap collection. The [SMAA bridge](examples/antialiasing/README.md)
+compares Off, High and Ultra with a moving camera and two debug views.
+[SMAA 1x](drp/features/aa/README.md) is opt-in on all bundled renderers.
 
 ## Debug views
 
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
-and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth, and clustered-light occupancy.
+and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth,
+clustered-light occupancy, SMAA edges and blend weights.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, and clustered lighting. Control
+checkboxes, sliders, and choices for AO, HDR, AA and clustered lighting. Control
 edits update runtime overrides; per-control and per-feature resets restore the
 profile's settings without clearing unrelated overrides.
 

@@ -2,7 +2,7 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, and HDR. The compatibility preset includes GTAO and HDR.
+clustered lighting, HDR and AA. The compatibility preset includes GTAO, HDR and AA.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -55,9 +55,12 @@ same shared scene draws.
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
 
+[AA](aa/README.md) optionally runs SMAA 1x on the display-encoded scene.
+Register it after HDR so it can receive tone-mapped color before presentation.
+
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
-after HDR; scene views request a generic post-processing bypass. The optional
+after AA. Scene views request a generic post-processing bypass. The optional
 [debug overlay](../debug/README.md) supplies UI, keybindings, and controls from
 feature-owned `get_properties()` schemas. Controls edit specific runtime
 override paths; they do not replace entire settings groups. Features retain

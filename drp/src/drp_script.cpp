@@ -269,6 +269,62 @@ namespace dmDRP
         return 1;
     }
 
+    // A render script may have its own Lua state, without game-object resource
+    // APIs. Upload immutable, uncompressed data and return a render texture handle.
+    static int CreateLookupTexture(lua_State* L)
+    {
+        DRPContext* context = CheckContext(L);
+        uint32_t width = CheckUint32(L, 1, "width", false);
+        uint32_t height = CheckUint32(L, 2, "height", false);
+        size_t size;
+        const char* bytes = luaL_checklstring(L, 3, &size);
+        if (!context->m_GraphicsContext || width > 65535 || height > 65535 ||
+            size > UINT32_MAX || size != (uint64_t)width * height * 4)
+            return luaL_error(L, "invalid RGBA8 lookup texture");
+
+        const uint32_t limit = dmGraphics::GetMaxTextureSize(context->m_GraphicsContext);
+        if (limit && (width > limit || height > limit))
+            return luaL_error(L, "lookup texture exceeds device limit");
+
+        dmGraphics::TextureCreationParams create;
+        create.m_Width = create.m_OriginalWidth = (uint16_t)width;
+        create.m_Height = create.m_OriginalHeight = (uint16_t)height;
+        dmGraphics::HTexture texture = dmGraphics::NewTexture(context->m_GraphicsContext, create);
+        if (!texture)
+            return luaL_error(L, "lookup texture creation failed");
+
+        dmGraphics::TextureParams params;
+        params.m_Format = dmGraphics::TEXTURE_FORMAT_RGBA;
+        params.m_Width = create.m_Width;
+        params.m_Height = create.m_Height;
+        params.m_Depth = params.m_LayerCount = 1;
+        params.m_MinFilter = dmGraphics::TEXTURE_FILTER_LINEAR;
+        params.m_Data = bytes;
+        params.m_DataSize = (uint32_t)size;
+        dmGraphics::SetTexture(context->m_GraphicsContext, texture, params);
+        if (context->m_Lookups.Full())
+            context->m_Lookups.OffsetCapacity(4);
+        context->m_Lookups.Push(texture);
+        lua_pushnumber(L, (lua_Number)texture);
+        return 1;
+    }
+
+    static int DeleteLookupTexture(lua_State* L)
+    {
+        DRPContext* context = CheckContext(L);
+        lua_Number handle = luaL_checknumber(L, 1);
+        for (uint32_t i = 0; i < context->m_Lookups.Size(); ++i)
+        {
+            if ((lua_Number)context->m_Lookups[i] == handle)
+            {
+                dmGraphics::DeleteTexture(context->m_GraphicsContext, context->m_Lookups[i]);
+                context->m_Lookups.EraseSwap(i);
+                return 0;
+            }
+        }
+        return luaL_error(L, "unknown DRP lookup texture");
+    }
+
     static int SubmitFullscreen(lua_State* L)
     {
         DRPContext* context = CheckContext(L);
@@ -303,6 +359,8 @@ namespace dmDRP
         {"bind_storage_buffer",       BindStorageBuffer},
         {"unbind_storage_buffer",     UnbindStorageBuffer},
         {"delete_storage_buffer",     DeleteStorageBuffer},
+        {"create_lookup_texture",     CreateLookupTexture},
+        {"delete_lookup_texture",     DeleteLookupTexture},
         {"submit_fullscreen",         SubmitFullscreen},
         {"reset",                     Reset},
         {0, 0}

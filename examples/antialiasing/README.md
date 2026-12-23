@@ -1,0 +1,37 @@
+# SMAA bridge
+
+A single unlit glTF model provides thin suspension cables, diagonal trusses,
+curves, distant silhouettes and a flat sky. The camera starts still with SMAA
+High enabled. The controls are drawn after AA.
+
+## Run
+
+Open the repository's `game.project` in Defold and fetch the project libraries.
+Set **Bootstrap → Main Collection** to `/examples/antialiasing/aa.collection`
+and build with the stock DRP renderer. Rebuild the native extension if the HUD
+says **AA UNAVAILABLE** after upgrading.
+
+For a separate build without changing the project's startup scene, run Bob
+from the repository root with this example's settings file. Use the same
+platform and engine options as your regular DRP build.
+
+```sh
+java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
+```
+
+| Key | Action |
+| --- | --- |
+| **1** | Disable AA |
+| **2** | SMAA 1x High |
+| **3** | SMAA 1x Ultra |
+| **4** | Show detected edges |
+| **5** | Show blend weights |
+| **Space** | Start or pause a slow pan |
+| **R** | Stop and reset the camera |
+| **H** | Toggle the controls |
+
+Switch between **1** and **2** while watching the long cable to the left of the
+near tower. Press **Space** and watch the railings, then pause and use **4**
+and **5** to inspect the last selected preset. Return with **2** or **3**.
+
+See [AA settings and integration](../../drp/features/aa/README.md).

@@ -1,0 +1,200 @@
+-- SMAA 1x consumes display-referred color after opaque and transparent draws.
+-- Register after HDR so its display conversion can feed the same path as LDR.
+local native = require("drp.internal.native")
+local lookup = require("drp.features.aa.lookup")
+local resources = require("drp.internal.resources")
+
+local M = { name = "aa", label = "AA" }
+local stages = { "edges", "weights", "blend" }
+local targets = { "color", "edges", "weights" }
+local state = {}
+
+function M.get_properties()
+	return {
+		{ id = "method", path = "antialiasing.method", type = "enum", default = "off",
+		  options = { "off", "smaa" }, diagnostic_key = "method", ui = { label = "Method" } },
+		{ id = "quality", path = "antialiasing.quality", type = "enum", default = "high",
+		  options = { "high", "ultra" }, diagnostic_key = "quality", ui = { label = "Quality" } },
+	}
+end
+
+function M.get_debug_views()
+	return {
+		{ id = "aa.edges", label = "SMAA edges", kind = "texture",
+		  description = "Luma edges along X (red) and Y (green)." },
+		{ id = "aa.weights", label = "SMAA weights", kind = "texture",
+		  description = "Horizontal (red) and vertical (green) blend weights at 2x gain." },
+	}
+end
+
+local function release_targets()
+	if state.color then render.set_render_target(render.RENDER_TARGET_DEFAULT) end
+	for _, key in ipairs(targets) do
+		if state[key] then render.delete_render_target(state[key]) end
+		state[key] = nil
+	end
+	state.width, state.height, state.depth = 0, 0, false
+	state.produced = nil
+end
+
+function M.initialize()
+	state = { width = 0, height = 0, predicates = {} }
+	for _, key in ipairs(targets) do
+		assert(resources.declare("aa." .. key, { type = "render_target", owner = "aa", color = "rgba8" }))
+	end
+	if not (_G.render and _G.graphics and _G.vmath) then return end
+	for _, key in ipairs(stages) do
+		state.predicates[key] = render.predicate({ "drp_smaa_" .. key })
+	end
+	state.constants = render.constant_buffer()
+end
+
+local function unavailable(context)
+	if state.method ~= "smaa" then return "disabled by profile" end
+	if not state.constants or not native.is_fullscreen_available() then return "fullscreen rendering unavailable" end
+	local caps = context.capabilities or {}
+	if not native.has_lookup_textures() then return "rebuild the DRP extension for SMAA" end
+	local debug = context.debug or {}
+	local lighting = context.profile.settings.lighting or {}
+	if debug.bypass_post or (lighting.cluster_debug and (not debug.view or debug.view == "none")) then
+		return "scene debug view bypass"
+	end
+	local size = context.viewport
+	if not size or (size.width or 0) < 1 or (size.height or 0) < 1 then return "empty viewport" end
+	local limits = caps.limits or {}
+	local function exceeds(value, limit) return limit and limit > 0 and value > limit end
+	if exceeds(math.max(size.width, size.height, 160), limits.max_texture_size_2d)
+		or exceeds(size.width, limits.max_framebuffer_width) or exceeds(size.height, limits.max_framebuffer_height)
+		or exceeds(2, limits.max_textures_per_stage) then
+		return "SMAA exceeds device limits"
+	end
+end
+
+function M.begin_frame(context)
+	local aa = context.profile.settings.antialiasing or {}
+	state.method = aa.method or "off"
+	state.quality = aa.quality == "ultra" and "ultra" or "high"
+	state.produced, state.prepared = nil, nil
+	state.reason = unavailable(context)
+	if state.reason then
+		if state.color then release_targets() end
+		state.failed = nil
+		return
+	end
+	if not context.camera then state.reason = "no active scene camera" return end
+	-- All fullscreen entries must be queued before the first scene/depth draw.
+	for _, key in ipairs(stages) do
+		local ok, err = native.submit_fullscreen("/drp/features/aa/" .. key .. ".materialc")
+		if not ok then
+			state.reason = "SMAA submission failed: " .. tostring(err)
+			return
+		end
+	end
+end
+
+local function allocate(width, height, depth)
+	if not state.lookup then state.lookup = assert(native.create_lookup_texture(160, 80, lookup())) end
+	for _, key in ipairs(targets) do
+		local filter = key == "edges" and graphics.TEXTURE_FILTER_LINEAR or graphics.TEXTURE_FILTER_NEAREST
+		local desc = {
+			[graphics.BUFFER_TYPE_COLOR0_BIT] = {
+				format = graphics.TEXTURE_FORMAT_RGBA, width = width, height = height,
+				min_filter = filter, mag_filter = filter, flags = render.TEXTURE_BIT,
+				u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE, v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+			},
+		}
+		if depth and key == "color" then
+			desc[graphics.BUFFER_TYPE_DEPTH_BIT] = { format = graphics.TEXTURE_FORMAT_DEPTH, width = width, height = height }
+		end
+		state[key] = assert(render.render_target("drp_smaa_" .. key, desc))
+	end
+	state.width, state.height, state.depth = width, height, depth
+end
+
+function M.configure_scene(context, pass)
+	if state.reason then return end
+	local width, height = context.viewport.width, context.viewport.height
+	local depth = not pass.linear_output
+	if depth and pass.target ~= render.RENDER_TARGET_DEFAULT then
+		state.reason = "custom scene output"
+		return
+	end
+	if state.width ~= width or state.height ~= height or state.depth ~= depth then
+		local f = state.failed
+		if f and not context.transition and f.width == width and f.height == height and f.depth == depth then
+			state.reason = f.reason
+			return
+		end
+		release_targets()
+		local ok, err = pcall(allocate, width, height, depth)
+		if not ok then
+			release_targets()
+			state.reason = "SMAA target allocation failed: " .. tostring(err)
+			state.failed = { width = width, height = height, depth = depth, reason = state.reason }
+			return
+		end
+		state.failed = nil
+	end
+	local ultra = state.quality == "ultra"
+	state.constants.aa_settings = vmath.vector4(1 / width, 1 / height, ultra and 0.05 or 0.1, ultra and 32 or 16)
+	-- Only redirect after all resources are ready. HDR retains its own depth.
+	if depth then pass.target = state.color else pass.display_target = state.color end
+	state.prepared = pass
+end
+
+local function draw(key, target, first, second)
+	render.set_render_target(target)
+	render.set_viewport(0, 0, state.width, state.height)
+	render.enable_texture("aa_" .. first, state[first], graphics.BUFFER_TYPE_COLOR0_BIT)
+	if second then render.enable_texture("aa_" .. second, state[second]) end
+	render.enable_material("drp_smaa_" .. key)
+	render.draw(state.predicates[key], { constants = state.constants })
+	render.disable_material()
+	if second then render.disable_texture("aa_" .. second) end
+	render.disable_texture("aa_" .. first)
+end
+
+function M.render_after_scene(context, pass)
+	if state.prepared ~= pass or not pass.rendered or state.produced then return end
+	if state.depth then
+		if pass.target ~= state.color then return end
+	elseif not pass.display_ready or pass.display_target ~= state.color then
+		return
+	end
+	render.set_camera()
+	render.set_view(vmath.matrix4())
+	render.set_projection(vmath.matrix4())
+	render.disable_state(graphics.STATE_DEPTH_TEST)
+	render.disable_state(graphics.STATE_STENCIL_TEST)
+	render.disable_state(graphics.STATE_CULL_FACE)
+	render.disable_state(graphics.STATE_BLEND)
+	render.set_depth_mask(false)
+	render.set_color_mask(true, true, true, true)
+	draw("edges", state.edges, "color")
+	draw("weights", state.weights, "edges", "lookup")
+	draw("blend", render.RENDER_TARGET_DEFAULT, "color", "weights")
+	state.produced = context.frame
+end
+
+function M.get_debug_source(context, id)
+	if not state.produced or state.produced ~= context.frame then return nil, state.reason or "SMAA did not run" end
+	local key = id == "aa.edges" and "edges" or id == "aa.weights" and "weights"
+	if not key then return nil, "unknown AA view" end
+	return { target = state[key], attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
+		width = state.width, height = state.height, mode = key }
+end
+
+function M.get_diagnostics()
+	return { available = state.produced ~= nil, reason = state.reason, method = state.produced and "smaa" or "off",
+		quality = state.quality, width = state.width, height = state.height,
+		lookup_bytes = state.lookup and 160 * 80 * 4 or 0,
+		target_bytes = state.width * state.height * (state.depth and 16 or 12) }
+end
+
+function M.finalize()
+	release_targets()
+	if state.lookup then native.delete_lookup_texture(state.lookup) end
+	state = {}
+end
+
+return M

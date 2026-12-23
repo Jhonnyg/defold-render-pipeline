@@ -4,7 +4,7 @@ out vec4 out_fragColor;
 uniform sampler2D drp_debug_texture;
 uniform fs_debug_uniforms
 {
-    // x: 0 = AO visibility, 1 = logarithmic positive view-space depth.
+    // x: 0 = AO visibility, 1 = log depth, 2 = RG edges, 3 = RGBA blend weights.
     // y: camera far plane for depth normalization. z/w: reserved.
     vec4 drp_debug_settings;
 };
@@ -14,7 +14,14 @@ void main()
 #ifdef EDITOR
     discard;
 #else
-    float value = texture(drp_debug_texture, var_texcoord0).r;
+    vec4 data = texture(drp_debug_texture, var_texcoord0);
+    if (drp_debug_settings.x > 1.5)
+    {
+        vec2 axes = drp_debug_settings.x > 2.5 ? 2.0 * vec2(max(data.b, data.a), max(data.r, data.g)) : data.rg;
+        out_fragColor = vec4(axes, 0.0, 1.0);
+        return;
+    }
+    float value = data.r;
     if (drp_debug_settings.x > 0.5)
     {
         // Cleared depth is zero (no geometry). Keep it black; positive depths

@@ -44,6 +44,9 @@ namespace dmDRP
         if (!drp_context)
             return;
         DeleteAllStorageBuffers(drp_context);
+        for (uint32_t i = 0; i < drp_context->m_Lookups.Size(); ++i)
+            dmGraphics::DeleteTexture(drp_context->m_GraphicsContext, drp_context->m_Lookups[i]);
+        drp_context->m_Lookups.SetSize(0);
         drp_context->m_GraphicsContext = 0;
     }
 

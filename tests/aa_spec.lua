@@ -1,0 +1,162 @@
+local M = {}
+
+function M.run()
+	local saved, names = {}, { "render", "graphics", "vmath", "drp_native", "zlib" }
+	for _, name in ipairs(names) do saved[name] = _G[name] end
+	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
+	_G.vmath = {
+		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
+		matrix4 = function() return {} end,
+	}
+	local targets, textures, draws, submissions = {}, {}, {}, {}
+	local active, lookup, fail_target, fail_material, constants
+	local allocations, uploads = 0, 0
+	_G.render = setmetatable({
+		RENDER_TARGET_DEFAULT = "window",
+		predicate = function(tags) return tags[1] end,
+		constant_buffer = function() return {} end,
+		render_target = function(name, desc)
+			allocations = allocations + 1
+			assert(not targets[name])
+			if name == fail_target then error("out of memory") end
+			targets[name] = desc
+			return name
+		end,
+		delete_render_target = function(name)
+			assert(targets[name] and active ~= name)
+			targets[name] = nil
+		end,
+		set_render_target = function(name)
+			assert(name == "window" or targets[name])
+			active = name
+		end,
+		enable_texture = function(sampler, texture)
+			assert(texture and texture ~= active and (targets[texture] or texture == lookup))
+			textures[sampler] = texture
+		end,
+		disable_texture = function(sampler)
+			assert(textures[sampler])
+			textures[sampler] = nil
+		end,
+		draw = function(predicate, options)
+			assert(submissions[predicate], "fullscreen entry missing")
+			if predicate == "drp_hdr_tonemap" then
+				assert(textures.texture0 == "drp_hdr_scene")
+			elseif predicate == "drp_smaa_edges" then
+				constants = options.constants.aa_settings
+				assert(textures.aa_color == "drp_smaa_color" and active == "drp_smaa_edges")
+			elseif predicate == "drp_smaa_weights" then
+				assert(textures.aa_edges == "drp_smaa_edges" and textures.aa_lookup == lookup)
+				assert(active == "drp_smaa_weights")
+			else
+				assert(predicate == "drp_smaa_blend" and active == "window")
+				assert(textures.aa_color == "drp_smaa_color" and textures.aa_weights == "drp_smaa_weights")
+			end
+			draws[#draws + 1] = active
+		end,
+	}, { __index = function() return function() end end })
+	_G.zlib = { inflate = function(packed)
+		assert(packed:byte(1) == 0x78)
+		return string.rep("\0", 160 * 80 * 4)
+	end }
+	local function upload(w, h, bytes)
+		assert(not lookup and w == 160 and h == 80 and #bytes == 4 * w * h)
+		lookup, uploads = 42, uploads + 1
+		return lookup
+	end
+	_G.drp_native = {
+		submit_fullscreen = function(path)
+			local key = path:match("/(%w+)%.materialc$")
+			if key == fail_material then return nil, "render list full" end
+			submissions[(key == "tonemap" and "drp_hdr_" or "drp_smaa_") .. key] = true
+			return true
+		end,
+		delete_lookup_texture = function(id)
+			assert(lookup and lookup == id)
+			lookup = nil
+		end,
+	}
+	local aa = require("drp.features.aa.aa")
+	local hdr = require("drp.features.hdr.hdr")
+	local resources = require("drp.internal.resources")
+	resources.reset()
+	hdr.initialize()
+	aa.initialize()
+	local settings = { rendering = {}, lighting = {} }
+	local context = {
+		frame = 0, profile = { settings = settings }, camera = {}, debug = {},
+		capabilities = { features = { float_render_targets = true }, limits = {} },
+		viewport = { width = 960, height = 640 },
+	}
+	local function frame()
+		context.frame = context.frame + 1
+		submissions, draws = {}, {}
+		hdr.begin_frame(context)
+		aa.begin_frame(context)
+		local pass = { target = "window", linear_output = false }
+		hdr.configure_scene(context, pass)
+		aa.configure_scene(context, pass)
+		render.set_render_target(pass.target)
+		aa.render_after_scene(context, pass)
+		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
+		pass.rendered = true
+		if pass.linear_output then
+			aa.render_after_scene(context, pass)
+			assert(#draws == 0, "HDR must finish first")
+		end
+		hdr.render_after_scene(context, pass)
+		aa.render_after_scene(context, pass)
+		aa.render_after_scene(context, pass)
+		assert(not next(textures) and active == "window")
+		return aa.get_diagnostics()
+	end
+	assert(not frame().available and not next(submissions) and allocations == 0)
+	settings.antialiasing = { method = "smaa" }
+	assert(frame().reason:match("rebuild") and allocations == 0)
+	drp_native.create_lookup_texture = upload
+	fail_material = "weights"
+	assert(frame().reason:match("render list full") and allocations == 0)
+	fail_material = nil
+	local sequence = "drp_smaa_edges,drp_smaa_weights,window"
+	assert(frame().available and table.concat(draws, ",") == sequence)
+	assert(constants.z == 0.1 and constants.w == 16)
+	assert(targets.drp_smaa_color.BUFFER_TYPE_DEPTH_BIT)
+	assert(targets.drp_smaa_edges.BUFFER_TYPE_COLOR0_BIT.min_filter == graphics.TEXTURE_FILTER_LINEAR)
+	assert(aa.get_debug_source(context, "aa.edges").target == "drp_smaa_edges")
+	assert(aa.get_debug_source(context, "aa.weights").target == "drp_smaa_weights")
+	settings.antialiasing.quality = "ultra"
+	assert(frame().quality == "ultra" and allocations == 3)
+	assert(constants.z == 0.05 and constants.w == 32)
+	settings.rendering.hdr = true
+	assert(frame().available and table.concat(draws, ",") == "drp_smaa_color," .. sequence)
+	assert(not targets.drp_smaa_color.BUFFER_TYPE_DEPTH_BIT and uploads == 1)
+	context.viewport.width = 800
+	assert(frame().width == 800 and constants.x == 1 / 800 and uploads == 1)
+	context.camera = nil
+	assert(not frame().available and not aa.get_debug_source(context, "aa.weights"))
+	context.camera = {}
+	context.debug.bypass_post = true
+	assert(not frame().available and not next(targets) and not next(submissions))
+	context.debug.bypass_post = false
+	context.capabilities.limits.max_textures_per_stage = 1
+	assert(not frame().available and table.concat(draws) == "window")
+	context.capabilities.limits.max_textures_per_stage = 2
+	fail_target = "drp_smaa_weights"
+	assert(frame().reason:match("out of memory") and table.concat(draws) == "window")
+	assert(not targets.drp_smaa_color and not targets.drp_smaa_edges)
+	local before = allocations
+	assert(not frame().available and allocations == before, "avoid retrying failed allocation every frame")
+	fail_target = nil
+	context.viewport.height = 600
+	assert(frame().available and constants.y == 1 / 600)
+	settings.antialiasing.method = "off"
+	assert(not frame().available and not targets.drp_smaa_color and table.concat(draws) == "window")
+	aa.finalize()
+	hdr.finalize()
+	assert(not lookup and not next(targets))
+	resources.reset()
+	for _, name in ipairs(names) do _G[name] = saved[name] end
+	return true
+end
+
+return M
