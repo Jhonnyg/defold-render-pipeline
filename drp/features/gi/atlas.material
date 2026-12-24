@@ -1,0 +1,6 @@
+name: "drp_gi_probe_atlas"
+tags: "drp_gi_probe_atlas"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/gi/atlas.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "gi_atlas_params" type: CONSTANT_TYPE_USER }

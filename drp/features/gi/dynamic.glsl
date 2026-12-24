@@ -75,6 +75,7 @@ void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anc
     if(owner==0.0 && anchor==0u)return;
     float extent=uintBitsToFloat(graph[graph[31]]);
     float total=0.0, support=0.0;
+    vec3 emitted=vec3(0);
     vec3 localDirect=vec3(0), localBounce=vec3(0), reflected=vec3(0), blocked=vec3(0);
     for(uint i=0u;i<uint(gi_motion.x);++i) {
         uint base=gi_actor_base(i);
@@ -92,9 +93,13 @@ void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anc
         }
         if(ds>=extent*extent || ds<1e-8)continue;
         vec3 d=v*inversesqrt(ds);
-        float w=min(1.0,r2/ds)*max(0.0,dot(n,d))*(1.0-smoothstep(.64,1.0,ds/(extent*extent)));
+        float w=gi_disk_weight(dot(n,d),r2,ds,extent);
         if(w<=0.0)continue;
         if(owner==0.0)w*=gi_contact(anchor-1u,p,n,obj);
+        // Static receivers already have direct emission in the patch
+        // buffer. Only other moving objects need an analytic first hit.
+        if(owner!=0.0 && i<uint(gi_motion.w))
+            emitted+=w*light_data[base+GI_ACTOR_EMISSION].rgb;
         float s=min(1.0,obj.w*inversesqrt(ds));
         // At normal incidence the facing cap contributes more than its rim.
         // Blend angular size and alignment to limit spill on raised proxies.
@@ -110,5 +115,6 @@ void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anc
         indirect=localBounce/support;
         direct=localDirect/support;
     }
+    direct+=emitted;
     indirect=indirect*(1.0-gi_motion.z*min(blocked,vec3(1)))+gi_motion.y*reflected/max(1.0,total);
 }

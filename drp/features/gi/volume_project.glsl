@@ -7,7 +7,9 @@ vec3 patch_radiance(uint id) {
     vec3 direct=light_data[id].rgb/max(samples_data[q+12u],1e-9);
     // Mixed fixed fixtures have separate outgoing light.
     direct+=gi_mix(id,2u,gi_gains.xyz);
-    if(gi_volume_options.y<.5) return direct;
+    // A multi-bounce solve already included the reflected radiance in
+    // the outgoing source. Keep the legacy extra gather only for mode 1.
+    if(gi_volume_options.y!=1.0) return direct;
 
     // The first pass already includes each tap's directional skylight
     // and textured albedo. Reflect only the gather for the second bounce.

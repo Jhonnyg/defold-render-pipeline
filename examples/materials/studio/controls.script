@@ -1,0 +1,74 @@
+local function set(id, value)
+    msg.post("@render:", "drp_debug_command", { command = "set_control", id = id, value = value })
+end
+
+local function view(name)
+    msg.post("@render:", "drp_debug_command", { command = "set", view = name })
+end
+
+local function marker(self, mode)
+    self.motion = mode
+    self.phase = 0
+    local visible = mode ~= "off"
+    msg.post("/marker#model", visible and "enable" or "disable")
+    go.set_position(visible and vmath.vector3(0, 1.10, 6.9) or self.eye)
+    go.set_rotation(visible and vmath.quat_rotation_x(-0.165) or self.rotation)
+    go.set_position(vmath.vector3(0, 0.92, 1.67), "/marker")
+end
+
+function init(self)
+    msg.post(".", "acquire_input_focus")
+    self.eye = go.get_position()
+    self.rotation = go.get_rotation()
+    self.frames = tonumber(sys.get_config_string("studio.frames", "0"))
+    self.frame = 0
+    self.view = sys.get_config_string("studio.view", "none")
+    marker(self, sys.get_config_string("studio.motion", "off"))
+end
+
+function on_input(self, id, action)
+    if not action.pressed then return end
+    if id == hash("motion") then
+        local next_mode = { off = "hold", hold = "move", move = "off" }
+        marker(self, next_mode[self.motion])
+    elseif id == hash("specular") then
+        self.view = self.view == "none" and "gi.specular" or "none"
+        view(self.view)
+    elseif id == hash("diffuse") then
+        set("gi.specular", false)
+    elseif id == hash("probe") or id == hash("hybrid") then
+        set("gi.reconstruction", id == hash("probe") and 5 or 9)
+        set("gi.specular", true)
+    end
+end
+
+function update(self, dt)
+    self.frame = self.frame + 1
+    if self.frame == 2 then
+        set("gtao.enabled", false)
+        set("hdr.enabled", false)
+        view(self.view)
+    end
+    if self.motion == "move" then
+        -- A benchmark follows the same path regardless of renderer speed.
+        self.phase = self.frames > 0 and (self.frame - 47) * math.pi / 45 or self.phase + dt
+        go.set_position(vmath.vector3(2.6 * math.sin(self.phase), 0.92, 1.67), "/marker")
+    end
+    if self.frames <= 0 then return end
+    if self.frame == 12 then
+        msg.post("@render:", "drp_debug_command", { command = "controls" })
+    end
+    local now = socket.gettime()
+    if self.frame >= 47 then print("WALL", self.frame, 1000 * (now - self.previous)) end
+    self.previous = now
+    if self.frame == self.frames then
+        print("Studio captured", window.get_size())
+        sys.exit(0)
+    end
+end
+
+function on_message(self, id, m)
+    if self.frames > 0 and id == hash("drp_debug_control") and self.frame >= 12 then
+        print("Studio", m.id, m.value)
+    end
+end

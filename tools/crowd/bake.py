@@ -36,7 +36,10 @@ def samples(path):
         off+=length
     tag,nwords,ns,_=struct.unpack_from('<4sIII',raw)
     assert len(raw)==n and tag==b'DGI4'
-    return np.frombuffer(raw,'<f4',count=ns,offset=16+4*nwords).reshape(-1,8,13)
+    total,receivers=struct.unpack_from('<I8xI',raw,20)
+    if not 0 < receivers <= total or ns != total*104:
+        raise ValueError('Invalid GI receiver range')
+    return np.frombuffer(raw,'<f4',count=ns,offset=16+4*nwords).reshape(-1,8,13),receivers
 
 def cast_geometry(src):
     pts=[]; faces=[]
@@ -78,10 +81,12 @@ def write_volume(src,bake_path,tree,output,*,origin,step,dims,fixtures=(),direct
         raise ValueError('Invalid volume dimensions or spacing')
     if len(fixtures)>3 or (directional and fixtures):
         raise ValueError('Only standard volumes support up to three fixture visibility bits')
-    pts=samples(bake_path)
+    # Keep directional terms for every transport row, but associate
+    # free-space hits with the original receivers exactly once.
+    pts,receivers=samples(bake_path)
     # Associate each visible first hit with a nearby source quadrature point.
-    kd=KDTree(len(pts)*8)
-    for i,p in enumerate(pts[:,:,:3].reshape(-1,3)): kd.insert(p,i)
+    kd=KDTree(receivers*8)
+    for i,p in enumerate(pts[:receivers,:,:3].reshape(-1,3)): kd.insert(p,i)
     kd.balance()
     normals=[Vector(n) for n in pts[:,:,3:6].reshape(-1,3)] if directional else []
     def source(hit,n):

@@ -52,6 +52,8 @@ key_trigger { input: KEY_N action: "N" }
 key_trigger { input: KEY_M action: "M" }
 key_trigger { input: KEY_I action: "I" }
 key_trigger { input: KEY_G action: "G" }
+key_trigger { input: KEY_L action: "emission_bounce" }
+key_trigger { input: KEY_Y action: "isolate_emission" }
 key_trigger { input: KEY_LEFT action: "left" }
 key_trigger { input: KEY_RIGHT action: "right" }
 key_trigger {
@@ -70,4 +72,22 @@ key_trigger {
   input: KEY_F4
   action: "drp_debug_reset"
 }
+key_trigger { input: KEY_H action: "specular" }
 key_trigger { input: KEY_T action: "adaptive" }
+key_trigger { input: KEY_LSHIFT action: "sun_left_shift" }
+key_trigger { input: KEY_RSHIFT action: "sun_right_shift" }
+key_trigger { input: KEY_0 action: "reset_sun" }
+key_trigger { input: KEY_1 action: "levels" }
+key_trigger { input: KEY_2 action: "normal" }
+key_trigger { input: KEY_3 action: "lobes" }
+key_trigger { input: KEY_4 action: "rays" }
+key_trigger { input: KEY_5 action: "roughness" }
+key_trigger { input: KEY_6 action: "local_boxes" }
+key_trigger { input: KEY_7 action: "ramp" }
+key_trigger { input: KEY_8 action: "room_boxes" }
+key_trigger { input: KEY_9 action: "local_cubes" }
+key_trigger { input: KEY_P action: "room_cubes" }
+key_trigger { input: KEY_U action: "screen" }
+key_trigger { input: KEY_O action: "hybrid" }
+key_trigger { input: KEY_X action: "half_ssr" }
+key_trigger { input: KEY_Z action: "reflection_view" }

@@ -1,0 +1,7 @@
+name: "drp_gi_hybrid_background"
+tags: "drp_gi_hybrid_background"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/gi/hybrid_background.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+samplers { name: "gi_source" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_radiance" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }

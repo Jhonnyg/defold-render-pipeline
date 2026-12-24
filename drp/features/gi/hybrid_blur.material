@@ -1,0 +1,11 @@
+name: "drp_gi_hybrid_blur"
+tags: "drp_gi_hybrid_blur"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/gi/hybrid_blur.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "drp_ao_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_screen" type: CONSTANT_TYPE_USER }
+samplers { name: "gi_source" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_normal" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_hits" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+fragment_constants { name: "gi_trace_scale" type: CONSTANT_TYPE_USER }

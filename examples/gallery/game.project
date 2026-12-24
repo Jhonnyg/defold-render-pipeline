@@ -5,6 +5,10 @@ render = /drp/drp.renderc
 [drp]
 default_profile = medium
 gi_filter = 1
+gi_specular = 1
+gi_directions = 1
+gi_reconstruction = 8
+gi_probe_path = /gallery/gallery.rpb
 draw_gui = 1
 
 [graphics]
@@ -37,6 +41,7 @@ game_binding = /input/game.input_bindingc
 bundle_identifier = com.defold.drp.gallery
 
 [project]
+custom_resources = /gallery/gallery.rpb
 title = DRP Gallery
 dependencies#0 = http://127.0.0.1:18421/drp.zip
 dependencies#1 = http://127.0.0.1:18421/lightbaker.zip

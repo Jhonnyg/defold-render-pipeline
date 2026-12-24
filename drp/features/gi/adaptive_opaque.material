@@ -33,3 +33,9 @@ fragment_constants { name: "gi_settings" type: CONSTANT_TYPE_USER }
 samplers { name: "gi_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
 samplers { name: "gi_spot_shadow" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
 fragment_constants { name: "gi_motion" type: CONSTANT_TYPE_USER }
+vertex_constants { name: "gi_vertex_gains" type: CONSTANT_TYPE_USER }
+vertex_constants { name: "gi_vertex_gloss" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_gloss" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_screen" type: CONSTANT_TYPE_USER }
+samplers { name: "gi_source" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_hits" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }

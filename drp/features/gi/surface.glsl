@@ -1,13 +1,27 @@
 // Use the projected cell axes and neighbour ordering stored by Lightbaker.
 flat in highp uint var_gi_anchor;
-layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data[]; };
+in highp float var_curve;
+#ifndef GI_DIFFUSE_ONLY
+#include "/drp/features/gi/gloss.glsl"
+#endif
+#ifndef GI_PROBE_RECEIVER
+in highp vec3 var_gloss;
+in highp vec3 var_broad;
+in highp vec3 var_mid;
+#include "/drp/features/gi/curve_pixel.glsl"
+#endif
 
 vec3 gi_weights(float f)
 {
     return vec3(0.5*(1.0-f)*(1.0-f),0.5+f*(1.0-f),0.5*f*f);
 }
 
-bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor)
+#ifndef GI_DIFFUSE_ONLY
+uniform GiReflections { vec4 gi_gloss; };
+#endif
+#include "/drp/features/gi/reflections.glsl"
+
+bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor, inout vec3 reflection, inout vec3 broad, bool upper)
 {
     if (anchor == 0u || var_gi.a < 0.999) return false;
     uint start = graph[28];
@@ -32,7 +46,7 @@ bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
     uint slot = offsets + (gi_hash(xy,cell.z ^ (label * 0x85ebca6bu)) & mask);
     for (uint j=graph[slot]; j<graph[slot+1u]; ++j) {
         uint center = graph[ids+j];
-        if (center >= graph[1]) continue;
+        if (center >= gi_receiver_count()) continue;
         uint r = surface_record(center);
         if (graph[r]!=xy || graph[r+1u]!=cell.z || graph[r+2u]!=label) continue;
         vec3 n = unpackSnorm4x8(graph[r+3u]).xyz;
@@ -42,18 +56,29 @@ bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
         vec3 wx = gi_weights(f[(axis+1u)%3u]);
         vec3 wy = gi_weights(f[(axis+2u)%3u]);
         uint base = gi_settings.w > 0.5 ? 0u : transfer_receiver_base();
+        uint specBase = gi_settings.w > 0.5 ? gi_centers() : gi_glossy();
         vec3 sum = vec3(0.0), fixedSum=vec3(0.0);
         float weight = 0.0;
         for (uint k=0u;k<9u;++k) {
             uint index = k>4u ? k-1u : k;
             uint id = k==4u ? center : surface_neighbour(r,index);
-            if (id >= graph[1]) continue;
+            if (id >= gi_receiver_count()) continue;
             float w = wx[k%3u]*wy[k/3u];
             sum += w * light_data[base+id].rgb;
             fixedSum += w * light_data[gi_direct_base() + id].rgb;
+#ifndef GI_PROBE_RECEIVER
+            if (gi_gloss.x == 1.0) {
+                vec4 entry = light_data[specBase+id];
+                // Decode only the interval used by this pixel.
+                reflection += w*gi_decode_rgb(upper ? entry.y : entry.x);
+                broad += w*gi_decode_rgb(upper ? entry.z : entry.y);
+            }
+#endif
             weight += w;
         }
         anchor = center + 1u;
+        reflection /= weight;
+        broad /= weight;
         bounce = sum/weight;
         direct = fixedSum/weight;
         return true;

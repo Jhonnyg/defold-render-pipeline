@@ -1,0 +1,19 @@
+name: "drp_gi_rough_resolve"
+tags: "drp_gi_rough_resolve"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/gi/rough_resolve.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "drp_ao_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_screen" type: CONSTANT_TYPE_USER }
+samplers { name: "gi_source" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_probe" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_normal" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_hits" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }
+samplers { name: "gi_z" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "gi_rough" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+fragment_constants { name: "gi_probe_sky" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_depth_options" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_camera_world" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_gloss" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "gi_rough_grid" type: CONSTANT_TYPE_USER }
+samplers { name: "gi_atlas" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }

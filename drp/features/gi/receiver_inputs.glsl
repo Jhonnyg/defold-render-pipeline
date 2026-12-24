@@ -12,4 +12,11 @@ in highp vec4 var_fixed;
 #else
 in highp vec3 var_fixed;
 #endif
+#if defined(GI_HALF_SSR) && !defined(EDITOR)
+layout(location=0) out vec4 out_fragColor;
+layout(location=1) out vec4 out_source;
+layout(location=2) out vec4 out_probe;
+layout(location=3) out vec4 out_normal;
+#else
 out vec4 out_fragColor;
+#endif

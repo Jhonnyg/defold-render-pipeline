@@ -1,0 +1,50 @@
+[bootstrap]
+main_collection = /studio/rack.collectionc
+render = /drp/drp.renderc
+
+[drp]
+default_profile = ultra
+gi_prebind = 1
+gi_prebind_uv1 = /rack#model
+gi_smooth_curves = 1
+gi_bounces = 4
+gi_adaptive = 1
+gi_filter = 1
+gi_surface = 1
+gi_specular = 1
+gi_specular_gain = 1
+gi_reconstruction = 9
+gi_roughness = 0
+gi_ramp = 0
+gi_ssr_feather = 0
+gi_ssr_layers = 1
+gi_rough_resolution = half
+gi_reflection_sky_red = 0.79
+gi_reflection_sky_green = 0.84
+gi_reflection_sky_blue = 0.94
+gi_probe_path = /studio/rack.rpl
+draw_gui = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[shader]
+exclude_gles_sm100 = 1
+
+[light]
+max_count = 64
+
+[display]
+width = 960
+height = 540
+high_dpi = 1
+
+[script]
+shared_state = 1
+
+[project]
+custom_resources = /studio/rack.rpl
+title = DRP Material Studio
+
+[drp_debug]
+start_hidden = 1

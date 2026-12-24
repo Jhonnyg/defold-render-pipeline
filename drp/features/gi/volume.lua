@@ -71,7 +71,7 @@ function M.configure(state, pass)
 	state.compute.volume_sky = sky
 	state.compute.volume_sun = params.sun or vmath.vector4(0, 1, 0, 0)
 	state.compute.volume_fill = params.fill or vmath.vector4()
-	local options = vmath.vector4(state.volume_mode or 3, state.data.directional and 1 or 0, state.gains.y, state.gains.z)
+	local options = vmath.vector4(state.volume_mode or 3, state.data.directional and (state.bounces > 1 and 2 or 1) or 0, state.gains.y, state.gains.z)
 	state.compute.gi_volume_options = options
 	pass.constants.gi_volume_options = options
 	pass.constants.volume_sky = sky

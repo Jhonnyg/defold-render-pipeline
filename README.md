@@ -1,9 +1,14 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping and one-bounce diffuse
+materials, ambient occlusion, HDR tone mapping and diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
+
+On this branch, [Gallery](examples/gallery/README.md#relight-the-boxes-as-the-sun-moves)
+also demonstrates up to four diffuse bounces and relightable reflection
+probes with half-resolution screen-space reflections. The download links
+below refer to the stable one-bounce release.
 
 ## Try Surface GI
 

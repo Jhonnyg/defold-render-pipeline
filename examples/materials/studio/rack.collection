@@ -1,0 +1,17 @@
+name: "studio"
+embedded_instances {
+  id: "rack"
+  data: "components { id: \"model\" component: \"/studio/rack.model\" }\n"
+}
+embedded_instances {
+  id: "camera"
+  data: "components { id: \"controls\" component: \"/studio/controls.script\" }\n"
+  "embedded_components { id: \"camera\" type: \"camera\" data: \"aspect_ratio: 1.7777778 fov: 0.61 near_z: 0.1 far_z: 40 auto_aspect_ratio: 1\" }\n"
+  position { y: 2.12 z: 7.6 }
+  rotation { x: -0.034992855 w: 0.99938756 }
+}
+embedded_instances {
+  id: "marker"
+  data: "components { id: \"model\" component: \"/studio/marker.model\" }\n"
+  position { x: 0 y: 0.92 z: 1.67 }
+}

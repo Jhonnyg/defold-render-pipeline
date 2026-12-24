@@ -72,7 +72,9 @@ def graph(project):
 
 enabled = graph(".")
 portable = graph(sys.argv[1])
-for path in ("/gallery/gallery.giz", "/drp/features/gi/gather.computec"):
+for path in ("/gallery/gallery.giz", "/drp/features/gi/gather.computec", "/drp/features/gi/update.computec",
+             "/drp/features/gi/diffuse.computec", "/drp/features/gi/invert.computec", "/drp/features/gi/changed.computec",
+             "/drp/features/gi/scatter.computec", "/drp/features/gi/selective.computec"):
     if path not in enabled["outputs"]:
         sys.exit(f"Missing resource in the Gallery GI bundle: {path}")
 for path in ("/gallery/gallery.collectionc", "/drp/compatibility.renderc"):

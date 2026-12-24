@@ -399,10 +399,9 @@ local function render_depth_ranges(constants, transparent_only)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	if not transparent_only then
 		render.enable_material("drp_cluster_depth_opaque")
-		render.draw(state.opaque, {
-			constants = constants,
-			sort_order = render.SORT_FRONT_TO_BACK,
-		})
+		local opaque = { constants = constants, sort_order = render.SORT_FRONT_TO_BACK }
+		render.draw(state.opaque, opaque)
+		render.draw(state.moving, opaque)
 		render.disable_material()
 
 		render.enable_material("drp_cluster_depth_mask")
@@ -450,6 +449,7 @@ function M.initialize(context)
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.moving = render.predicate({ "drp_cluster_moving" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
 end
