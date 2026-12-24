@@ -72,7 +72,9 @@ float gi_owner(vec3 p) {
 
 void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anchor) {
     float owner=var_gi.a<.5 ? gi_owner(p) : 0.0;
-    if(owner==0.0 && anchor==0u)return;
+    // Only proxies need the local light gather. A static surface still
+    // receives direct emission through the transfer data with both effects off.
+    if(owner==0.0 && (anchor==0u || (gi_motion.y==0.0 && gi_motion.z==0.0)))return;
     float extent=uintBitsToFloat(graph[graph[31]]);
     float total=0.0, support=0.0;
     vec3 emitted=vec3(0);
@@ -95,7 +97,10 @@ void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anc
         vec3 d=v*inversesqrt(ds);
         float w=gi_disk_weight(dot(n,d),r2,ds,extent);
         if(w<=0.0)continue;
-        if(owner==0.0)w*=gi_contact(anchor-1u,p,n,obj);
+        if(owner==0.0) {
+            w*=gi_contact(anchor-1u,p,n,obj);
+            if(w<=0.0)continue;
+        }
         // Static receivers already have direct emission in the patch
         // buffer. Only other moving objects need an analytic first hit.
         if(owner!=0.0 && i<uint(gi_motion.w))

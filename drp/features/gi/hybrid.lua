@@ -4,7 +4,7 @@
 local native = require("drp.internal.native")
 local M = {}
 local scene, hits, filtered, width, height, trace, blur, resolve
-local rough_pass, rough_resolve, background
+local rough_pass, rough_resolve, background, probe_only
 local background_path = "/drp/features/gi/hybrid_background.materialc"
 local rough_path = "/drp/features/gi/rough.materialc"
 local rough_resolve_path = "/drp/features/gi/rough_resolve.materialc"
@@ -44,6 +44,7 @@ function M.release()
 	end
 	if hits then render.delete_render_target(hits) end
 	if filtered then render.delete_render_target(filtered) end
+	probe_only = false
 	scene, hits, filtered, width, height, M.reason = nil, nil, nil, nil, nil, nil
 end
 
@@ -56,18 +57,27 @@ local function attachment(format, w, h, filter)
 	}
 end
 
-local function allocate(w, h)
+local function allocate(w, h, only)
 	local fp = graphics.TEXTURE_FORMAT_RGBA16F
-	scene = assert(render.render_target("drp_gi_layers", {
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = attachment(fp,w,h),
-		[graphics.BUFFER_TYPE_COLOR1_BIT] = attachment(graphics.TEXTURE_FORMAT_RGBA,w,h),
-		[graphics.BUFFER_TYPE_COLOR2_BIT] = attachment(fp,w,h),
-		[graphics.BUFFER_TYPE_COLOR3_BIT] = attachment(graphics.TEXTURE_FORMAT_RGBA,w,h),
+	local rgba = graphics.TEXTURE_FORMAT_RGBA
+	local layers = {
+		[graphics.BUFFER_TYPE_COLOR0_BIT] = attachment(rgba,w,h),
 		[graphics.BUFFER_TYPE_DEPTH_BIT] = attachment(graphics.TEXTURE_FORMAT_DEPTH,w,h),
-	}))
+	}
+	-- Probe-only receivers skip the separate SSR source radiance.
+	if only then
+		layers[graphics.BUFFER_TYPE_COLOR1_BIT] = attachment(fp,w,h)
+		layers[graphics.BUFFER_TYPE_COLOR2_BIT] = attachment(rgba,w,h)
+	else
+		layers[graphics.BUFFER_TYPE_COLOR1_BIT] = attachment(rgba,w,h)
+		layers[graphics.BUFFER_TYPE_COLOR2_BIT] = attachment(fp,w,h)
+		layers[graphics.BUFFER_TYPE_COLOR3_BIT] = attachment(rgba,w,h)
+	end
+	scene = assert(render.render_target("drp_gi_layers", layers))
 	hits = assert(render.render_target("drp_gi_half_hits", {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = attachment(fp,math.ceil(w/2),math.ceil(h/2),graphics.TEXTURE_FILTER_LINEAR),
 	}))
+	if only then return end
 	filtered = assert(render.render_target("drp_gi_half_blur", {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = attachment(fp,math.ceil(w/2),math.ceil(h/2),graphics.TEXTURE_FILTER_LINEAR),
 	}))
@@ -77,31 +87,33 @@ local function allocate(w, h)
 end
 
 -- Payload only. Assume 32-bit depth and exclude backend alignment.
-function M.target_bytes()
-	if not scene then return 0 end
-	return 28*width*height + 16*math.ceil(width/2)*math.ceil(height/2)
+function M.target_bytes(only)
+	if not scene or only ~= probe_only then return 0 end
+	if only then return 20*width*height + 8*math.ceil(width/2)*math.ceil(height/2) end
+	return 24*width*height + 16*math.ceil(width/2)*math.ceil(height/2)
 end
 
-function M.prepare(context, rough)
+function M.prepare(context, rough, only)
+	only = only or false
 	local caps = context.capabilities
 	local limit = caps.limits and caps.limits.max_color_attachments
 	if caps.features.multiple_render_targets == false or caps.features.sampleable_depth == false
-		or (limit and limit > 0 and limit < 4) or not native.is_fullscreen_available() then
+		or (limit and limit > 0 and limit < (only and 3 or 4)) or not native.is_fullscreen_available() then
 		M.reason = "requires MRT, depth texture and fullscreen support"
 		return false
 	end
 	if not context.viewport then return false end
 	local w, h = context.viewport.width, context.viewport.height
 	if w < 1 or h < 1 then return false end
-	if w ~= width or h ~= height then
+	if w ~= width or h ~= height or only ~= probe_only then
 		M.release()
-		local ok, err = pcall(allocate,w,h)
+		local ok, err = pcall(allocate,w,h,only)
 		if not ok then
 			M.release()
 			M.reason = "allocation failed"
-			print("DRP half SSR unavailable: " .. tostring(err))
+			print("DRP half-resolution reflections unavailable: " .. tostring(err))
 		end
-		width, height = w, h
+		width, height, probe_only = w, h, only
 	end
 	if not hits then return false end
 	-- The rough pass can reuse the hit target once the blur has read it.
@@ -109,7 +121,7 @@ function M.prepare(context, rough)
 		rough_pass = render.predicate({ "drp_gi_rough" })
 		rough_resolve = render.predicate({ "drp_gi_rough_resolve" })
 	end
-	if not native.submit_fullscreen(trace_path) or not native.submit_fullscreen(blur_path)
+	if (not only and (not native.submit_fullscreen(trace_path) or not native.submit_fullscreen(blur_path)))
 		or (rough and not native.submit_fullscreen(rough_path))
 		or not native.submit_fullscreen(rough and rough_resolve_path or resolve_path) then
 		M.reason = "fullscreen submission failed"
@@ -126,7 +138,7 @@ function M.capture(clear)
 	render.set_color_mask(true,true,true,true)
 	render.disable_state(graphics.STATE_STENCIL_TEST)
 	-- Defold shares the clear color across attachments. Keep the scene
-	-- background in RGB and zero view depth in the scene alpha.
+	-- background in RGB. Clear depth distinguishes it from encoded HDR.
 	local background = clear[graphics.BUFFER_TYPE_COLOR0_BIT]
 	render.clear({
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(background.x, background.y, background.z, 0),
@@ -147,13 +159,15 @@ function M.background(context)
 	render.disable_state(graphics.STATE_DEPTH_TEST)
 	render.set_render_target(filtered)
 	render.set_viewport(0,0,math.ceil(width/2),math.ceil(height/2))
-	render.enable_texture("gi_source",scene,graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.enable_texture("gi_z",scene,graphics.BUFFER_TYPE_DEPTH_BIT)
 	render.enable_texture("gi_radiance",scene,graphics.BUFFER_TYPE_COLOR1_BIT)
 	render.enable_material("drp_gi_hybrid_background")
-	render.draw(background)
+	local constants = render.constant_buffer()
+	constants.drp_ao_projection = context.camera.projection
+	render.draw(background,{ constants = constants })
 	render.disable_material()
 	render.disable_texture("gi_radiance")
-	render.disable_texture("gi_source")
+	render.disable_texture("gi_z")
 	-- Preserve both opaque color and depth on return to the same MRT.
 	render.set_render_target(scene)
 	render.set_viewport(0,0,width,height)
@@ -188,27 +202,30 @@ function M.composite(context, pass)
 	render.disable_state(graphics.STATE_BLEND)
 	render.set_render_target(hits)
 	render.set_viewport(0,0,math.ceil(width/2),math.ceil(height/2))
-	render.enable_texture("gi_source",scene,graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_texture("gi_radiance",scene,graphics.BUFFER_TYPE_COLOR1_BIT)
-	render.enable_texture("gi_normal",scene,graphics.BUFFER_TYPE_COLOR3_BIT)
-	render.enable_texture("gi_background",pass.gi_background and filtered or scene,graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_material("drp_gi_hybrid_trace")
-	render.draw(trace,{ constants = constants })
-	render.disable_material()
-	render.disable_texture("gi_radiance")
-	render.disable_texture("gi_background")
-	render.set_render_target(filtered)
-	render.set_viewport(0,0,math.ceil(width/2),math.ceil(height/2))
-	render.enable_texture("gi_hits",hits,graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_material("drp_gi_hybrid_blur")
-	render.draw(blur,{ constants = constants })
-	render.disable_material()
-	render.disable_texture("gi_hits")
-	if rough then
-		-- All SSR consumers now read filtered. Overwrite every hit texel,
-		-- including misses, before exposing the target as gi_rough.
-		render.set_render_target(hits)
+	render.enable_texture("gi_z",scene,graphics.BUFFER_TYPE_DEPTH_BIT)
+	render.enable_texture("gi_normal",scene,probe_only and graphics.BUFFER_TYPE_COLOR2_BIT or graphics.BUFFER_TYPE_COLOR3_BIT)
+	if not probe_only then
+		render.enable_texture("gi_radiance",scene,graphics.BUFFER_TYPE_COLOR1_BIT)
+		render.enable_texture("gi_background",pass.gi_background and filtered or scene,graphics.BUFFER_TYPE_COLOR0_BIT)
+		render.enable_material("drp_gi_hybrid_trace")
+		render.draw(trace,{ constants = constants })
+		render.disable_material()
+		render.disable_texture("gi_radiance")
+		render.disable_texture("gi_background")
+		render.set_render_target(filtered)
 		render.set_viewport(0,0,math.ceil(width/2),math.ceil(height/2))
+		render.enable_texture("gi_hits",hits,graphics.BUFFER_TYPE_COLOR0_BIT)
+		render.enable_material("drp_gi_hybrid_blur")
+		render.draw(blur,{ constants = constants })
+		render.disable_material()
+		render.disable_texture("gi_hits")
+	end
+	if rough then
+		if not probe_only then
+			-- The filtered hits survive while the rough pass reuses the trace target.
+			render.set_render_target(hits)
+			render.set_viewport(0,0,math.ceil(width/2),math.ceil(height/2))
+		end
 		render.enable_material("drp_gi_rough")
 		render.draw(rough_pass,{ constants = constants })
 		render.disable_material()
@@ -218,9 +235,9 @@ function M.composite(context, pass)
 	render.set_depth_mask(true)
 	render.enable_state(graphics.STATE_DEPTH_TEST)
 	render.set_depth_func(graphics.COMPARE_FUNC_ALWAYS)
-	render.enable_texture("gi_hits",filtered,graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_texture("gi_probe",scene,graphics.BUFFER_TYPE_COLOR2_BIT)
-	render.enable_texture("gi_z",scene,graphics.BUFFER_TYPE_DEPTH_BIT)
+	render.enable_texture("gi_hits",filtered or hits,graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.enable_texture("gi_probe",scene,probe_only and graphics.BUFFER_TYPE_COLOR1_BIT or graphics.BUFFER_TYPE_COLOR2_BIT)
+	render.enable_texture("gi_source",scene,graphics.BUFFER_TYPE_COLOR0_BIT)
 	if rough then render.enable_texture("gi_rough",hits,graphics.BUFFER_TYPE_COLOR0_BIT) end
 	render.enable_material(rough and "drp_gi_rough_resolve" or "drp_gi_hybrid_resolve")
 	render.draw(rough and rough_resolve or resolve,{ constants = constants })

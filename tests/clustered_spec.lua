@@ -30,7 +30,7 @@ function M.run()
 	local camera_near = 0.1
 	local build_resources = "1"
 	local gi_path, launch_view, draw_gui, volume_path, volume_models, renderer, prebind
-	local half_rough, rough_resolution, probe_updates, layers, feather, gi_updates
+	local half_rough, rough_resolution, probe_updates, layers, feather, gi_updates, gi_profile, probe_half
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute, depth_mode, bound_depth
@@ -54,6 +54,8 @@ function M.run()
 			if name == "bootstrap.render" then return renderer or default end
 			if name == "drp.gi_prebind" then return prebind or default end
 			if name == "drp.gi_path" then return gi_path or default end
+			if name == "drp.gi_probe_half" then return probe_half or default end
+			if name == "drp.gi_profile" then return gi_profile or default end
 			if name == "drp.gi_ssr_layers" then return layers or default end
 			if name == "drp.gi_ssr_feather" then return feather or default end
 			if name == "drp.gi_updates" then return gi_updates or default end
@@ -385,7 +387,7 @@ function M.run()
 	local hints, binding_tag = true, 0
 	local ui_draws = {}
 	local reflection_draws, fail_hit = {}, false
-	local half_draws, fail_blur = {}, false
+	local half_draws, fail_blur, fail_half_hits = {}, false, false
 	local active_target, capture_clear
 	local bound = {}
 	render.enable_texture = function(name, target) bound[name] = target end
@@ -406,11 +408,20 @@ function M.run()
 	render.render_target = function(name, attachments)
 		assert(not targets[name])
 		if name == "drp_gi_half_blur" and fail_blur then return nil end
+		if name == "drp_gi_half_hits" and fail_half_hits then return nil end
 		if name == "drp_gi_layers" then
-			assert(attachments[graphics.BUFFER_TYPE_COLOR3_BIT] and attachments[graphics.BUFFER_TYPE_DEPTH_BIT].flags)
-			assert(attachments[graphics.BUFFER_TYPE_COLOR1_BIT].format == graphics.TEXTURE_FORMAT_RGBA)
+			local only = not attachments[graphics.BUFFER_TYPE_COLOR3_BIT]
+			assert(attachments[graphics.BUFFER_TYPE_DEPTH_BIT].flags)
+			assert(attachments[graphics.BUFFER_TYPE_COLOR0_BIT].format == graphics.TEXTURE_FORMAT_RGBA)
+			if only then
+				assert(gi_profile == "standard")
+			else
+				assert(attachments[graphics.BUFFER_TYPE_COLOR1_BIT].format == graphics.TEXTURE_FORMAT_RGBA)
+			end
+			local normal = attachments[only and graphics.BUFFER_TYPE_COLOR2_BIT or graphics.BUFFER_TYPE_COLOR3_BIT]
+			assert(normal.format == graphics.TEXTURE_FORMAT_RGBA)
 			-- The packed RGB response needs all fourteen payload bits in each half.
-			local probe = attachments[graphics.BUFFER_TYPE_COLOR2_BIT]
+			local probe = attachments[only and graphics.BUFFER_TYPE_COLOR1_BIT or graphics.BUFFER_TYPE_COLOR2_BIT]
 			assert(probe.format == graphics.TEXTURE_FORMAT_RGBA16F)
 			assert(probe.min_filter == graphics.TEXTURE_FILTER_NEAREST and probe.mag_filter == graphics.TEXTURE_FILTER_NEAREST)
 		elseif name == "drp_probe_atlas" then
@@ -446,7 +457,7 @@ function M.run()
 				assert(not bound.gi_source and not bound.gi_radiance)
 				layer_order[#layer_order + 1] = predicate
 			elseif predicate == "drp_gi_hybrid_background" then
-				assert(active_target == "drp_gi_half_blur" and bound.gi_source == "drp_gi_layers")
+				assert(active_target == "drp_gi_half_blur" and bound.gi_z == "drp_gi_layers")
 				assert(bound.gi_radiance == "drp_gi_layers" and not bound.gi_background)
 				layer_order[#layer_order + 1] = "snapshot"
 			elseif predicate == "drp_gi_hybrid_trace" then
@@ -467,7 +478,9 @@ function M.run()
 			if predicate == "drp_gi_rough" then
 				assert(active_target == "drp_gi_half_hits" and not bound.gi_hits and not bound.gi_rough)
 			else
-				assert(bound.gi_hits == "drp_gi_half_blur" and bound.gi_rough == "drp_gi_half_hits")
+				assert(bound.gi_source == "drp_gi_layers" and bound.gi_z == "drp_gi_layers")
+				assert(bound.gi_hits == (targets.drp_gi_half_blur and "drp_gi_half_blur" or "drp_gi_half_hits"))
+				assert(bound.gi_rough == "drp_gi_half_hits")
 			end
 			half_draws[#half_draws + 1] = predicate
 			return
@@ -919,7 +932,7 @@ function M.run()
 	assert(info.probe_updates == "staggered" and info.probes_refreshed == 0)
 	for _, call in ipairs(calls) do assert(call.name ~= "drp_gi_relight") end
 	assert(info.half_rough and info.rough_resolution == "half" and info.half_ssr and not info.atlas_only)
-	assert(info.half_ssr_bytes == 28*width*height+16*pixels)
+	assert(info.half_ssr_bytes == 24*width*height+16*pixels)
 	assert(materials.drp_gi_rough_opaque and materials.drp_gi_rough_mask)
 	assert(materials.drp_gi_rough_model and materials.drp_gi_rough_skinned)
 	assert(table.concat(half_draws,",") == "drp_gi_hybrid_trace,drp_gi_hybrid_blur,drp_gi_rough,drp_gi_rough_resolve")
@@ -1012,7 +1025,7 @@ function M.run()
 	assert(pipeline.set_feature_property("gi.probe_depth", 3))
 	frame()
 	info = pipeline.get_feature_diagnostics("gi")
-	assert(info.ssr_layers and info.ssr_feather and info.half_ssr_bytes == 28*width*height+16*pixels)
+	assert(info.ssr_layers and info.ssr_feather and info.half_ssr_bytes == 24*width*height+16*pixels)
 	assert(table.concat(layer_order,",") == "drp_cluster_opaque,drp_cluster_mask,model,snapshot,drp_cluster_moving,drp_gi_receiver_skinned")
 	assert(half_draws[1] == "drp_gi_hybrid_background" and not bound.gi_background)
 	layer_order = nil
@@ -1039,11 +1052,81 @@ function M.run()
 		local expected = resolution == "invalid" and "off" or resolution
 		assert(info.rough_resolution == expected and not info.half_rough)
 		assert(#half_draws == (expected == "off" and 3 or 4))
-		assert(info.half_ssr_bytes == 28*width*height+16*pixels)
+		assert(info.half_ssr_bytes == 24*width*height+16*pixels)
 		pipeline.finalize()
 		assert(not next(targets) and count_buffers() == 0)
 	end
 	rough_resolution = nil
+	-- GI presets leave the global renderer quality alone. Loading a preset
+	-- cannot turn reflections on for a diffuse-only project.
+	for _, name in ipairs({ "standard", "high", "ultra", "unknown" }) do
+		gi_profile = name
+		start()
+		test_graph.probe_depth, test_graph.probe_has_sky = true, true
+		test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
+		frame()
+		info = pipeline.get_feature_diagnostics("gi")
+		assert(not info.specular and info.half_ssr_bytes == 0 and info.probe_atlas_bytes == 0)
+		if name == "unknown" then
+			assert(info.profile == "custom" and info.bounces == 1 and info.updates == "always")
+			assert(not info.filter and not info.temporal)
+		else
+			assert(info.profile == name and info.updates == "auto" and info.selection_bytes == 0)
+			assert(info.filter and info.adaptive_filter and info.multiscale and info.temporal)
+			assert(info.bounces == (name == "standard" and 2 or 4))
+			half_draws, materials = {}, {}
+			assert(pipeline.set_feature_property("gi.specular", true))
+			frame()
+			info = pipeline.get_feature_diagnostics("gi")
+			assert(info.reconstruction == (name == "standard" and 5 or 9))
+			assert(info.probe_atlas_bytes > 0 and info.half_ssr == (name ~= "standard"))
+			assert(info.half_rough)
+			if name == "standard" then
+				assert(info.probe_pass_bytes == 20*width*height+8*math.ceil(width/2)*math.ceil(height/2))
+				assert(materials.drp_gi_half_probe_opaque and materials.drp_gi_half_probe_mask)
+				assert(materials.drp_gi_half_probe_model and materials.drp_gi_half_probe_skinned)
+				assert(table.concat(half_draws,",") == "drp_gi_rough,drp_gi_rough_resolve")
+				assert(not targets.drp_gi_half_blur and not bound.gi_z and not bound.gi_hits)
+				width = width+2
+				frame()
+				assert(targets.drp_gi_half_hits == math.ceil(width/2))
+				-- At unchanged dimensions, debug mode changes must still
+				-- rebuild the layer layout and release the SSR blur target.
+				assert(pipeline.set_feature_property("gi.reconstruction", 9))
+				frame()
+				local switched = pipeline.get_feature_diagnostics("gi")
+				assert(switched.half_ssr and switched.probe_pass_bytes == 0 and targets.drp_gi_half_blur)
+				assert(pipeline.set_feature_property("gi.reconstruction", 5))
+				frame()
+				assert(not targets.drp_gi_half_blur and pipeline.get_feature_diagnostics("gi").probe_pass_bytes > 0)
+				fail_half_hits = true
+				width = width-2
+				frame()
+				switched = pipeline.get_feature_diagnostics("gi")
+				assert(switched.atlas_only and switched.probe_pass_bytes == 0 and not targets.drp_gi_layers)
+				fail_half_hits = false
+			else
+				assert(info.probe_pass_bytes == 0)
+			end
+			assert(info.ssr_layers == (name == "ultra"))
+			assert(info.half_ssr or info.half_ssr_bytes == 0)
+		end
+		pipeline.finalize()
+		assert(not next(targets) and count_buffers() == 0)
+	end
+	-- Low-memory Standard uses the same atlas without any screen targets.
+	gi_profile, probe_half = "standard", "0"
+	start()
+	test_graph.probe_depth, test_graph.probe_has_sky = true, true
+	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
+	assert(pipeline.set_feature_property("gi.specular", true))
+	frame()
+	info = pipeline.get_feature_diagnostics("gi")
+	assert(info.atlas_only and not info.half_rough and info.probe_pass_bytes == 0)
+	assert(not targets.drp_gi_layers and not targets.drp_gi_half_hits)
+	pipeline.finalize()
+	assert(not next(targets) and count_buffers() == 0)
+	gi_profile, probe_half = nil, nil
 	width, height = width-1, height-1
 	half_rough, drp_native.submit_fullscreen = nil, nil
 	-- The first dispatch checks native lights before a source can write

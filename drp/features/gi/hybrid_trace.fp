@@ -15,7 +15,7 @@ void main()
     vec4 normal = textureLod(gi_normal,uv,0.0);
     float r = gi_trace_scale.x*normal.a;
     if (gi_polish(r) <= 0.0) return;
-    float z = textureLod(gi_source,uv,0.0).a;
+    float z = gi_view_depth_at(uv);
     if (z <= 0.0) return;
     vec3 n = normalize(normal.rgb*2.0-1.0);
     vec3 p = gi_view_point(uv,z);

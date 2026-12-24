@@ -21,7 +21,7 @@ vec4 gi_reconstruct_rough(vec2 uv, vec3 p, vec3 n, float r)
         vec2 tap = (stride*cell+0.5)*gi_screen.yz;
         if (any(greaterThanEqual(tap,vec2(1.0)))) continue;
         vec4 normal = textureLod(gi_normal,tap,0.0);
-        float z = textureLod(gi_source,tap,0.0).a;
+        float z = gi_view_depth_at(tap);
         if (normal.a < 0.55 || z <= 0.0) continue;
         if (!coarse && gi_rough_grid.z > 0.0) {
             // Invert the quadrant layout in rough.fp. Extra samples

@@ -48,8 +48,8 @@ def variants():
 
 def probe_variants(material, name, family):
     # All variants share the probe vertex layout. Atlas-only shaders drop
-    # the manual sampling path. Only the rough variant defers broad lobes.
-    for variant in ("diffuse", "probe", "hybrid", "atlas", "rough"):
+    # the manual sampling path. The half-rate variants defer broad lobes.
+    for variant in ("diffuse", "probe", "hybrid", "atlas", "rough", "half_probe"):
         stem = f"{variant}_{family}"
         yield GI / f"{stem}.material", probe_material(material, name, family, variant)
         if family != "skinned":
@@ -60,11 +60,13 @@ def probe_shader(source, skinned=False, variant="probe"):
     defines = "#define GI_PROBE_RECEIVER\n"
     if variant == "diffuse":
         defines += "#define GI_DIFFUSE_ONLY\n"
-    if variant in ("atlas", "rough"):
+    if variant in ("atlas", "rough", "half_probe"):
         defines += "#define GI_ATLAS_ONLY\n"
-    if variant == "rough":
+    if variant == "half_probe":
+        defines += "#define GI_PROBE_HALF\n"
+    if variant in ("rough", "half_probe"):
         defines += "#define GI_DEFER_ROUGH\n"
-    if variant in ("hybrid", "rough"):
+    if variant in ("hybrid", "rough", "half_probe"):
         defines += "#define GI_HALF_SSR\n"
     if skinned:
         defines += "#define GI_ADAPTIVE\n"
@@ -73,7 +75,7 @@ def probe_shader(source, skinned=False, variant="probe"):
 
 def probe_material(source, name, family, variant):
     unused = ("gi_vertex_gains", "gi_vertex_gloss", "gi_screen", "gi_source", "gi_hits")
-    if variant in ("hybrid", "rough"):
+    if variant in ("hybrid", "rough", "half_probe"):
         unused += ("drp_output_settings",)
     if variant == "diffuse":
         unused += ("gi_gloss",)

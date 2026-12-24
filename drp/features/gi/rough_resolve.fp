@@ -4,7 +4,7 @@
 #include "/drp/features/hdr/tonemap.glsl"
 uniform sampler2D gi_probe;
 #include "/drp/features/gi/hit_filter.glsl"
-uniform sampler2D gi_z;
+uniform sampler2D gi_source;
 #define GI_RESOLVE_ROUGH
 #define GI_PROBE_RECEIVER
 #define GI_ATLAS_ONLY

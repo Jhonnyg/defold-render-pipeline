@@ -124,7 +124,7 @@ void main()
 #endif
             {
                 reflection = gi_probe_reflection(var_world,surface.worldNormal,surface.worldView,r,gi_gloss,incoming);
-#ifdef GI_HALF_SSR
+#if defined(GI_HALF_SSR) && !defined(GI_PROBE_HALF)
                 // Resolve polished pixels after blending unshaded radiance.
                 if (r < 0.5) lighting.indirect.specular = vec3(0.0);
                 else
@@ -204,13 +204,19 @@ void main()
     }
 #endif
 #if defined(GI_HALF_SSR) && !defined(EDITOR)
+    out_normal = gi_pack_normal(surface.normal,roughness,visibility);
+#ifdef GI_PROBE_HALF
+    // Polished surfaces already have full-rate probes. Keep all forward
+    // pixels between the SSR (<0.50) and rough (>=0.55) resolve ranges.
+    bool deferred = deferRough;
+    out_normal.a = deferred ? roughness : 0.52;
+#else
     // A hit sees the shaded surface, including its diffuse bounce. Keep
     // view-dependent reflections and debug colors out of the source.
     vec3 source = inputs.unlit ? inputs.baseColor.rgb :
         lighting.direct.diffuse + visibility * bounce + inputs.emissive;
     out_source = gi_pack_hdr(source);
     bool deferred = roughness < 0.5;
-    out_normal = gi_pack_normal(surface.normal,roughness,visibility);
 #ifdef GI_DEFER_ROUGH
     deferred = deferred || deferRough;
     // 0.52 marks forward-shaded rough pixels. Keep polished pixels
@@ -219,11 +225,14 @@ void main()
 #else
     if (deferred) out_normal.a = min(out_normal.a,254.0/255.0);
 #endif
+#endif
     if (deferred && gi_settings.y == 4.0) color = vec3(0.0);
     out_probe = deferred ? gi_pack_probe(reflection,response) : vec4(0.0);
-    // Opaque and surviving masked pixels have alpha one. The resolve
-    // restores it after using this channel for linear view depth.
-    out_fragColor = vec4(color,-surface.position.z);
+    // The depth attachment supplies view Z. Use the same shared exponent
+    // as the hit radiance to keep the separate scene color in four bytes.
+    // Encode the square root so that a bright red emitter does not
+    // quantize the dimmer green and blue channels to zero.
+    out_fragColor = gi_pack_hdr(sqrt(max(color,vec3(0.0))));
 #else
     out_fragColor = vec4(drp_output(color),pbr_get_alpha(inputs));
 #endif

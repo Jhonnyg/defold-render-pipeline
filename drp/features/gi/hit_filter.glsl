@@ -33,7 +33,7 @@ vec4 gi_blur(vec3 p, vec3 n, vec3 plane, float nv, float r, bool across, int ste
         float x = float(k) * spacing;
         vec2 tap = uv + axis*x;
         if (gi_border(tap) <= 0.0) continue;
-        float z = textureLod(gi_source,tap,0.0).a;
+        float z = gi_view_depth_at(tap);
         vec3 q = z * vec3((2.0*tap-1.0+drp_ao_projection[2].xy)/focal,-1.0);
         float tolerance = 0.008 + 2.0*z*gi_screen.z;
         float offset = abs(dot(q-p,plane));

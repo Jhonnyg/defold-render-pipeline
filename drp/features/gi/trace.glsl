@@ -1,5 +1,8 @@
 #ifndef GI_PROBE_RECEIVER
+#ifndef GI_CAPTURE_DEPTH
 uniform sampler2D gi_source;
+float gi_view_depth_at(vec2 uv) { return textureLod(gi_source,uv,0.0).a; }
+#endif
 // YZ give the full-resolution pixel size and W the camera near plane.
 // In the half-resolution passes, X selects HDR (negative), LDR (zero)
 // or the diagnostic display gain (positive). The older path uses pass IDs.
@@ -30,7 +33,7 @@ float gi_trace_depth(vec2 uv, bool background)
 #ifdef GI_SSR_BACKGROUND
     if (background) return gi_behind(uv).a;
 #endif
-    return textureLod(gi_source,uv,0.0).a;
+    return gi_view_depth_at(uv);
 }
 
 // Refine a front-to-back crossing. A ray that goes behind the foreground at

@@ -46,6 +46,50 @@ matching stock renderer. The two shadow maps now share the three
 binding 9 before compaction. Remove the old `drp_gi_spot_*` materials and
 `drp_gi_reset` compute registration from custom lists.
 
+## Choosing a GI profile
+
+Set a startup profile in `game.project`, or pass
+`--config=drp.gi_profile=high` when launching the game. This setting is
+independent of the renderer's quality level.
+
+```ini
+[drp]
+gi_profile = high
+```
+
+| Profile | Diffuse bounces | Reflections when enabled | Suggested polished face size |
+| --- | ---: | --- | ---: |
+| `standard` | 2 | Relightable probes only, with half-resolution rough reflections | 32 px |
+| `high` | 4 | Probes and half-resolution screen-space reflections (SSR) | 32 px |
+| `ultra` | 4 | High with a second layer behind moving objects and edge feathering | 64 px |
+
+For reflections, enable **Bake Reflections** in Lightbaker's `.surfacegi`
+settings and bake and enable the collection. **Polished Face Size** is
+baked into the probe file. Switching profiles reuses that file, so you can
+try Ultra at 32 px without rebaking. Diffuse-only projects stay diffuse-only.
+
+All three profiles default to adaptive receivers, multi-scale adaptive
+smoothing, patch history and automatic reuse of stationary lighting.
+Explicit filter and update settings still apply. The profile sets the initial
+bounce count, reflection mode, rough resolution and SSR layer settings.
+Omit `gi_profile` to configure these individually. An unrecognized name
+also preserves the existing settings. Check the GI diagnostics field
+`profile` for the chosen name or `custom`.
+
+### Standard memory option
+
+Standard draws the geometry once. It shades polished surfaces at full
+resolution. Where the baked surface has enough support and roughness is
+at least 0.56, it evaluates probes at half width and height and reconstructs
+the result at full resolution. It skips the screen trace, hit filter and
+background pass. The three color targets, depth and half-size reflection
+target use about 43.5 MiB at 1080p. Check `probe_pass_bytes` in GI diagnostics.
+
+Set `drp.gi_probe_half=0` for full-resolution forward probes without those
+targets. This saves memory and can be faster in small scenes. Standard also
+uses forward shading if the atlas, three color attachments, sampleable
+depth or fullscreen pass are unavailable, or volume models are active.
+
 ## Changing the light
 
 Moving the live sun or a spotlight changes both direct and indirect light.
@@ -54,7 +98,7 @@ buffer have shadow maps. Other live lights contribute without shadow maps.
 The geometry and the set of baked light groups stay fixed.
 
 Use **Diffuse bounces** in the GI panel or set `drp.gi_bounces` to 1–4.
-The default is 1. Try 2 or 3 for interiors where sunlight only reaches the
+Without a profile the default is 1. Try 2 or 3 for interiors where sunlight only reaches the
 ceiling after reflecting off several surfaces. Existing bakes work unchanged.
 
 Each extra bounce reflects the previous total indirect light using the patch's
@@ -322,7 +366,11 @@ surface too. The screen pass reads the existing lighting from the opaque
 and masked draws, so it needs no extra texture or dispatch. Reflections
 do not feed back into the trace.
 
-The opaque and masked draws store view depth in the scene color alpha.
+The half-resolution passes reconstruct view depth from the opaque depth
+attachment and the camera projection. The opaque scene color uses RGBA8
+with a shared scale applied to the square root of linear RGB. This keeps
+dim channels visible beside saturated emission. The final pass decodes
+the color before adding reflections.
 Two RGBA8 targets hold the screen source and the packed normal, visibility
 and roughness. A nearest-sampled RGBA16F target stores the four shared-scale
 radiance bytes and the three square-root encoded response bytes together.
@@ -338,7 +386,7 @@ fade in together to keep transitions smooth as the camera moves. Rough
 surfaces skip the screen trace. On the local atlas path, the reduced
 rough pass can use a single lobe at roughness 0.84 and above when the
 optional probe selection grid is inactive.
-At 1080p these targets use 63.3 MiB including 32-bit depth, before
+At 1080p these targets use 55.4 MiB including 32-bit depth, before
 alignment. GI diagnostics report `half_ssr_bytes` and `probe_atlas_bytes`
 separately from storage buffers.
 
@@ -671,6 +719,11 @@ occlusion. Both default to 1. In a script, send
 `msg.post("@render:", "gi_lighting", { reflect = false, block = true })`
 to isolate occlusion. This also resets any omitted light group overrides.
 Direct shadows and light received by the moving model remain active.
+
+When comparing moving objects, change these settings in the GI panel
+or in the project file. In Defold builds that match command-line keys by
+prefix, `--config=drp.gi_reflect=1` also overrides the project's
+`gi_reflection_sky_*` values and can brighten every reflection.
 
 ### Moving emitters
 

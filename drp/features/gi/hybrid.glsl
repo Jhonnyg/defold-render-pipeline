@@ -2,9 +2,8 @@ in vec2 var_texcoord0;
 out vec4 out_fragColor;
 #include "/drp/features/gi/hybrid_packing.glsl"
 uniform sampler2D gi_normal;
-uniform GiHybrid {
-    mat4 drp_ao_projection;
-};
+#define GI_CAPTURE_DEPTH
+#include "/drp/features/gi/hybrid_depth.glsl"
 
 vec3 gi_view_point(vec2 uv, float z)
 {

@@ -4,13 +4,15 @@ void main()
     // Restore the original depth for the transparent geometry drawn next.
     gl_FragDepth = textureLod(gi_z,uv,0.0).r;
     vec4 color = textureLod(gi_source,uv,0.0);
-    float z = color.a;
+    float z = gi_view_depth(gl_FragDepth);
     // The clear color already uses the destination's color space. Write it
     // explicitly so empty pixels survive the switch back to the scene target.
     if (z <= 0.0 || gl_FragDepth >= 1.0) {
         out_fragColor = vec4(color.rgb,1.0);
         return;
     }
+    color.rgb = gi_unpack_hdr(color);
+    color.rgb *= color.rgb;
     vec4 normal = textureLod(gi_normal,uv,0.0);
     float visibility = clamp(2.0*length(normal.rgb*2.0-1.0)-1.0,0.0,1.0);
     float gain = gi_screen.x > 0.0 ? gi_screen.x : visibility;

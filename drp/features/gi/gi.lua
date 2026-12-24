@@ -22,6 +22,19 @@ local SUN_SIZE, SPOT_SIZE = 2048, 1024
 local MAX_EDGE = 127 / 32
 local MAX_BOUNCES = 4
 
+-- Independent of the renderer's quality level. Only opt-in projects use
+-- these defaults. Probe resolution and placement belong to the bake.
+local profiles = {
+	standard = { bounces = 2, reconstruction = 5, layers = false },
+	high = { bounces = 4, reconstruction = HALF, layers = false },
+	ultra = { bounces = 4, reconstruction = HALF, layers = true },
+}
+
+local function gi_profile()
+	local name = config.string("drp.gi_profile", ""):lower()
+	return profiles[name], name
+end
+
 local function bounce_count(value)
 	return math.min(MAX_BOUNCES, math.max(1, math.floor((tonumber(value) or 1) + 0.5)))
 end
@@ -79,7 +92,10 @@ local function load(context, path)
 	end
 	local probe_path = config.string("drp.gi_probe_path", "")
 	local defer_scratch = not config.boolean("drp.gi_specular", false)
-	local mode = config.string("drp.gi_updates", "always")
+	local profile, name = gi_profile()
+	state.profile = profile and name or "custom"
+	state.probe_half = config.boolean("drp.gi_probe_half", true)
+	local mode = config.string("drp.gi_updates", profile and "auto" or "always")
 	local cache = mode == "auto" or mode == "selective"
 	local ok, data = pcall(reader.load, path, limits, probe_path, defer_scratch,
 		config.boolean("drp.gi_probe_selection", false), cache, mode == "selective")
@@ -120,8 +136,13 @@ local function load(context, path)
 	state.probe_sky = vmath.vector4(sky_setting("red", 0), sky_setting("green", 0), sky_setting("blue", 0), 0)
 	state.probe_sky_gain = sky_setting("gain", 1)
 	state.probe_local = config.boolean("drp.gi_probe_local", true)
-	state.ssr_layers = config.boolean("drp.gi_ssr_layers", false)
-	state.ssr_feather = config.boolean("drp.gi_ssr_feather", state.ssr_layers)
+	if profile then
+		state.ssr_layers = profile.layers
+		state.ssr_feather = profile.layers
+	else
+		state.ssr_layers = config.boolean("drp.gi_ssr_layers", false)
+		state.ssr_feather = config.boolean("drp.gi_ssr_feather", state.ssr_layers)
+	end
 	state.ssr_culling = config.boolean("drp.gi_ssr_culling", true)
 	-- Automatic transfer reuse also guards relight.cp. Submit the full probe
 	-- range because the CPU does not know which native lights changed.
@@ -134,7 +155,7 @@ local function load(context, path)
 	state.updates = updates.new(state.cache and "always" or config.string("drp.gi_probe_updates", "always"))
 	state.use_atlas = config.boolean("drp.gi_probe_atlas", true)
 	local legacy = config.boolean("drp.gi_half_rough", false) and "half" or "off"
-	local resolution = config.string("drp.gi_rough_resolution", legacy)
+	local resolution = profile and "half" or config.string("drp.gi_rough_resolution", legacy)
 	state.rough_resolution = (resolution == "half" or resolution == "quarter" or resolution == "adaptive")
 		and resolution or "off"
 	state.sun = shadow_target("drp_gi_sun", SUN_SIZE)
@@ -335,9 +356,11 @@ function M.begin_frame(context)
 	if state.updates and not state.atlas then updates.invalidate(state.updates) end
 	state.half = false
 	state.trace = false
-	state.rough = false
+	state.rough = state.reconstruction == 5 and state.atlas and state.profile == "standard"
 	if state.reconstruction ~= SSR and state.reconstruction ~= HYBRID then screen.release() end
-	if state.ready and state.specular and state.reconstruction == HALF and not state.volume_models
+	if state.rough and state.probe_half and not state.volume_models then
+		state.half = hybrid.prepare(context, true, true)
+	elseif state.ready and state.specular and state.reconstruction == HALF and not state.volume_models
 		and (not view or view == "none" or view == "gi.specular") then
 		-- Baked bounds cover static materials. Keep runtime overrides and
 		-- unclassified actors eligible for the polished screen trace.
@@ -536,7 +559,8 @@ function M.prepare_scene(context, pass)
 	local method_id = state.reconstruction == HALF and 5 or state.reconstruction
 	if enabled and state.half and pass.constants.cluster_debug.x == 0 then
 		pass.gi_hybrid = hybrid
-		pass.gi_background = state.ssr_layers and hybrid.prepare_background()
+		pass.gi_probe_half = state.reconstruction == 5
+		pass.gi_background = not pass.gi_probe_half and state.ssr_layers and hybrid.prepare_background()
 		pass.gi_feather = state.ssr_feather
 		pass.gi_rough_resolution = state.rough and state.rough_resolution or nil
 	end
@@ -630,11 +654,14 @@ local function gain_control(id, label)
 end
 
 function M.get_properties()
+	local profile = gi_profile()
+	local reconstruction = profile and profile.reconstruction
+		or math.max(0, math.min(HALF, tonumber(config.string("drp.gi_reconstruction", "0")) or 0))
 	return {
 		{ id = "enabled", type = "boolean", path = "lighting.gi_enabled", diagnostic_key = "enabled",
 			default = config.boolean("drp.gi_enabled", true), ui = { label = "Diffuse bounce" } },
 		{ id = "bounces", type = "number", path = "lighting.gi_bounces", diagnostic_key = "bounces",
-			default = bounce_count(config.string("drp.gi_bounces", "1")), limits = { min = 1, max = MAX_BOUNCES },
+			default = profile and profile.bounces or bounce_count(config.string("drp.gi_bounces", "1")), limits = { min = 1, max = MAX_BOUNCES },
 			ui = { label = "Diffuse bounces", min = 1, max = MAX_BOUNCES, step = 1 } },
 		{ id = "surface", type = "boolean", path = "lighting.gi_surface", diagnostic_key = "surface",
 			default = config.boolean("drp.gi_surface", true), ui = { label = "Surface receivers" } },
@@ -643,7 +670,7 @@ function M.get_properties()
 		{ id = "directions", type = "boolean", path = "lighting.gi_directions", diagnostic_key = "directions",
 			default = config.boolean("drp.gi_directions", true), ui = { label = "Baked directions" } },
 		{ id = "reconstruction", type = "number", path = "lighting.gi_reconstruction", diagnostic_key = "reconstruction",
-			default = math.max(0, math.min(HALF, tonumber(config.string("drp.gi_reconstruction", "0")) or 0)),
+			default = reconstruction,
 			limits = { min = 0, max = HALF },
 			ui = { label = "Reflection mode", min = 0, max = HALF, step = 1 } },
 		{ id = "roughness", type = "number", path = "lighting.gi_roughness", diagnostic_key = "roughness",
@@ -653,19 +680,19 @@ function M.get_properties()
 		{ id = "ramp", type = "boolean", path = "lighting.gi_ramp", diagnostic_key = "ramp",
 			default = config.boolean("drp.gi_ramp", false), ui = { label = "Test roughness ramp" } },
 		{ id = "adaptive", type = "boolean", path = "lighting.gi_adaptive", diagnostic_key = "adaptive",
-			default = config.boolean("drp.gi_adaptive", false), ui = { label = "Adaptive receivers" } },
+			default = config.boolean("drp.gi_adaptive", profile ~= nil), ui = { label = "Adaptive receivers" } },
 		{ id = "edge_limit", type = "number", path = "lighting.gi_edge_limit", diagnostic_key = "edge_limit",
 			default = math.min(MAX_EDGE, gain(config.string("drp.gi_edge_limit", "1"))),
 			limits = { min = 0, max = MAX_EDGE },
 			ui = { label = "Max edge (cells)", min = 0, max = MAX_EDGE, step = 1/32 } },
 		{ id = "filter", type = "boolean", path = "lighting.gi_filter", diagnostic_key = "filter",
-			default = config.boolean("drp.gi_filter", false), ui = { label = "Smooth patches" } },
+			default = config.boolean("drp.gi_filter", profile ~= nil), ui = { label = "Smooth patches" } },
 		{ id = "adaptive_filter", type = "boolean", path = "lighting.gi_adaptive_filter", diagnostic_key = "adaptive_filter",
-			default = config.boolean("drp.gi_adaptive_filter", false), ui = { label = "Adaptive smoothing" } },
+			default = config.boolean("drp.gi_adaptive_filter", profile ~= nil), ui = { label = "Adaptive smoothing" } },
 		{ id = "multiscale", type = "boolean", path = "lighting.gi_multiscale", diagnostic_key = "multiscale",
-			default = config.boolean("drp.gi_multiscale", false), ui = { label = "Multi-scale smoothing" } },
+			default = config.boolean("drp.gi_multiscale", profile ~= nil), ui = { label = "Multi-scale smoothing" } },
 		{ id = "temporal", type = "boolean", path = "lighting.gi_temporal", diagnostic_key = "temporal",
-			default = config.boolean("drp.gi_temporal", false), ui = { label = "Patch history" } },
+			default = config.boolean("drp.gi_temporal", profile ~= nil), ui = { label = "Patch history" } },
 		{ id = "emission_bounce", type = "boolean", path = "lighting.gi_emission_bounce", diagnostic_key = "emission_bounce",
 			default = config.boolean("drp.gi_emission_bounce", true), ui = { label = "Emissive bounce" } },
 		{ id = "reflect", type = "boolean", path = "lighting.gi_reflect", diagnostic_key = "reflect",
@@ -736,13 +763,14 @@ function M.get_diagnostics()
 		probe_emission = state.probe_emission,
 		ssr_layers = state.pass ~= nil and state.pass.gi_background == true,
 		ssr_feather = state.pass ~= nil and state.pass.gi_feather == true,
-		half_ssr = state.pass ~= nil and state.pass.gi_hybrid ~= nil,
+		half_ssr = state.pass ~= nil and state.pass.gi_hybrid ~= nil and not state.pass.gi_probe_half,
 		half_rough = state.pass ~= nil and state.pass.gi_rough_resolution == "half",
 		rough_resolution = state.pass and state.pass.gi_rough_resolution or "off",
 		atlas_only = state.pass ~= nil and state.pass.gi_atlas_only == true,
 		diffuse_only = state.pass ~= nil and state.pass.gi_diffuse_only == true,
 		reflection_storage_error = state.scratch_error,
 		selection_cells = data.selection_cells,
+		profile = state.profile,
 		updates = state.selection_bytes and "selective" or state.cache and "auto" or "always",
 		update_reason = state.update_reason, selection_bytes = state.selection_bytes or 0,
 		selection_error = state.selection_error, threshold = state.threshold,
@@ -750,7 +778,8 @@ function M.get_diagnostics()
 		probe_updates = state.updates and state.updates.mode,
 		probes_refreshed = state.pass and state.updates.count or 0,
 		half_ssr_reason = hybrid.reason,
-		half_ssr_bytes = hybrid.target_bytes(),
+		half_ssr_bytes = hybrid.target_bytes(false),
+		probe_pass_bytes = hybrid.target_bytes(true),
 		probe_atlas_bytes = atlas.bytes(),
 		probe_depth = data and data.probe_depth and state.probe_depth or 0,
 		proxies = proxies, proxy_limit = MAX_PROXIES, waiting = waiting,

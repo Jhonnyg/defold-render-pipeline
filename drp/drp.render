@@ -63,6 +63,10 @@ render_resources { name: "drp_gi_rough_opaque" path: "/drp/features/gi/rough_opa
 render_resources { name: "drp_gi_rough_mask" path: "/drp/features/gi/rough_mask.material" }
 render_resources { name: "drp_gi_rough_model" path: "/drp/features/gi/rough_model.material" }
 render_resources { name: "drp_gi_rough_skinned" path: "/drp/features/gi/rough_skinned.material" }
+render_resources { name: "drp_gi_half_probe_opaque" path: "/drp/features/gi/half_probe_opaque.material" }
+render_resources { name: "drp_gi_half_probe_mask" path: "/drp/features/gi/half_probe_mask.material" }
+render_resources { name: "drp_gi_half_probe_model" path: "/drp/features/gi/half_probe_model.material" }
+render_resources { name: "drp_gi_half_probe_skinned" path: "/drp/features/gi/half_probe_skinned.material" }
 render_resources { name: "drp_gi_hybrid_background" path: "/drp/features/gi/hybrid_background.material" }
 render_resources { name: "drp_gi_hybrid_trace" path: "/drp/features/gi/hybrid_trace.material" }
 render_resources { name: "drp_gi_probe_atlas" path: "/drp/features/gi/atlas.material" }
