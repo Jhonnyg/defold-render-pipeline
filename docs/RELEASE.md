@@ -1,22 +1,34 @@
-Cornell and Gallery now pin [Lightbaker 0.2.1](https://github.com/Jhonnyg/defold-lightbaker/releases/tag/v0.2.1). The renderer, shaders and native baker are unchanged. Existing DRP 0.1.0 bakes still work.
+Surface GI now supports up to four diffuse bounces and optional reflections.
+Lightbaker captures the room once. DRP updates its reflections as lights change
+and can add screen-space detail from moving objects.
 
-The Lightbaker release ZIP includes all five host tools. If you work from source and a tool is missing, the editor now offers to install the required version before baking. It verifies the download and keeps local builds intact.
+## Try the release candidate
 
-## Try a sample
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Cornell.zip) for diffuse lighting.
 
-- [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Cornell.zip) lets you dim the lamp with **J/K** and isolate bounced light with **I**.
-- [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Gallery.zip) lets you rotate the sun with the arrow keys and shoot balls with **Space**.
+1. Extract the example and open its `game.project` in Defold.
+2. Choose **Project → Fetch Libraries**, then reopen the project.
+3. In Assets, right-click the `.surfacegi` file and choose **Bake and Enable Surface GI in DRP**.
+4. When the bake finishes, build and run. In Gallery, press **V** once for a low view, **Space** to shoot and **H** to compare reflection modes. **Z** isolates reflections.
 
-Extract the sample and open its `game.project`. Choose **Project → Fetch Libraries** and reopen the project. Right-click the `.surfacegi` file, select **Bake and Enable Surface GI in DRP**, then build and run. The first build needs an engine with the native extensions.
+Gallery starts on **High** with **Auto** reflections. In **F1 → Surface GI**,
+try **Standard** for probes alone or **Ultra** for better coverage behind
+moving objects. The Cornell box uses diffuse GI without reflection probes.
 
-## Add it to your project
+## Install or upgrade
 
-Add the [DRP ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/defold-render-pipeline-0.1.1.zip) and [Lightbaker 0.2.1 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.1/defold-lightbaker-0.2.1.zip) links to **Project → Dependencies**. Fetch the libraries and reopen the project. The Lightbaker release includes the native baking tools. Follow the [Surface GI setup guide](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.1.1/drp/features/gi/README.md).
+For your own project, add the [DRP 0.2.0-rc.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/defold-render-pipeline-0.2.0-rc.1.zip)
+and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
+links to **Project → Dependencies**. Fetch the libraries and reopen the project.
+Follow the [Surface GI setup guide](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.0-rc.1/drp/features/gi/README.md).
+If upgrading from DRP 0.1.x, restore the source project settings before
+updating. Then rebake with Lightbaker 0.3.0. Enable **Bake Reflections**
+in your `.surfacegi` file if you want reflections.
 
-## Upgrading from 0.1.0
+Surface GI requires compute shaders, storage buffers, float targets and a build
+with the DRP native extension. Both examples request OpenGL 4.3 for desktop
+OpenGL. The first build needs access to a Defold native extension build server.
 
-Replace both dependency URLs with the links above, choose **Project → Fetch Libraries** and reopen the project. You can keep your existing bake. If you use an older release candidate, see the [0.1.0 migration notes](https://github.com/Jhonnyg/defold-render-pipeline/releases/tag/v0.1.0).
-
-## Requirements
-
-Surface GI requires compute shaders, storage buffers, float render targets and the DRP native extension. For desktop OpenGL, set `opengl_version_hint = 43` under `[graphics]` in `game.project`. Both examples already set this option.
+Screen-space reflections can lose detail when objects leave the view.
+The probes supply the static room in those areas. WebGPU support is experimental.

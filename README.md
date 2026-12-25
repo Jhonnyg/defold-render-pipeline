@@ -5,29 +5,33 @@ materials, ambient occlusion, HDR tone mapping and diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
-On this branch, [Gallery](examples/gallery/README.md) demonstrates up to
-four diffuse bounces and relightable reflections. Start with **High** and
-**Auto**. Switch [GI quality](drp/features/gi/README.md#choosing-a-gi-profile)
-under **F1 → Surface GI** while playing. Use the matching development
-Lightbaker plugin and host to bake reflections. The [GPU memory guide](docs/GI_MEMORY.md)
-shows the cost of each GI profile in Gallery, Bistro and Amberwick.
+## Try 0.2.0-rc.1
 
-## Try the stable one-bounce release
+Surface GI now supports up to four diffuse bounces and optional reflections.
+Lightbaker captures the room once. DRP updates its reflections as lights change
+and can add screen-space detail from moving objects.
 
-Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Cornell.zip)
-or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Gallery.zip).
-Extract the project, open its `game.project`, fetch libraries and reopen it.
-Right-click the `.surfacegi` file, choose **Bake and Enable Surface GI in DRP**,
-then build. Surface GI needs compute shaders, storage buffers, float targets
-and an engine built with the DRP native extension. We tested on Apple silicon
-with Metal and on Windows with DirectX 12, Vulkan and OpenGL 4.3.
-For desktop OpenGL, set `opengl_version_hint = 43` in the `[graphics]` section
-of `game.project`. Both examples already request this version.
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Cornell.zip) for diffuse lighting.
 
-For your own project, copy the [DRP 0.1.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/defold-render-pipeline-0.1.1.zip)
-and [Lightbaker 0.2.1 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.1/defold-lightbaker-0.2.1.zip)
-links into **Project → Dependencies**. Choose **Project → Fetch Libraries**
-and reopen the project. Follow the [collection setup guide](drp/features/gi/README.md).
+1. Extract the example and open its `game.project` in Defold.
+2. Choose **Project → Fetch Libraries**, then reopen the project.
+3. In Assets, right-click the `.surfacegi` file and choose **Bake and Enable Surface GI in DRP**.
+4. When the bake finishes, build and run. In Gallery, press **V** once for a low view, **Space** to shoot and **H** to compare reflection modes. **Z** isolates reflections.
+
+Start with **High** and **Auto** in Gallery. Change
+[GI quality](drp/features/gi/README.md#choosing-a-gi-profile) under **F1 → Surface GI**.
+The [GPU memory guide](docs/GI_MEMORY.md) shows the cost of each profile.
+
+For your own project, add the [DRP 0.2.0-rc.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/defold-render-pipeline-0.2.0-rc.1.zip)
+and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
+links to **Project → Dependencies**. Fetch the libraries and reopen the project.
+Follow the [collection setup guide](drp/features/gi/README.md) and rebake
+your source collection with Lightbaker 0.3.0 if upgrading from DRP 0.1.x.
+
+Surface GI requires compute shaders, storage buffers, float targets and a build
+with the DRP native extension. Both examples request OpenGL 4.3 for desktop
+OpenGL. The first build needs access to a Defold native extension build server.
 
 ## Library packaging
 

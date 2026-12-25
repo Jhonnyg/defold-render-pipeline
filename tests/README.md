@@ -71,7 +71,7 @@ checkout, resolves three local archives, checks the bake after a light edit,
 bundles with the supplied engine and verifies that restore and a subsequent
 build return to the source scene. It also exports a temporary compatibility
 project and checks both of Bob’s bundle graphs. The GI build must include
-the bake and the gather program. The compatibility build must start with
+the diffuse and reflection bakes and the lighting programs. The compatibility build must start with
 the source lights and omit compute programs, GI materials and the bake.
 The test leaves the working project untouched.
 

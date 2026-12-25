@@ -6,45 +6,23 @@ reflects it onto nearby surfaces. The room and its reflections
 share one Lightbaker setup. The project starts on **High** with **Auto**
 reflections. Use **F1 → Surface GI** to change both while playing.
 
-Open the `game.project` in this directory. The repository's main project
-opens Sponza. The published 0.1.1 sample only covers diffuse lighting.
-Use the development checkouts below to try reflections.
+## Run the downloaded project
 
-## Run from a development checkout
+1. Open [game.project](game.project) in Defold. Choose **Project → Fetch Libraries**
+   and reopen the project. The example uses DRP 0.2.0-rc.1, Lightbaker 0.3.0
+   and Vantage 0.4.0.
+2. Right-click [gallery.surfacegi](gallery/gallery.surfacegi) in Assets.
+   Choose **Preview Surface GI Setup**. Check for the static room, a live
+   sun, the Skylight and Art lights groups, and four reflection probes.
+3. Choose **Bake and Enable Surface GI in DRP**. This creates the diffuse
+   bake and the reflection file and switches to the generated collection.
+   Choose **Check Surface GI Bake** to verify the pair.
+4. Build and run. The first build compiles the native extensions.
+   Use a desktop GPU with compute support.
 
-The local scripts target Apple silicon and Metal. Use JDK 25, Bob and the editor
-from Defold 1.14.3 development builds, and a local engine with the DRP native
-bridge. The Metal smoke test uses the 1.14.2 GPU clustering build (`9165ad4`).
-
-Set `BOB` to your Bob JAR or set `DYNAMO_HOME` to your SDK. Set `DMENGINE`
-to the local engine executable, or place it at `bin/dmengine`.
-
-**From a DRP checkout**, first run `./package.sh` here with `LIGHTBAKER`
-pointing to a Lightbaker checkout with native reflection baking,
-the rebuilt Bob plugin and the matching Apple silicon bake tool.
-The script downloads the official Vantage 0.4.0 archive once. For an offline
-build set `VANTAGE_ZIP` to that archive.
-
-**With the three ZIPs already in `libraries/`**, skip packaging. Run these
-commands in the Gallery directory.
-
-```sh
-./gallery.sh install
-./gallery.sh inspect
-./gallery.sh enable
-./gallery.sh run
-```
-
-Install serves just the library folder on `127.0.0.1:18421` while Bob fetches
-the ZIPs, then stops the server. Nothing is sent to a native build service.
-The sample uses the local engine for DRP and only the authoring parts of
-Lightbaker. Use the complete extensions when building your own engine.
-
-Inspect should list the room model, a skipped moving sphere, the live sun,
-one skylight and two art lights. Enable bakes 128 links per patch and
-four relightable reflection probes, then switches to a generated collection. Run checks the bake and builds before
-launching. Use `./gallery.sh bundle` to produce `dist/DRP Gallery.app`.
-The app is locally signed for testing.
+Keep editing [gallery.collection](gallery/gallery.collection). After changing
+a fixed light, save it and choose **Bake Surface GI**. To disconnect the bake,
+choose **Restore Previous Project Settings** before removing generated files.
 
 ## Try it
 
@@ -92,14 +70,54 @@ Press **V** once for a low view of the floor. Shoot a glowing ball with
 - **Probes** reflects the static room as the lighting changes.
 - **Hybrid** adds visible details such as the moving ball. Objects outside
   the camera view can disappear from screen-space reflections.
-- **Auto** follows [GI quality](../../drp/features/gi/README.md#choosing-a-gi-profile).
+- **Auto** follows [GI quality](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.0-rc.1/drp/features/gi/README.md#choosing-a-gi-profile).
   Try Standard for probes alone or Ultra for better coverage behind the ball.
 
 The setup in [gallery.surfacegi](gallery/gallery.surfacegi) contains the
 capture positions and boxes. **Bake and Enable Surface GI in DRP** builds
 the surface and reflection files together. No Blender step is required.
-To start with a different profile for one run, use
-`./gallery.sh run --config=drp.gi_profile=standard`.
+
+The [ball script](gallery/bounce.script) registers each new model.
+The [lighting script](gallery/lighting.script) submits the current poses
+once per frame and shares the F1 controls with the keyboard. Vantage handles
+flight in [views.script](gallery/views.script). The room, artwork, physics
+and controls are adapted from the Defold Lightbaker Gallery.
+
+## Run from a development checkout
+
+The local scripts target Apple silicon and Metal. Use JDK 25, Bob and the editor
+from Defold 1.14.3 development builds, and a local engine with the DRP native
+bridge. The Metal smoke test uses the 1.14.2 GPU clustering build (`9165ad4`).
+
+Set `BOB` to your Bob JAR or set `DYNAMO_HOME` to your SDK. Set `DMENGINE`
+to the local engine executable, or place it at `bin/dmengine`.
+
+**From a DRP checkout**, first run `./package.sh` here with `LIGHTBAKER`
+pointing to a Lightbaker checkout with native reflection baking,
+the rebuilt Bob plugin and the matching Apple silicon bake tool.
+The script downloads the official Vantage 0.4.0 archive once. For an offline
+build set `VANTAGE_ZIP` to that archive.
+
+**With the three ZIPs already in `libraries/`**, skip packaging. Run these
+commands in the Gallery directory.
+
+```sh
+./gallery.sh install
+./gallery.sh inspect
+./gallery.sh enable
+./gallery.sh run
+```
+
+Install serves just the library folder on `127.0.0.1:18421` while Bob fetches
+the ZIPs, then stops the server. Nothing is sent to a native build service.
+The sample uses the local engine for DRP and only the authoring parts of
+Lightbaker. Use the complete extensions when building your own engine.
+
+Inspect should list the room model, a skipped moving sphere, the live sun,
+one skylight and two art lights. Enable bakes 128 links per patch and
+four relightable reflection probes, then switches to a generated collection. Run checks the bake and builds before
+launching. Use `./gallery.sh bundle` to produce `dist/DRP Gallery.app`.
+The app is locally signed for testing.
 
 ## Edit and rebake in a development checkout
 
@@ -121,9 +139,3 @@ To start with a different profile for one run, use
    This returns to the source room with live lights. The generated files
    remain available. Keep `gallery/gallery_gi/previous.tsv` until you
    restore. Restore before committing edits to this example.
-
-The [ball script](gallery/bounce.script) registers each new model.
-The [lighting script](gallery/lighting.script) submits the current poses
-once per frame and shares the F1 controls with the keyboard. Vantage handles
-flight in [views.script](gallery/views.script). The room, artwork, physics
-and controls are adapted from the Defold Lightbaker Gallery.
