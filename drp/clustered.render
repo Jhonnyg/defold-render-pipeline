@@ -10,6 +10,9 @@ render_resources { name: "drp_compat_opaque" path: "/drp/materials/compat_opaque
 render_resources { name: "drp_compat_mask" path: "/drp/materials/compat_mask.material" }
 render_resources { name: "drp_compat_transparent" path: "/drp/materials/compat_transparent.material" }
 render_resources { name: "drp_hdr_tonemap" path: "/drp/features/hdr/tonemap.material" }
+render_resources { name: "drp_bloom_down" path: "/drp/features/bloom/down.material" }
+render_resources { name: "drp_bloom_up" path: "/drp/features/bloom/up.material" }
+render_resources { name: "drp_bloom_composite" path: "/drp/features/bloom/composite.material" }
 render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
 render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }
 render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }

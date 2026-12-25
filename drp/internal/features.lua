@@ -1,4 +1,5 @@
 local utils = require("drp.internal.utils")
+local post = require("drp.internal.post")
 
 local M = {}
 
@@ -33,7 +34,7 @@ function M.configure(modules)
 			return nil, "feature label must be a string"
 		end
 		for _, hook in ipairs({ "initialize", "finalize", "on_profile_changed", "resize", "begin_frame",
-			"render_before_scene", "configure_scene", "prepare_scene", "render_after_scene", "on_message",
+			"render_before_scene", "configure_scene", "prepare_scene", "resolve_scene", "render_after_scene", "on_message",
 			"get_diagnostics", "get_properties", "get_debug_views", "get_debug_source" }) do
 			if feature[hook] ~= nil and type(feature[hook]) ~= "function" then
 				return nil, feature.name .. "." .. hook .. " must be a function"
@@ -175,7 +176,11 @@ function M.resize(context, width, height)
 end
 
 function M.begin_frame(context)
-	invoke("begin_frame", context)
+	post.begin_frame()
+	-- Output features can advertise a ready target to later features before
+	-- the first draw closes the submission list. Keep the camera snapshot immutable.
+	invoke("begin_frame", context, {})
+	post.trim()
 end
 
 function M.render_before_scene(context)
@@ -188,6 +193,10 @@ end
 
 function M.prepare_scene(context, pass)
 	invoke("prepare_scene", context, pass)
+end
+
+function M.resolve_scene(context, pass)
+	invoke("resolve_scene", context, pass)
 end
 
 function M.render_after_scene(context, pass)
@@ -229,6 +238,7 @@ function M.finalize(context)
 			hook(context)
 		end
 	end
+	post.finalize()
 	initialized = false
 	M.configure({})
 end

@@ -15,7 +15,9 @@ transparent draws for both lighting paths.
 1. Apply pending profile changes and resize notifications. After quality
    listeners run, snapshot the last enabled camera into `context.camera`.
 2. Snapshot the selected debug view into `context.debug`, then call every
-   feature's `begin_frame(context)`. Allocate resources and submit
+   feature's `begin_frame(context, outputs)`. HDR publishes
+   `outputs.linear_target` when its target and presentation are ready.
+   Later features may use it to decide which resources to reserve. Submit
    all native fullscreen entries here, before any draw builds the render list.
 3. Call `render_before_scene(context)` for passes that produce scene inputs
    using their own targets.
@@ -34,14 +36,32 @@ transparent draws for both lighting paths.
 8. Draw the scene using its constants and bindings. Restore depth writes for
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
-9. Call `render_after_scene(context, pass)`. HDR presents only if its target was
-   selected and the scene was rendered, once per pass.
-10. Query and present the selected debug source directly on the backbuffer,
+9. Call `resolve_scene(context, pass)` for work that consumes the completed
+   scene. Register a full-resolution color resolve before effects that read
+   its output. Bloom samples `pass.resolved_color` when present, otherwise
+   the original scene target.
+10. Call `render_after_scene(context, pass)`. HDR presents once if its target
+    was selected and the scene was rendered.
+11. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
 Hooks are optional. Registration order in `features.lua` orders features within
 each stage. The existing initialize, profile-change, resize, message and finalize
 hooks remain; finalization runs features in reverse registration order.
+
+## Temporary post-processing targets
+
+Use `drp.internal.post.acquire(width, height, format)` in `begin_frame` for
+sampled, linear-filtered color targets. It returns a record containing
+`target`, dimensions and format, or `nil, reason`. Each reservation is exclusive
+until the next frame, including debug presentation. Reserve both sides of a
+ping-pong operation independently. Supply every pixel before sampling.
+
+If preparation fails, call `post.cancel(entry)` on each unused reservation
+before returning. DRP reuses matching sizes and formats across features and
+frames, then deletes unclaimed targets after all preparation hooks finish.
+This keeps old sizes from accumulating on resize or quality changes. Persistent
+history and targets with depth stay under feature ownership.
 
 ## Per-scene data
 
@@ -61,6 +81,10 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `textures` | Empty array | Append `{ sampler, target, attachment }` for scene-wide named textures. |
 | `storage_buffers` | Empty array | Append `{ handle, set, binding }` for scene-wide storage bindings. |
 | `rendered` | `false` | Only the scene renderer marks completion; output features inspect it. |
+| `resolved_color` | `nil` | Optional full-resolution scene color provided by a resolve. |
+| `bloom` | `nil` | Current frame's glow target, tint, intensity and composite predicate. |
+| `display_target` | `nil` | Optional destination for the display conversion. Defaults to the window. |
+| `display_ready` | `nil` | HDR marks this true once it has drawn the display conversion. |
 
 There is one scene-output owner. Features use distinct constant/sampler names
 and descriptor slots. A feature that is unavailable leaves the default target
@@ -88,14 +112,15 @@ resources. A feature can implement these optional hooks:
   `texture` or `scene`. The registry attaches the feature name.
 - `get_debug_source(context, id)` returns the current frame's source, or
   `nil, reason` when it was not produced. A texture source supplies
-  `{ target, attachment, width, height, mode }`; mode is `visibility` or
-  `depth` (also supplying the positive camera `far` plane). A scene source
+  `{ target, attachment, width, height, mode }`. Modes include `visibility`,
+  `hdr` and `depth` (with the positive camera `far` plane). A scene source
   confirms completion of its visualization and may supply dimensions.
 
 The controller borrows targets only after feature/scene rendering. It does not
 cache handles, allocate copies, enable features, or alter quality overrides.
 Features must reject previous-frame data after camera loss, disable, or failed
-passes. Texture views are presented after HDR without tone mapping or gamma.
+passes. HDR texture views use a fixed zero-EV tone map. Other textures
+display their diagnostic values directly.
 Scene visualizations use `context.debug.bypass_post` to request neutral post
 processing; features need not know which other feature owns that view.
 

@@ -136,6 +136,13 @@ LDR while retaining the selected lighting profile. Strict capability mode requir
 `float_render_targets` capability; non-strict mode attempts allocation when it
 is unknown. The cluster heatmap always bypasses tone mapping.
 
+## Bloom settings
+
+Bloom defaults to off for every profile. Set `bloom.enabled = true` with
+HDR enabled. The `bloom.quality` setting selects `high` (half resolution)
+or `low` (quarter resolution) independently of the rendering profile.
+See [bloom controls and target sizes](../drp/features/bloom/README.md).
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

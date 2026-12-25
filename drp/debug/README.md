@@ -21,8 +21,9 @@ farther surfaces are bright, and the empty background is black. Inspect contact
 points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
-features. The default list is Scene, AO, Raw AO, Scene depth, and Cluster
-occupancy. Longer lists have page buttons. F2/F3/F4 remain available and keep the
+features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
+occupancy, Bloom highlights and Bloom glow. Longer lists have page buttons.
+F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
 activate the controls underneath.
@@ -36,7 +37,8 @@ For a project with [surface GI](../features/gi/README.md), launch with
 The setting accepts a registered view ID and applies once on startup. F4
 still returns to the scene. The renderer logs an unknown view ID.
 
-Use `--config=drp_debug.start_hidden=1` to keep the panel hidden until F1.
+Use `--config=drp_debug.start_feature=bloom` to select the Bloom controls at
+startup and `--config=drp_debug.start_hidden=1` to hide the panel until F1.
 If DRP should also draw your game's ordinary `gui` materials, set
 `draw_gui = 1` under `[drp]`. That pass runs before the debug panel and
 stays visible when you hide the panel. Leave it off if your own renderer

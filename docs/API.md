@@ -201,7 +201,7 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names are `"clustered"`, `"hdr"`, and `"gtao"`. The clustered record contains the grid,
+supported names include `"clustered"`, `"hdr"`, `"bloom"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -291,6 +291,21 @@ fullscreen support or unsupported targets disable HDR while retaining scene
 rendering. A failed fullscreen submission uses LDR for that frame and retries
 on the next frame without reallocating the target.
 See [HDR](../drp/features/hdr/README.md) for material and custom-render integration.
+
+## Bloom
+
+With HDR active, enable bloom through the existing runtime override API.
+
+```lua
+assert(drp.set_runtime_overrides({
+    bloom = { enabled = true, quality = "high", intensity = 0.15,
+              threshold = 1.0, soft_knee = 0.5, radius = 0.7 },
+}))
+local bloom = drp.get_feature_diagnostics("bloom")
+```
+
+Settings take effect at the next frame boundary. See [bloom](../drp/features/bloom/README.md)
+for tint, presets, debug views, memory estimates and fallback behavior.
 
 ## Ambient occlusion
 

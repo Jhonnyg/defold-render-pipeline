@@ -1,5 +1,6 @@
 local resources = require("drp.internal.resources")
 local native = require("drp.internal.native")
+local post = require("drp.internal.post")
 
 local M = { name = "hdr", label = "HDR", requirements = { "float_render_targets" } }
 
@@ -137,7 +138,7 @@ function M.initialize()
 	end
 end
 
-function M.begin_frame(context)
+function M.begin_frame(context, outputs)
 	state.presented_pass = nil
 	configure(context)
 	if state.available then
@@ -147,6 +148,8 @@ function M.begin_frame(context)
 		if not submitted then
 			state.reason = "HDR fullscreen submission failed: " .. tostring(err)
 			state.available = false
+		elseif outputs then
+			outputs.linear_target = state.target
 		end
 	end
 end
@@ -168,23 +171,21 @@ function M.render_after_scene(context, pass)
 
 	-- This is the sole display conversion. Transparent surfaces have already
 	-- blended into the linear scene, before exposure and the nonlinear curve.
-	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	render.set_render_target(pass.display_target or render.RENDER_TARGET_DEFAULT)
 	render.set_viewport(0, 0, state.width, state.height)
-	render.set_camera()
-	render.set_view(vmath.matrix4())
-	render.set_projection(vmath.matrix4())
-	render.disable_state(graphics.STATE_DEPTH_TEST)
-	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.disable_state(graphics.STATE_BLEND)
-	render.set_depth_mask(false)
-	render.set_color_mask(true, true, true, true)
-	state.constants.hdr_settings = vmath.vector4(state.exposure, 0, 0, 0)
-	render.enable_texture("texture0", state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_material("drp_hdr_tonemap")
-	render.draw(state.predicate, { constants = state.constants })
+	post.fullscreen()
+	local bloom = pass.bloom
+	local gain = bloom and bloom.intensity
+	state.constants.hdr_settings = bloom and vmath.vector4(state.exposure,
+		gain * bloom.tint_r, gain * bloom.tint_g, gain * bloom.tint_b) or vmath.vector4(state.exposure, 0, 0, 0)
+	render.enable_texture("texture0", pass.resolved_color or state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
+	if bloom then render.enable_texture("bloom_color", bloom.target, graphics.BUFFER_TYPE_COLOR0_BIT) end
+	render.enable_material(bloom and "drp_bloom_composite" or "drp_hdr_tonemap")
+	render.draw(bloom and bloom.predicate or state.predicate, { constants = state.constants })
 	render.disable_material()
+	if bloom then render.disable_texture("bloom_color") end
 	render.disable_texture("texture0")
+	pass.display_ready = true
 	state.presented_pass = pass
 end
 

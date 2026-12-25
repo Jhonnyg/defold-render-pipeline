@@ -1,7 +1,7 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping and one-bounce diffuse
+materials, ambient occlusion, HDR tone mapping, bloom and one-bounce diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
@@ -129,19 +129,26 @@ its internal Lua surface are documented in
 > [Native glTF PBR Surface Modes](docs/GLTF_PBR_SURFACE_MODES.md). Until then,
 > DRP model material slots use explicit clustered surface variants.
 
-The runnable [Sponza clustered-shading example](examples/README.md) is the
+The runnable [Sponza clustered-shading example](examples/sponza/) is the
 default bootstrap collection. Smaller cluster-assignment and quality API
 examples remain available for focused testing.
+
+Try [HDR bloom](drp/features/bloom/README.md) with the
+[Helios gallery](examples/post_effects/README.md) or Sponza. Build with
+`--settings examples/post_effects/bloom.settings` or
+`--settings examples/sponza/bloom.settings`. Press **1** and **2** in Helios
+to compare the same frame without and with bloom. Bloom defaults to off.
 
 ## Debug views
 
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
-and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth, and clustered-light occupancy.
+and **F4** restores normal rendering. Views include filtered AO, raw AO, scene
+depth, clustered-light occupancy, bloom highlights and the reconstructed glow.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, and clustered lighting. Control
+checkboxes, sliders, and choices for AO, HDR, bloom and clustered lighting. Control
 edits update runtime overrides; per-control and per-feature resets restore the
 profile's settings without clearing unrelated overrides.
 

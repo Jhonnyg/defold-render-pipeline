@@ -646,6 +646,7 @@ end
 
 function init(self)
 	self.visible = not config.boolean("drp_debug.start_hidden", false)
+	self.active_feature = config.string("drp_debug.start_feature", nil)
 	self.font = gui.get_font_resource("default")
 	self.poll_time = 0
 	self.pending, self.controls, self.control_order, self.features = {}, {}, {}, {}

@@ -46,8 +46,9 @@ Automatic selection between both shader families within a single portable
 bundle requires engine support for deferred or optional shader resources. It is
 not provided by this project-only export.
 
-HDR and GTAO fullscreen/depth materials are retained in the compatibility
-renderer; neither requires compute shaders or SSBOs. Both default to off in
-the low profile. They may be enabled independently through runtime
-overrides when the native fullscreen bridge and floating-point targets are
-available. Opaque/masked PBR materials declare six texture slots including AO.
+The compatibility renderer retains HDR, bloom and GTAO materials. All three
+default to off in the low profile and work without compute shaders or SSBOs.
+With a native fullscreen bridge and floating-point targets, enable HDR and
+GTAO independently through runtime overrides. [Bloom](../drp/features/bloom/README.md)
+requires active HDR. Opaque/masked PBR materials declare six texture slots
+including AO.

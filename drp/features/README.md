@@ -2,7 +2,8 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, and HDR. The compatibility preset includes GTAO and HDR.
+clustered lighting, HDR and bloom. The compatibility preset includes GTAO, HDR
+and bloom.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -14,10 +15,11 @@ local M = { name = "example" }
 function M.initialize(context) end
 function M.on_profile_changed(context, transition) end
 function M.resize(context, width, height) end
-function M.begin_frame(context) end
+function M.begin_frame(context, outputs) end
 function M.render_before_scene(context) end
 function M.configure_scene(context, pass) end
 function M.prepare_scene(context, pass) end
+function M.resolve_scene(context, pass) end
 function M.render_after_scene(context, pass) end
 function M.on_message(context, message_id, message, sender) end
 function M.get_diagnostics() return {} end
@@ -54,6 +56,10 @@ same shared scene draws.
 [HDR](hdr/README.md) contributes a floating-point scene target and requests
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
+
+[Bloom](bloom/README.md) reads the linear scene in `resolve_scene`. Its
+temporary targets come from the [post-processing pool](../internal/README.md#temporary-post-processing-targets).
+The HDR pass adds the reconstructed glow before exposure and tone mapping.
 
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw

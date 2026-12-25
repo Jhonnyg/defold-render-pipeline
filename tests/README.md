@@ -17,6 +17,14 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+`bloom_spec.lua` checks the feature through the real frame dispatcher, including
+runtime edits, odd dimensions, pooled targets, HDR fallback and debug views.
+The HDR math test also runs the GLSL soft threshold over a range of highlights.
+For a GPU check, use the [Helios scene](../examples/post_effects/README.md).
+Compare **1** with **2**, then alternate between Low and High in the Bloom tab.
+Turn off HDR and verify that the scene stays visible and bloom reports why it
+is unavailable. Re-enable HDR, then inspect Bloom highlights and Bloom glow.
+
 When changing the renderer list or GI receivers, edit `drp/drp.render`
 (one resource per line) and `drp/features/gi/opaque.material` (one cluster
 constant per line). Run `python3 tools/generate_render_resources.py` and

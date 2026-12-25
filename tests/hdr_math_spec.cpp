@@ -26,7 +26,31 @@ vec3 mix(vec3 a, vec3 b, bvec3 t) { return vec3(t.x?b.x:a.x,t.y?b.y:a.y,t.z?b.z:
 
 #include "../drp/features/hdr/tonemap.glsl"
 
+float max(float x, float y) { return std::max(x, y); }
+float clamp(float x, float lo, float hi) { return std::min(std::max(x, lo), hi); }
+#include "../drp/features/bloom/filter.glsl"
+
+static void checkBloom() {
+    assert(bloomContribution(0, 0, 0) == 0);
+    assert(bloomContribution(0.5f, 0, 0) == 1);
+    assert(bloomContribution(1, 1, 0) == 0);
+    assert(bloomContribution(2, 1, 0) == 0.5f);
+    assert(bloomContribution(0.5f, 1, 0.5f) == 0);
+    assert(bloomContribution(1, 1, 0.5f) == 0.125f);
+    assert(bloomContribution(2, 1, 0.5f) == 0.5f);
+    for (float knee : {0.0f, 0.5f, 1.0f}) {
+        float previous = 0;
+        for (int i = 0; i <= 4096; ++i) {
+            float peak = i / 1024.0f;
+            float glow = peak * bloomContribution(peak, 1, knee);
+            assert(std::isfinite(glow) && previous <= glow && glow <= peak);
+            previous = glow;
+        }
+    }
+}
+
 int main() {
+    checkBloom();
     assert(drp_tonemap(vec3(0), 0).x == 0);
     assert(drp_tonemap(vec3(-1), 0).x == 0);
     assert(std::abs(drp_linear_to_srgb(vec3(0.0031308f)).x - 0.04044994f) < 1e-6f);

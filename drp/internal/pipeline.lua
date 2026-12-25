@@ -329,6 +329,7 @@ function M.render()
 		scene.begin(context, pass)
 		features.prepare_scene(context, pass)
 		scene.render(context, pass)
+		features.resolve_scene(context, pass)
 		features.render_after_scene(context, pass)
 	else
 		scene.clear_background(context)
