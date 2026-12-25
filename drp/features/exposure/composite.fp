@@ -11,17 +11,13 @@ uniform fs_tonemap_uniforms
 };
 
 #include "/drp/features/hdr/tonemap.glsl"
+#include "/drp/features/hdr/composite.glsl"
 
 void main()
 {
 #ifdef EDITOR
     discard;
 #else
-    vec3 scene = texture(texture0, var_texcoord0).rgb;
-    if (any(greaterThan(hdr_settings.yzw, vec3(0.0))))
-        scene += texture(bloom_color, var_texcoord0).rgb * hdr_settings.yzw;
-    vec2 ev = texture(exposure_state, vec2(0.5)).rg;
-    float stops = clamp(ev.x + ev.y + hdr_settings.x, -16.0, 16.0);
-    out_fragColor = vec4(drp_tonemap(scene, stops), 1.0);
+    out_fragColor = vec4(drp_tonemap(drp_scene_with_bloom(var_texcoord0), drp_auto_ev()), 1.0);
 #endif
 }

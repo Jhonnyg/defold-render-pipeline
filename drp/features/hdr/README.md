@@ -11,6 +11,8 @@ This is HDR scene rendering with SDR presentation, not HDR10 display output.
 adds it to linear scene color before the same exposure and tone mapping.
 [Auto exposure](../exposure/README.md) can supply an automatic EV correction.
 When active, the manual exposure setting becomes EV compensation.
+[Grading](../grading/README.md) adjusts the exposed linear image before
+tone mapping and applies an optional display LUT after sRGB conversion.
 
 ## Setup
 
@@ -56,8 +58,9 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
   [scene rendering and feature stages](../../internal/README.md).
 - The native extension owns the fullscreen geometry and retains the tone-map
   material. Render entries are submitted each active HDR frame and drawn by
-  the `drp_hdr_tonemap` predicate by default. Active automatic exposure uses
-  `drp_exposure_composite` with optional bloom. Bloom alone uses
+  the `drp_hdr_tonemap` predicate by default. Grading uses
+  `drp_grading_composite` with optional automatic exposure and bloom.
+  Automatic exposure without grading uses `drp_exposure_composite` with optional bloom. Bloom alone uses
   `drp_bloom_composite`. The renderer includes the material
   resource in the build; no scene component is needed to keep it loaded.
   The shared geometry and cached materials survive pipeline reinitialization

@@ -17,6 +17,7 @@ render_resources { name: "drp_exposure_composite" path: "/drp/features/exposure/
 render_resources { name: "drp_bloom_down" path: "/drp/features/bloom/down.material" }
 render_resources { name: "drp_bloom_up" path: "/drp/features/bloom/up.material" }
 render_resources { name: "drp_bloom_composite" path: "/drp/features/bloom/composite.material" }
+render_resources { name: "drp_grading_composite" path: "/drp/features/grading/composite.material" }
 render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
 render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }
 render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }

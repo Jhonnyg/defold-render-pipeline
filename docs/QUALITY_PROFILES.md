@@ -150,6 +150,14 @@ HDR enabled. The `bloom.quality` setting selects `high` (half resolution)
 or `low` (quarter resolution) independently of the rendering profile.
 See [bloom controls and target sizes](../drp/features/bloom/README.md).
 
+## Color grading settings
+
+Grading defaults to off for every profile. Set `grading.enabled = true`
+with HDR active. `grading.strength` controls the entire grade and
+`grading.lut_strength` controls the selected lookup texture within it.
+Both default to 1. The other controls default to a neutral transform.
+See [color grading and LUTs](../drp/features/grading/README.md).
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

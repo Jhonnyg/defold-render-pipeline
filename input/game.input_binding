@@ -83,6 +83,14 @@ key_trigger {
   action: "EXAMPLE_4"
 }
 key_trigger {
+  input: KEY_5
+  action: "EXAMPLE_5"
+}
+key_trigger {
+  input: KEY_6
+  action: "EXAMPLE_6"
+}
+key_trigger {
   input: KEY_SPACE
   action: "EXAMPLE_SPACE"
 }

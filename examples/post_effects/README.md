@@ -1,4 +1,4 @@
-# Helios · Bloom and auto exposure
+# Helios · Bloom, auto exposure and color grading
 
 The fixed camera looks into a gallery of emissive rings, strips and fine
 markers. The scene uses stock glTF materials with
@@ -59,3 +59,24 @@ For a moving-camera test, build with `--settings examples/sponza/exposure.settin
 and look between the bright courtyard and the shaded arches. Use the debug
 panel to compare exposure modes in Sponza. The keyboard shortcuts above
 belong to Helios.
+
+## Color grading
+
+Choose Helios for a fixed composition or Sponza to move through a textured
+scene. Both presets start with the Amber look, bloom enabled and automatic
+exposure off.
+
+```sh
+java -jar "$BOB" --settings examples/post_effects/grading.settings resolve build
+java -jar "$BOB" --settings examples/sponza/grading.settings resolve build
+```
+
+Press **3** to clear the lookup table (LUT), **4** for Amber, **5** for Cyan
+or **6** for Identity. With neutral grading controls, **3** and **6** should
+look nearly identical. Compare the sphere and the orange ring in Helios or
+the stonework and fabrics in Sponza. Press **F1** to adjust grading and LUT
+strength, or **H** to hide the hints. Helios retains **1** / **2** for bloom.
+
+To start with a specific LUT, pass `--config=grading_demo.look=cyan` to the
+engine. The choices are `none`, `amber`, `cyan` and `identity`. Add
+`--config=grading_demo.hide_hud=1` for screenshots.

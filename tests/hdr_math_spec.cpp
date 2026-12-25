@@ -29,8 +29,63 @@ vec3 mix(vec3 a, vec3 b, bvec3 t) { return vec3(t.x?b.x:a.x,t.y?b.y:a.y,t.z?b.z:
 float max(float x, float y) { return std::max(x, y); }
 float clamp(float x, float lo, float hi) { return std::min(std::max(x, lo), hi); }
 float dot(vec3 a, vec3 b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
+float smoothstep(float lo, float hi, float x) {
+    const float t = clamp((x - lo) / (hi - lo), 0, 1);
+    return t * t * (3 - 2 * t);
+}
 #include "../drp/features/bloom/filter.glsl"
 #include "../drp/features/exposure/exposure.glsl"
+#include "../drp/features/grading/grade.glsl"
+
+static void checkColor(vec3 actual, vec3 expected) {
+    assert(std::abs(actual.x - expected.x) < 1e-5f);
+    assert(std::abs(actual.y - expected.y) < 1e-5f);
+    assert(std::abs(actual.z - expected.z) < 1e-5f);
+}
+
+static void checkGrading() {
+    const vec3 unit(1), black(0), pivot(0.18f);
+    for (vec3 color : {black, pivot, vec3(0.01f, 0.4f, 0.9f), vec3(16, 8, 2)})
+        checkColor(drp_grade_linear(color, unit, unit, unit, unit, 1, 1), color);
+
+    // The renderer combines temperature and filter gains before the shader.
+    const vec3 warmFilter(1.5f, 1, 0.5f);
+    checkColor(drp_grade_linear(vec3(0.4f), warmFilter, unit, unit, unit, 1, 1), vec3(0.6f, 0.4f, 0.2f));
+    checkColor(drp_grade_linear(black, unit, unit, unit, unit, 0, 1), pivot);
+    checkColor(drp_grade_linear(black, unit, unit, unit, unit, 2, 1), black);
+    checkColor(drp_grade_linear(vec3(0.09f, 0.18f, 0.36f), unit, unit, unit, unit, 2, 1),
+               vec3(0.045f, 0.18f, 0.72f));
+    checkColor(drp_grade_linear(vec3(1, 0, 0), unit, unit, unit, unit, 1, 0), vec3(0.2126f));
+    checkColor(drp_grade_linear(vec3(1, 0, 0), unit, unit, unit, unit, 1, 2), vec3(1.7874f, 0, 0));
+
+    // One boosted channel per tonal range isolates both transitions and HDR.
+    auto gradeGray = [unit](float gray) {
+        return drp_grade_linear(vec3(gray), unit, vec3(2, 1, 1), vec3(1, 2, 1), vec3(1, 1, 2), 1, 1);
+    };
+    checkColor(gradeGray(0.09f), vec3(0.135f, 0.135f, 0.09f));
+    checkColor(gradeGray(0.18f), vec3(0.18f, 0.36f, 0.18f));
+    checkColor(gradeGray(0.59f), vec3(0.59f, 0.885f, 0.885f));
+    checkColor(gradeGray(4), vec3(4, 4, 8));
+}
+
+static void checkLutCoordinates() {
+    // Convert back to texel coordinates, with zero at the first pixel center.
+    // Test every center and midpoint, including both ends of each blue slice.
+    for (int size : {16, 32, 64}) {
+        for (int i = 0; i <= 2 * (size - 1); ++i) {
+            const float texel = i * 0.5f;
+            const float value = texel / (size - 1);
+            const float y = drp_lut_v(value, size) * size - 0.5f;
+            assert(std::abs(y - texel) < 1e-5f && y >= 0 && y <= size - 1);
+            for (int slice = 0; slice < size; ++slice) {
+                const int start = slice * size;
+                const float x = drp_lut_u(value, slice, size) * (size * size) - 0.5f;
+                assert(std::abs(x - (start + texel)) < 0.001f);
+                assert(std::floor(x) >= start && std::ceil(x) < start + size);
+            }
+        }
+    }
+}
 
 static void checkExposure() {
     const float gray = drp_log_luminance(vec3(0.18f));
@@ -97,6 +152,8 @@ static void checkBloom() {
 int main() {
     checkBloom();
     checkExposure();
+    checkGrading();
+    checkLutCoordinates();
     assert(drp_tonemap(vec3(0), 0).x == 0);
     assert(drp_tonemap(vec3(-1), 0).x == 0);
     assert(std::abs(drp_linear_to_srgb(vec3(0.0031308f)).x - 0.04044994f) < 1e-6f);

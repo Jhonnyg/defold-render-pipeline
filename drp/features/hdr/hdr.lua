@@ -174,23 +174,28 @@ function M.render_after_scene(context, pass)
 	render.set_render_target(pass.display_target or render.RENDER_TARGET_DEFAULT)
 	render.set_viewport(0, 0, state.width, state.height)
 	post.fullscreen()
-	local bloom, exposure = pass.bloom, pass.exposure
+	local bloom, exposure, grading = pass.bloom, pass.exposure, pass.grading
+	local constants = grading and grading.constants or state.constants
 	local gain = bloom and bloom.intensity
-	state.constants.hdr_settings = bloom and vmath.vector4(state.exposure,
+	constants.hdr_settings = bloom and vmath.vector4(state.exposure,
 		gain * bloom.tint_r, gain * bloom.tint_g, gain * bloom.tint_b) or vmath.vector4(state.exposure, 0, 0, 0)
 	local scene = pass.resolved_color or state.target
 	local color = graphics.BUFFER_TYPE_COLOR0_BIT
 	render.enable_texture("texture0", scene, color)
-	-- The automatic composite also supports zero glow. Supply a valid texture
-	-- for that sampler even when its branch is skipped.
-	if bloom or exposure then render.enable_texture("bloom_color", bloom and bloom.target or scene, color) end
-	if exposure then render.enable_texture("exposure_state", exposure.target, color) end
-	local composite = exposure or bloom
-	render.enable_material(exposure and "drp_exposure_composite" or bloom and "drp_bloom_composite" or "drp_hdr_tonemap")
-	render.draw(composite and composite.predicate or state.predicate, { constants = state.constants })
+	-- Each more capable composite can also present without the earlier
+	-- effects. Keep every sampler valid even when its branch is skipped.
+	local composite = grading or exposure or bloom
+	if composite then render.enable_texture("bloom_color", bloom and bloom.target or scene, color) end
+	if exposure or grading then render.enable_texture("exposure_state", exposure and exposure.target or scene, color) end
+	if grading then render.enable_texture("grading_lut", grading.lut or scene) end
+	local material = grading and "drp_grading_composite" or exposure and "drp_exposure_composite"
+		or bloom and "drp_bloom_composite" or "drp_hdr_tonemap"
+	render.enable_material(material)
+	render.draw(composite and composite.predicate or state.predicate, { constants = constants })
 	render.disable_material()
-	if exposure then render.disable_texture("exposure_state") end
-	if bloom or exposure then render.disable_texture("bloom_color") end
+	if grading then render.disable_texture("grading_lut") end
+	if exposure or grading then render.disable_texture("exposure_state") end
+	if composite then render.disable_texture("bloom_color") end
 	render.disable_texture("texture0")
 	pass.display_ready = true
 	state.presented_pass = pass

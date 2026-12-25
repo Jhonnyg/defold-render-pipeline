@@ -17,6 +17,14 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+`grading_spec.lua` checks grouped controls, neutral bypass, texture lifetime,
+fallback and the HDR draw with different combinations of exposure and bloom.
+The HDR math test checks the production grading functions and LUT sampling
+coordinates. Use the [grading presets](../examples/post_effects/README.md#color-grading)
+to compare no LUT with Identity, then inspect both stylized LUTs and adjust
+the two strength controls. With no LUT and saturation at zero, the scene
+should be grayscale while the GUI retains its colors.
+
 `exposure_spec.lua` checks metering, history, camera cuts, control changes,
 allocation failures and presentation with and without bloom. The HDR math
 test exercises the production luminance, EV and adaptation functions.

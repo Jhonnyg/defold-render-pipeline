@@ -1,0 +1,41 @@
+local drp = require("drp.drp")
+local config = require("drp.internal.config")
+
+-- Texture properties keep the LUTs loaded while the demo is running.
+go.property("amber", resource.texture("/examples/post_effects/luts/amber.png"))
+go.property("cyan", resource.texture("/examples/post_effects/luts/cyan.png"))
+go.property("identity", resource.texture("/examples/post_effects/luts/identity.png"))
+
+local looks = {
+	[hash("EXAMPLE_3")] = "none",
+	[hash("EXAMPLE_4")] = "amber",
+	[hash("EXAMPLE_5")] = "cyan",
+	[hash("EXAMPLE_6")] = "identity",
+}
+
+local function select_look(self, name)
+	-- The empty slot clears the LUT without disabling other grading controls.
+	drp.set_color_lut(self.textures[name])
+	msg.post("#hud", "look", { name = name })
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.textures = { amber = self.amber, cyan = self.cyan, identity = self.identity }
+	local name = config.string("grading_demo.look", "amber"):lower()
+	if name ~= "none" and not self.textures[name] then name = "amber" end
+	select_look(self, name)
+end
+
+function on_input(self, id, action)
+	if not action.pressed then return end
+	if looks[id] then
+		select_look(self, looks[id])
+	elseif id == hash("EXAMPLE_H") then
+		msg.post("#hud", "toggle")
+	end
+end
+
+function final(self)
+	drp.set_color_lut(nil)
+end

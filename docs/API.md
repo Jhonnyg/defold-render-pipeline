@@ -201,7 +201,8 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"bloom"` and `"gtao"`. The clustered record contains the grid,
+supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"bloom"`,
+`"grading"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -325,6 +326,26 @@ local bloom = drp.get_feature_diagnostics("bloom")
 
 Settings take effect at the next frame boundary. See [bloom](../drp/features/bloom/README.md)
 for tint, presets, debug views, memory estimates and fallback behavior.
+
+## Color grading
+
+With HDR active, enable the feature in the render context. Linear controls
+and a display LUT can be used independently.
+
+```lua
+assert(drp.set_runtime_overrides({
+    grading = { enabled = true, contrast = 1.05, saturation = 0.9, lut_strength = 0.7 },
+}))
+local grading = drp.get_feature_diagnostics("grading")
+```
+
+### `drp.set_color_lut(texture)`
+
+Call from a game script with a loaded texture property or compiled
+`.texturec` resource path. The function posts a `drp_set_color_lut` message
+to the renderer. Pass nil to restore the profile or project selection.
+The caller owns the texture's lifetime. See [color grading and LUTs](../drp/features/grading/README.md)
+for an example, supported PNG layout, controls and diagnostic fields.
 
 ## Ambient occlusion
 

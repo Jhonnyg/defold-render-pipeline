@@ -69,7 +69,7 @@ can be open at a time.
 
 Tabs are generated from the renderer's included features and their property
 schemas. The default preset provides **AO**, **Clustered**, **HDR**,
-**Exposure** and **Bloom**. A custom pipeline shows its own set. Select a tab to edit
+**Exposure**, **Bloom** and **Grading**. A custom pipeline shows its own set. Select a tab to edit
 that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
@@ -79,6 +79,12 @@ exposes tile size, depth slices, and lights per cluster.
 darkening half-lives. **HDR → Exposure** adds compensation when auto exposure
 is active. The **Exposure adaptation** view plots the current automatic EV in
 cyan and the target in amber. The center line is zero, with one tick per stop.
+
+**Grading** keeps the enable switch and both strength sliders visible.
+Choose **Basic** for temperature, tint, contrast and saturation or **Filter**
+for RGB gains. **Low**, **Mid** and **High** control the shadow, midtone and
+highlight colors. The footer shows the selected LUT dimensions or a fallback
+reason. Restoring Grading settings resets the controls in every group.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

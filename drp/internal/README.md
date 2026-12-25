@@ -39,7 +39,8 @@ transparent draws for both lighting paths.
 9. Call `resolve_scene(context, pass)` for work that consumes the completed
    scene. Register a full-resolution color resolve before effects that read
    its output. Auto exposure and bloom each sample `pass.resolved_color`
-   when present, otherwise the original scene target.
+   when present, otherwise the original scene target. Grading then prepares
+   the composite constants and validates its optional lookup texture.
 10. Call `render_after_scene(context, pass)`. HDR presents once if its target
     was selected and the scene was rendered.
 11. Query and present the selected debug source directly on the backbuffer,
@@ -86,6 +87,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `resolved_color` | `nil` | Optional full-resolution scene color provided by a resolve. |
 | `exposure` | `nil` | Current frame's automatic EV target and composite predicate. |
 | `bloom` | `nil` | Current frame's glow target, tint, intensity and composite predicate. |
+| `grading` | `nil` | Grading constants, composite predicate and optional borrowed LUT texture handle. |
 | `display_target` | `nil` | Optional destination for the display conversion. Defaults to the window. |
 | `display_ready` | `nil` | HDR marks this true once it has drawn the display conversion. |
 

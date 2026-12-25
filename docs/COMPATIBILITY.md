@@ -46,10 +46,11 @@ Automatic selection between both shader families within a single portable
 bundle requires engine support for deferred or optional shader resources. It is
 not provided by this project-only export.
 
-The compatibility renderer retains HDR, auto exposure, bloom and GTAO materials. All four
+The compatibility renderer retains HDR, auto exposure, bloom, grading and GTAO materials. All five
 default to off in the low profile and work without compute shaders or SSBOs.
 With a native fullscreen bridge and floating-point targets, enable HDR and
-GTAO independently through runtime overrides. [Bloom](../drp/features/bloom/README.md)
-and [auto exposure](../drp/features/exposure/README.md) require active HDR.
-Auto exposure uses three fragment samplers. Opaque/masked PBR materials declare six texture slots
+GTAO independently through runtime overrides. [Bloom](../drp/features/bloom/README.md),
+[auto exposure](../drp/features/exposure/README.md) and [color grading](../drp/features/grading/README.md)
+require active HDR. Auto exposure uses three fragment samplers. Grading uses
+four and accepts horizontal 2D LUT strips. Opaque/masked PBR materials declare six texture slots
 including AO.

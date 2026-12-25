@@ -1,0 +1,39 @@
+local config = require("drp.internal.config")
+local accents = {
+	amber = vmath.vector4(1, 0.73, 0.42, 1),
+	cyan = vmath.vector4(0.39, 0.88, 1, 1),
+	identity = vmath.vector4(0.95, 0.96, 1, 1),
+	none = vmath.vector4(0.68, 0.74, 0.84, 1),
+}
+
+local function label(parent, x, y, text)
+	local node = gui.new_text_node(vmath.vector3(x, y, 0), text)
+	gui.set_font(node, "default")
+	gui.set_material(node, "debug_font")
+	gui.set_parent(node, parent)
+	gui.set_pivot(node, gui.PIVOT_W)
+	gui.set_scale(node, vmath.vector3(0.9, 0.9, 1))
+	return node
+end
+
+function init(self)
+	-- Keep the left side free for the debug panel.
+	self.bar = gui.new_box_node(vmath.vector3(gui.get_width() - 230, 44, 0), vmath.vector3(432, 60, 0))
+	gui.set_color(self.bar, vmath.vector4(0.025, 0.04, 0.075, 0.94))
+	self.look = label(self.bar, -198, 12, "")
+	label(self.bar, 9, 12, "F1 Settings   H Hide")
+	local keys = label(self.bar, -198, -12, "3 No LUT   4 Amber   5 Cyan   6 Identity")
+	gui.set_color(keys, vmath.vector4(0.76, 0.82, 0.91, 1))
+	self.hidden = config.boolean("grading_demo.hide_hud", false)
+	gui.set_enabled(self.bar, not self.hidden)
+end
+
+function on_message(self, id, message)
+	if id == hash("look") then
+		gui.set_text(self.look, message.name == "none" and "NO LUT" or string.upper(message.name) .. " LUT")
+		gui.set_color(self.look, accents[message.name])
+	elseif id == hash("toggle") then
+		self.hidden = not self.hidden
+		gui.set_enabled(self.bar, not self.hidden)
+	end
+end

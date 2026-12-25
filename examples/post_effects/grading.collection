@@ -1,0 +1,9 @@
+name: "helios_grading"
+collection_instances {
+  id: "gallery"
+  collection: "/examples/post_effects/bloom.collection"
+}
+instances {
+  id: "grading"
+  prototype: "/examples/post_effects/grading.go"
+}

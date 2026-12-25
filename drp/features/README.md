@@ -2,7 +2,7 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR, auto exposure and bloom. The compatibility preset
+clustered lighting, HDR, auto exposure, bloom and color grading. The compatibility preset
 omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
@@ -63,6 +63,10 @@ updates a pair of 1 × 1 history targets and supplies automatic EV to HDR.
 [Bloom](bloom/README.md) reads the linear scene in `resolve_scene`. Its
 temporary targets come from the [post-processing pool](../internal/README.md#temporary-post-processing-targets).
 The HDR pass adds the reconstructed glow before exposure and tone mapping.
+
+[Color grading](grading/README.md) supplies linear color controls and an
+optional display LUT to the same HDR draw. Register it after exposure and
+bloom so the composite sees the current frame's outputs.
 
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
@@ -163,6 +167,7 @@ and normalization of raw runtime overrides.
 | `on_value`, `off_value` | Optional distinct strings mapping a boolean to a setting such as a render path. |
 | `ui` | Presentation hints; `false` excludes the property from the debug UI. Numbers require finite `min`/`max`. |
 | `ui.label`, `ui.step`, `ui.scale` | Display label, slider increments, and `linear` or `log` scaling. |
+| `ui.group` | Optional group label for a second row of tabs within a feature. Ungrouped controls stay visible across all groups. |
 | `diagnostic_key` | Optional field in `get_diagnostics()` containing the effective value. |
 
 The registry validates the complete composition before initialization and keeps

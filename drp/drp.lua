@@ -79,6 +79,17 @@ local quality = require("drp.internal.quality")
 ---@field passes integer Additional fullscreen draws this frame.
 ---@field target_bytes integer Estimated meter and history allocation in bytes.
 
+---@class drp.GradingDiagnostics
+---@field enabled boolean Whether the profile requests color grading.
+---@field available boolean Whether grading contributed to this frame's HDR draw.
+---@field reason string|nil Why grading was bypassed.
+---@field strength number Overall grade contribution.
+---@field lut_strength number LUT contribution within the grade.
+---@field lut_size integer LUT edge length, or zero when no LUT is selected for sampling.
+---@field lut_reason string|nil Why a requested LUT could not be used.
+---@field passes integer Additional fullscreen draws.
+---@field target_bytes integer Additional render target bytes.
+
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
 ---@field available boolean Whether current-frame AO passes have been queued.
@@ -222,8 +233,8 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"` or `"gtao"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"`, `"grading"` or `"gtao"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GradingDiagnostics|drp.GTAODiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
@@ -336,6 +347,13 @@ end
 ---@return string|nil error
 function M.set_feature_property(id, value)
 	return pipeline.set_feature_property(id, value)
+end
+
+---Select a loaded color grading LUT from a game script. The owner must keep
+---the texture loaded while it is in use. Pass nil to restore the profile LUT.
+---@param texture hash|string|nil Texture property or compiled .texturec path.
+function M.set_color_lut(texture)
+	msg.post("@render:", "drp_set_color_lut", { texture = texture })
 end
 
 ---Replace the scene's additional Forward+ lights. Supply an empty array to clear.
