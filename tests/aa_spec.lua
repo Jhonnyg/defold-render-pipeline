@@ -192,6 +192,7 @@ function M.run()
 		aa.render_after_scene(context, pass)
 		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
 		assert(not aa.get_debug_source(context, "aa.motion"))
+		assert(not aa.get_debug_source(context, "aa.motion_dilated"))
 		pass.rendered = true
 		if pass.linear_output then
 			aa.render_after_scene(context, pass)
@@ -292,6 +293,7 @@ function M.run()
 	local start = frame()
 	assert(start.method == "taa" and start.history_samples == 1 and start.target_bytes == 800 * 600 * 24)
 	assert(previous == "drp_taa_scene" and temporal.taa_settings.x == 0)
+	assert(temporal.taa_settings.w == 0 and not aa.get_debug_source(context, "aa.motion_dilated"))
 	assert(#draws == 2 and draws[2] == "window" and not aa.get_debug_source(context, "aa.edges"))
 	local sum_x, sum_y, last = projection.m03, projection.m13, resolved
 	for sample = 2, 8 do
@@ -317,6 +319,7 @@ function M.run()
 	assert(frame().history_samples == 1)
 	settings.antialiasing.quality = "ultra"
 	assert(frame().history_samples == 1)
+	assert(temporal.taa_settings.w == 1)
 
 	-- HDR tone maps the resolved image once. No separate LDR target is retained.
 	settings.rendering.hdr = true
@@ -332,16 +335,27 @@ function M.run()
 	context.capabilities.limits.max_samplers_per_stage = 4
 	local first = frame()
 	assert(first.motion_vectors and first.history_samples == 1 and first.target_bytes == 900 * 600 * 28)
-	assert(aa.get_debug_source(context, "aa.motion").target == "drp_taa_motion")
+	local raw = aa.get_debug_source(context, "aa.motion")
+	local dilated = aa.get_debug_source(context, "aa.motion_dilated")
+	assert(raw.target == "drp_taa_motion" and raw.mode == "motion" and not raw.depth_target)
+	assert(dilated.mode == "motion_dilated" and dilated.target == raw.target)
+	assert(dilated.depth_target == "drp_hdr_scene" and dilated.ultra)
 	local old_view = context.camera.view
 	context.camera.view = matrix(5.1)
 	assert(frame().history_samples == 2 and motion_view == old_view)
 	settings.rendering.hdr = false
 	assert(frame().target_bytes == 900 * 600 * 36 and draws[6] == "window")
+	before = allocations
+	settings.antialiasing.quality = "high"
+	assert(frame().history_samples == 1 and allocations == before and #draws == 6)
+	dilated = aa.get_debug_source(context, "aa.motion_dilated")
+	assert(dilated.depth_target == "drp_taa_scene" and not dilated.ultra and temporal.taa_settings.w == 0)
 	context.viewport.width = 920
 	assert(frame().history_samples == 1 and targets.drp_taa_motion.BUFFER_TYPE_DEPTH_BIT.width == 920)
 	settings.antialiasing.motion_vectors = false
 	assert(frame().motion_reason:match("profile") and not targets.drp_taa_motion)
+	local unavailable, reason = aa.get_debug_source(context, "aa.motion_dilated")
+	assert(not unavailable and reason:match("profile"))
 	settings.antialiasing.motion_vectors = true
 	fail_target = "drp_taa_motion"
 	assert(frame().motion_reason:match("allocation") and not targets.drp_taa_motion)

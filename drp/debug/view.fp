@@ -2,10 +2,13 @@
 in vec2 var_texcoord0;
 out vec4 out_fragColor;
 uniform sampler2D drp_debug_texture;
+uniform sampler2D drp_debug_depth;
+#include "/drp/features/aa/dilation.glsl"
 uniform fs_debug_uniforms
 {
     // x: 0 = AO visibility, 1 = log depth, 2 = RG edges, 3 = RGBA blend weights.
-    // 4 = motion. y: camera far plane for depth normalization. zw: source size.
+    // 4 = raw motion, 5 = dilated motion. y: depth far plane or Ultra flag.
+    // zw: source size.
     vec4 drp_debug_settings;
 };
 
@@ -14,7 +17,13 @@ void main()
 #ifdef EDITOR
     discard;
 #else
-    vec4 data = texture(drp_debug_texture, var_texcoord0);
+    vec2 uv = var_texcoord0;
+    if (drp_debug_settings.x > 4.5)
+    {
+        float depth = textureLod(drp_debug_depth, uv, 0.0).r;
+        uv = nearestSurface(drp_debug_depth, uv, 1.0 / drp_debug_settings.zw, depth, drp_debug_settings.y > 0.5).xy;
+    }
+    vec4 data = textureLod(drp_debug_texture, uv, 0.0);
     if (drp_debug_settings.x > 3.5)
     {
         vec2 v = data.rg * drp_debug_settings.zw;

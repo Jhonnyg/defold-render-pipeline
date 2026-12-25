@@ -242,7 +242,7 @@ function M.configure_scene(context, pass)
 	constants.taa_projection = vmath.vector4(p.m22, p.m23, p.m32, p.m33)
 	constants.taa_viewport = vmath.vector4(1 / state.width, 1 / state.height, dx, dy)
 	local weight = state.age / (state.age + 1)
-	constants.taa_settings = vmath.vector4(weight, hdr and 1 or 0, 1 - 1 / #sequence, 0)
+	constants.taa_settings = vmath.vector4(weight, hdr and 1 or 0, 1 - 1 / #sequence, state.quality == "ultra" and 1 or 0)
 	state.current = { frame = context.frame, component = camera.component, view = camera.view, projection = p, vp = vp }
 	state.pass = pass
 	pass.target = state.source
@@ -321,11 +321,12 @@ function M.resolve_scene(context, pass)
 	state.age = math.min(state.age + 1, 31)
 end
 
-function M.get_motion_source(context)
+function M.get_motion_source(context, dilated)
 	if state.motion_reason then return nil, state.motion_reason end
 	if state.produced ~= context.frame or not state.motion then return nil, "motion vectors did not run" end
 	return { target = state.motion, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
-		width = state.width, height = state.height, mode = "motion" }
+		width = state.width, height = state.height, mode = dilated and "motion_dilated" or "motion",
+		depth_target = dilated and state.source or nil, ultra = state.quality == "ultra" }
 end
 
 function M.diagnostics()

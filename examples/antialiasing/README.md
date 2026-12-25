@@ -28,7 +28,8 @@ java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
 | **5** | Show blend weights |
 | **6** | TAA High (8 jitter positions) |
 | **7** | TAA Ultra (16 jitter positions) |
-| **8** | Show TAA motion vectors |
+| **8** | Show raw TAA motion vectors |
+| **9** | Show dilated motion vectors at the current TAA quality |
 | **M** | Start or pause the biplane |
 | **V** | Toggle model motion vectors during TAA |
 | **Space** | Start or pause a slow pan |
@@ -48,8 +49,11 @@ the Defold `feature-motion-vectors` runtime and rebuild the extension with its S
 Press **6**, then **M**. Watch the wing struts crossing the suspension cables
 and press **V** to compare **+ MV** (model and camera motion) with **CAM**
 (camera only). Press **8** with vectors active. Only the plane should light
-up until you pan the camera. Pause both and the image should turn black.
-Press **6** or **7** to return to the resolved image.
+up until you pan the camera. Compare with **9** while the plane moves. The
+motion field should extend one pixel past the silhouette. High covers the
+four axial neighbors. Ultra also covers the corners. Pause both movements
+and either view should turn black. Press **6** or **7** to return to the
+resolved image and watch the background revealed behind the wings.
 
 The bridge isolates geometry edges. To see the same AA modes on textured
 surfaces with 4× anisotropic filtering, try the [Sponza demo](../../drp/features/textures/README.md#try-it-in-sponza).

@@ -58,11 +58,23 @@ Both accumulate one new sample per frame. The camera component itself
 stays unchanged. Scene draws, culling, the motion pass and clustered lighting
 share the jittered projection. The GUI draws after the resolve.
 
-The resolve uses the motion vector at each covered pixel. Without a matching
-sample it reconstructs camera motion from scene depth and the previous camera
-transform. It rejects offscreen history, checks depth during motion and
-clips old colors to a 3×3 neighborhood in YCoCg. A large local brightness
-change reduces history weight.
+The resolve uses **velocity dilation** to follow thin foreground edges. High
+chooses the nearest scene depth from the center and its four axial neighbors.
+Ultra includes the four diagonals. Equal depths favor the center. The selected
+sample supplies the motion vector if it matches visible geometry. Otherwise
+the resolve reconstructs camera motion at that depth. Only the velocity
+spreads. The current color and the depth written to history stay at the center.
+This runs inside the existing resolve with no additional render targets or passes.
+
+The resolve rejects offscreen history and checks the previous depth against
+the center and the nearest surface. When only the foreground matches,
+its weight drops as motion exceeds one pixel per frame. A closer object
+that has moved away can leave a stationary background
+behind it. The resolve rejects that old object even when the background has
+zero velocity. For nearly stationary pixels with a possible depth conflict,
+High also checks the corners before rejecting history so jitter on a diagonal
+edge can still converge. Both presets clip old colors to a 3×3 neighborhood
+in YCoCg and reduce history weight on large brightness changes.
 
 History resets after a camera switch, large view change, projection change,
 viewport resize, profile transition, missed frame or a pause over 250 ms.
@@ -111,7 +123,10 @@ current UV minus previous UV in RG, previous view depth in B and current
 view depth in A. Zero A indicates background and negative B invalidates
 history. The **Motion vectors** view (`aa.motion`) shows rightward motion in
 red, leftward in cyan, upward in green and downward in magenta. Stationary
-surfaces are black, including during subpixel jitter.
+surfaces are black, including during subpixel jitter. **Dilated motion**
+(`aa.motion_dilated`) samples the same buffer at the nearest scene depth for
+the selected quality. It shows model vectors before history rejection. Both
+views need model motion. Camera-only TAA still uses depth dilation.
 
 Custom renderers supporting this pass must also include `drp_taa_motion`,
 `drp_taa_motion_mask`, `drp_taa_motion_skinned` and `drp_taa_resolve_motion`

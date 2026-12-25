@@ -8,7 +8,8 @@ local function select_mode(self, mode)
 		control("aa.quality", self.quality)
 	end
 	control("aa.method", mode == 1 and "off" or mode >= 6 and "taa" or "smaa")
-	local view = mode == 4 and "aa.edges" or mode == 5 and "aa.weights" or mode == 8 and "aa.motion" or "none"
+	local view = mode == 4 and "aa.edges" or mode == 5 and "aa.weights"
+		or mode == 8 and "aa.motion" or mode == 9 and "aa.motion_dilated" or "none"
 	msg.post("@render:", "drp_debug_command", { command = "set", view = view })
 	self.mode = mode
 end
@@ -29,7 +30,7 @@ end
 
 function on_input(self, id, action)
 	if not action.pressed then return end
-	for i = 1, 8 do
+	for i = 1, 9 do
 		if id == hash("EXAMPLE_" .. i) then select_mode(self, i) return end
 	end
 	if id == hash("EXAMPLE_SPACE") then

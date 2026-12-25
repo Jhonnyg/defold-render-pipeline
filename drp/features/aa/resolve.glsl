@@ -10,8 +10,10 @@ uniform fs_taa {
     mat4 taa_reprojection; // current unjittered clip to previous unjittered clip
     vec4 taa_projection;   // projection rows 2 and 3, columns 2 and 3
     vec4 taa_viewport;     // reciprocal dimensions, jitter in UV units
-    vec4 taa_settings;     // warm-up weight, HDR flag, moving history weight limit
+    vec4 taa_settings;     // warm-up weight, HDR flag, moving history weight limit, Ultra flag
 };
+
+#include "/drp/features/aa/dilation.glsl"
 
 // Clip in YCoCg. Compress HDR highlights for the blend and undo it before
 // tone mapping. LDR input is already display encoded.
@@ -31,22 +33,39 @@ float viewDepth(float z) {
     return min(65000.0, abs((p.y - z * p.w) / (p.x - z * p.z)));
 }
 
+#ifdef TAA_MOTION
+bool matchesSurface(vec4 velocity, float depth) {
+    return velocity.a > 0.0 && abs(velocity.a - depth) <= max(depth * 0.005, 0.001);
+}
+#endif
+
 void main() {
     vec2 uv = var_texcoord0;
     vec2 pixel = taa_viewport.xy;
     vec2 jitter = taa_viewport.zw;
     vec3 current = textureLod(taa_color, uv, 0.0).rgb;
-    float z = textureLod(taa_depth, uv, 0.0).r * 2.0 - 1.0;
-    float depth = viewDepth(z);
+    float raw = textureLod(taa_depth, uv, 0.0).r;
+    float depth = viewDepth(raw * 2.0 - 1.0);
     out_fragColor = vec4(current, depth);
     if (taa_settings.x <= 0.0) return;
 
+    // Dilate velocity, never color or the depth written to history. Use the
+    // visible scene for selection even when the motion pass skips a material.
+    bool ultra = taa_settings.w > 0.5;
+    vec3 nearest = nearestSurface(taa_depth, uv, pixel, raw, ultra);
+    float z = nearest.z * 2.0 - 1.0;
+    float front = viewDepth(z);
     vec2 oldUV;
     float expected;
 #ifdef TAA_MOTION
     vec4 velocity = textureLod(taa_motion, uv, 0.0);
+    if (nearest.z < raw) {
+        // A newly visible model must not inherit a neighbor's valid history.
+        if (velocity.b <= 0.0 && matchesSurface(velocity, depth)) return;
+        velocity = textureLod(taa_motion, nearest.xy, 0.0);
+    }
     // Only the surface visible in the color pass may override camera motion.
-    if (velocity.a > 0.0 && abs(velocity.a - depth) <= max(depth * 0.005, 0.001)) {
+    if (matchesSurface(velocity, front)) {
         if (velocity.b <= 0.0) return;
         oldUV = uv - velocity.rg;
         expected = velocity.b;
@@ -63,11 +82,14 @@ void main() {
 
     float motion = length((oldUV - uv) / pixel);
     vec4 old = textureLod(taa_history, oldUV, 0.0);
-    float delta = abs(old.a - expected) / max(expected, 0.001);
-    float trust = 1.0 - smoothstep(0.01, 0.06, delta);
-    // Stationary silhouette pixels repeatedly cross the depth discontinuity
-    // because of jitter. Let neighborhood clipping handle those samples.
-    trust = mix(1.0, trust, smoothstep(0.05, 0.7, motion));
+    // Estimate the center's previous depth using the selected surface's
+    // change in depth. High only checks corners for ambiguous static edges.
+    float closest = expected;
+    if (!ultra && motion < 0.7 && old.a < expected * 0.99) {
+        float corner = nearestDiagonal(taa_depth, nearest, uv, pixel).z;
+        closest += viewDepth(corner * 2.0 - 1.0) - front;
+    }
+    float trust = historyTrust(old.a, expected + (depth - front), expected, closest, motion);
     if (trust <= 0.0) return;
 
     vec3 center = workingColor(current);

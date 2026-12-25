@@ -41,6 +41,8 @@ function M.get_debug_views()
 		  description = "Horizontal (red) and vertical (green) blend weights at 2x gain." },
 		{ id = "aa.motion", label = "Motion vectors", kind = "texture",
 		  description = "TAA pixel motion. Right is red, left cyan, up green and down magenta." },
+		{ id = "aa.motion_dilated", label = "Dilated motion", kind = "texture",
+		  description = "Model motion at the closest scene depth. High uses a cross, Ultra uses a 3x3 square." },
 	}
 end
 
@@ -227,9 +229,9 @@ function M.render_after_scene(context, pass)
 end
 
 function M.get_debug_source(context, id)
-	if id == "aa.motion" then
+	if id == "aa.motion" or id == "aa.motion_dilated" then
 		if not state.temporal then return nil, state.fallback or "select TAA to see motion vectors" end
-		return taa.get_motion_source(context)
+		return taa.get_motion_source(context, id == "aa.motion_dilated")
 	end
 	if not state.produced or state.produced ~= context.frame then return nil, state.reason or "SMAA did not run" end
 	local key = id == "aa.edges" and "edges" or id == "aa.weights" and "weights"

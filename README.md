@@ -136,7 +136,8 @@ or `aa_method = taa` under `[drp]` in `game.project`. AA defaults to Off.
 [TAA](drp/features/aa/README.md#temporal-anti-aliasing) uses scene depth and
 camera motion. Build the runtime and DRP extension with Defold's
 `feature-motion-vectors` branch to add [rigid and skinned model motion](drp/features/aa/README.md#motion-vectors).
-On the bridge, press **6**, then **M** to fly and **8** to inspect motion.
+On the bridge, press **6**, then **M** to fly. Compare raw motion (**8**)
+with the velocity dilation used at silhouettes (**9**).
 See [Sponza results](docs/SMAA_SPONZA.md)
 for GPU costs and the limits of spatial anti-aliasing.
 
@@ -156,7 +157,7 @@ The bridge and standard filtering preset work independently of that branch.
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
 and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth,
-clustered-light occupancy, SMAA edges, blend weights and TAA motion vectors.
+clustered-light occupancy, SMAA edges, blend weights and raw or dilated TAA motion vectors.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live

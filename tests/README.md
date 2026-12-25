@@ -15,6 +15,8 @@ c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
 c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
+c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
+/tmp/drp-taa-math-spec
 ```
 
 When changing the renderer list or GI receivers, edit `drp/drp.render`
@@ -68,7 +70,10 @@ lifetime, resize, allocation failures and cleanup.
 TAA checks cover centered jitter, swapping history targets, HDR resolve order,
 LDR presentation, sampler limits, camera cuts, skipped frames, motion draw
 order, previous camera transforms, vector target lifetime and camera-only
-fallback. With the motion-enabled engine, press **6**, **M**, then **8**.
+fallback. The math test runs the GLSL depth selection and rejection functions
+on synthetic patches, including equal depths and a stationary disocclusion.
+With the motion-enabled engine, press **6**, **M**, then **8**. Compare **9**
+for a one-pixel expansion. Repeat on **7** to include the diagonals.
 Verify that only the plane moves, **M** freezes it and clears velocity, and
 **V** toggles the extra target. Return to **6** or **7**. Pan with **Space**,
 reset with **R**, then switch to **1** (Off) and **2** (SMAA). Check that
