@@ -1,0 +1,34 @@
+local config = require("drp.internal.config")
+
+local function label(parent, x, y, text)
+	local node = gui.new_text_node(vmath.vector3(x, y, 0), text)
+	gui.set_font(node, "default")
+	gui.set_material(node, "debug_font")
+	gui.set_parent(node, parent)
+	gui.set_pivot(node, gui.PIVOT_W)
+	gui.set_scale(node, vmath.vector3(0.9, 0.9, 1))
+	return node
+end
+
+function init(self)
+	-- Leave the left side clear for the debug controls.
+	self.bar = gui.new_box_node(vmath.vector3(gui.get_width() - 268, 44, 0), vmath.vector3(508, 60, 0))
+	gui.set_color(self.bar, vmath.vector4(0.025, 0.04, 0.075, 0.94))
+	self.lighting = label(self.bar, -238, 12, "")
+	label(self.bar, -60, 12, "3 Manual   4 Auto   F1 Settings")
+	local help = label(self.bar, -238, -12, "Space Switch light   R Cycle   1/2 Bloom   H Hide")
+	gui.set_color(help, vmath.vector4(0.76, 0.82, 0.91, 1))
+	self.hidden = config.boolean("helios.hide_hud", false)
+	gui.set_enabled(self.bar, not self.hidden)
+end
+
+function on_message(self, id, message)
+	if id == hash("lighting") then
+		local light = message.bright and "BRIGHT" or "DIM"
+		gui.set_text(self.lighting, light .. (message.cycling and " / CYCLE" or " / HOLD"))
+		gui.set_color(self.lighting, message.bright and vmath.vector4(1, 0.74, 0.46, 1) or vmath.vector4(0.42, 0.8, 1, 1))
+	elseif id == hash("toggle") then
+		self.hidden = not self.hidden
+		gui.set_enabled(self.bar, not self.hidden)
+	end
+end

@@ -17,6 +17,13 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+`exposure_spec.lua` checks metering, history, camera cuts, control changes,
+allocation failures and presentation with and without bloom. The HDR math
+test exercises the production luminance, EV and adaptation functions.
+For a GPU check, use the [Helios lighting cycle](../examples/post_effects/README.md#automatic-exposure).
+Press **3** and **4** to compare manual and automatic response. In the
+Exposure adaptation view the cyan marker should follow the amber target.
+
 `bloom_spec.lua` checks the feature through the real frame dispatcher, including
 runtime edits, odd dimensions, pooled targets, HDR fallback and debug views.
 The HDR math test also runs the GLSL soft threshold over a range of highlights.

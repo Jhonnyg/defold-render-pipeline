@@ -22,7 +22,8 @@ points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
 features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
-occupancy, Bloom highlights and Bloom glow. Longer lists have page buttons.
+occupancy, Exposure meter, Exposure adaptation, Bloom highlights and Bloom
+glow. Longer lists have page buttons.
 F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
@@ -67,12 +68,17 @@ can be open at a time.
 ## Live controls
 
 Tabs are generated from the renderer's included features and their property
-schemas. The default preset provides **AO**, **HDR**, and **Clustered**; a custom
-pipeline shows its own set without editing this overlay. Select a tab to edit
+schemas. The default preset provides **AO**, **Clustered**, **HDR**,
+**Exposure** and **Bloom**. A custom pipeline shows its own set. Select a tab to edit
 that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
 exposes tile size, depth slices, and lights per cluster.
+
+**Exposure** controls automatic metering, EV limits and the brightening and
+darkening half-lives. **HDR → Exposure** adds compensation when auto exposure
+is active. The **Exposure adaptation** view plots the current automatic EV in
+cyan and the target in amber. The center line is zero, with one tick per stop.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

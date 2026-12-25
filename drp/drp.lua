@@ -61,10 +61,23 @@ local quality = require("drp.internal.quality")
 ---@field reason string|nil Why HDR is inactive.
 ---@field width integer Target width in physical pixels.
 ---@field height integer Target height in physical pixels.
----@field exposure number Effective exposure in EV stops.
+---@field exposure number Manual EV, used as compensation during automatic exposure.
 ---@field tone_mapper string Tone-mapping curve name.
 ---@field color_format string Scene color format.
 ---@field color_bytes integer Scene color allocation, excluding depth.
+
+---@class drp.ExposureDiagnostics
+---@field enabled boolean Whether the profile requests automatic exposure.
+---@field available boolean Whether this frame produced an exposure.
+---@field reason string|nil Why auto exposure is inactive.
+---@field history_valid boolean Whether the preceding camera sample was used.
+---@field min_ev number Minimum automatic EV correction.
+---@field max_ev number Maximum automatic EV correction.
+---@field brighten_time number Half-life in seconds when entering shade.
+---@field darken_time number Half-life in seconds when entering light.
+---@field center_weight number Mix between average and center-weighted metering.
+---@field passes integer Additional fullscreen draws this frame.
+---@field target_bytes integer Estimated meter and history allocation in bytes.
 
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
@@ -209,8 +222,8 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name: `"clustered"`, `"hdr"`, or `"gtao"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"` or `"gtao"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GTAODiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)

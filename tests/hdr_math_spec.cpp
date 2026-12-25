@@ -28,7 +28,52 @@ vec3 mix(vec3 a, vec3 b, bvec3 t) { return vec3(t.x?b.x:a.x,t.y?b.y:a.y,t.z?b.z:
 
 float max(float x, float y) { return std::max(x, y); }
 float clamp(float x, float lo, float hi) { return std::min(std::max(x, lo), hi); }
+float dot(vec3 a, vec3 b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
 #include "../drp/features/bloom/filter.glsl"
+#include "../drp/features/exposure/exposure.glsl"
+
+static void checkExposure() {
+    const float gray = drp_log_luminance(vec3(0.18f));
+    const float dim = drp_log_luminance(vec3(0.18f / 4));
+    const float bright = drp_log_luminance(vec3(0.18f * 4));
+    assert(std::abs(drp_target_ev(gray, 1, -6, 8)) < 1e-6f);
+    assert(std::abs(drp_target_ev(dim, 1, -6, 8) - 2) < 1e-6f);
+    assert(std::abs(drp_target_ev(bright, 1, -6, 8) + 2) < 1e-6f);
+    // Reduction scales both channels equally. A 3:1 bias shifts the mean by one stop.
+    for (float scale : {1.0f, 0.25f, 0.01f}) {
+        assert(std::abs(drp_target_ev((3*dim + bright)*scale, 4*scale, -6, 8) - 1) < 1e-6f);
+        assert(std::abs(drp_target_ev((dim + 3*bright)*scale, 4*scale, -6, 8) + 1) < 1e-6f);
+    }
+
+    const float black = drp_log_luminance(vec3(0));
+    const float hot = drp_log_luminance(vec3(65504));
+    assert(black == -16 && drp_log_luminance(vec3(-1)) == black);
+    assert(std::isfinite(hot) && hot > 15 && hot < 16);
+    assert(drp_target_ev(black, 1, -6, 8) == 8);
+    assert(drp_target_ev(hot, 1, -6, 8) == -6);
+    assert(std::isfinite(drp_target_ev(0, 0, -6, 8)));
+
+    // One brightening half-life and two darkening half-lives over the same interval.
+    for (int steps : {1, 2, 30, 60, 120}) {
+        const float up = 1 - std::exp2(-1.0f / steps);
+        const float down = 1 - std::exp2(-2.0f / steps);
+        float rising = -2, falling = 2;
+        for (int i = 0; i < steps; ++i) {
+            rising = drp_adapt_ev(rising, 2, up, down);
+            falling = drp_adapt_ev(falling, -2, up, down);
+        }
+        assert(std::abs(rising) < 1e-5f && std::abs(falling + 1) < 1e-5f);
+    }
+
+    // The RG channels store a multiple of 1/32 EV and a signed residual within half a step.
+    for (int i = -16000; i <= 16000; ++i) {
+        const float ev = i / 1000.0f;
+        const float coarse = drp_coarse_ev(ev);
+        const float residual = ev - coarse;
+        assert(coarse * 32 == std::round(coarse * 32));
+        assert(std::abs(residual) <= 1.0f / 64 && coarse + residual == ev);
+    }
+}
 
 static void checkBloom() {
     assert(bloomContribution(0, 0, 0) == 0);
@@ -51,6 +96,7 @@ static void checkBloom() {
 
 int main() {
     checkBloom();
+    checkExposure();
     assert(drp_tonemap(vec3(0), 0).x == 0);
     assert(drp_tonemap(vec3(-1), 0).x == 0);
     assert(std::abs(drp_linear_to_srgb(vec3(0.0031308f)).x - 0.04044994f) < 1e-6f);

@@ -38,8 +38,8 @@ transparent draws for both lighting paths.
    back-to-front. Unbind named textures and mark the pass `rendered`.
 9. Call `resolve_scene(context, pass)` for work that consumes the completed
    scene. Register a full-resolution color resolve before effects that read
-   its output. Bloom samples `pass.resolved_color` when present, otherwise
-   the original scene target.
+   its output. Auto exposure and bloom each sample `pass.resolved_color`
+   when present, otherwise the original scene target.
 10. Call `render_after_scene(context, pass)`. HDR presents once if its target
     was selected and the scene was rendered.
 11. Query and present the selected debug source directly on the backbuffer,
@@ -61,7 +61,9 @@ If preparation fails, call `post.cancel(entry)` on each unused reservation
 before returning. DRP reuses matching sizes and formats across features and
 frames, then deletes unclaimed targets after all preparation hooks finish.
 This keeps old sizes from accumulating on resize or quality changes. Persistent
-history and targets with depth stay under feature ownership.
+history and targets with depth stay under feature ownership. For persistent
+color, `post.create_color(name, width, height, format)` returns a target record
+outside the pool. Delete its `target` explicitly when releasing history.
 
 ## Per-scene data
 
@@ -82,6 +84,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `storage_buffers` | Empty array | Append `{ handle, set, binding }` for scene-wide storage bindings. |
 | `rendered` | `false` | Only the scene renderer marks completion; output features inspect it. |
 | `resolved_color` | `nil` | Optional full-resolution scene color provided by a resolve. |
+| `exposure` | `nil` | Current frame's automatic EV target and composite predicate. |
 | `bloom` | `nil` | Current frame's glow target, tint, intensity and composite predicate. |
 | `display_target` | `nil` | Optional destination for the display conversion. Defaults to the window. |
 | `display_ready` | `nil` | HDR marks this true once it has drawn the display conversion. |
@@ -119,7 +122,8 @@ resources. A feature can implement these optional hooks:
 The controller borrows targets only after feature/scene rendering. It does not
 cache handles, allocate copies, enable features, or alter quality overrides.
 Features must reject previous-frame data after camera loss, disable, or failed
-passes. HDR texture views use a fixed zero-EV tone map. Other textures
+passes. HDR texture views use a fixed zero-EV tone map. The `exposure.meter`
+and `exposure.history` modes show log luminance and the EV scale. Other textures
 display their diagnostic values directly.
 Scene visualizations use `context.debug.bypass_post` to request neutral post
 processing; features need not know which other feature owns that view.

@@ -139,16 +139,22 @@ Try [HDR bloom](drp/features/bloom/README.md) with the
 `--settings examples/sponza/bloom.settings`. Press **1** and **2** in Helios
 to compare the same frame without and with bloom. Bloom defaults to off.
 
+Try [auto exposure and eye adaptation](drp/features/exposure/README.md)
+with `--settings examples/post_effects/exposure.settings`. Press **3** for
+manual exposure, **4** for auto, and **Space** to change the lighting and
+hold it. The Sponza preset is `--settings examples/sponza/exposure.settings`.
+
 ## Debug views
 
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
 and **F4** restores normal rendering. Views include filtered AO, raw AO, scene
-depth, clustered-light occupancy, bloom highlights and the reconstructed glow.
+depth, clustered-light occupancy, exposure metering and adaptation, bloom
+highlights and the reconstructed glow.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, bloom and clustered lighting. Control
+checkboxes, sliders, and choices for AO, HDR, exposure, bloom and clustered lighting. Control
 edits update runtime overrides; per-control and per-feature resets restore the
 profile's settings without clearing unrelated overrides.
 
@@ -231,8 +237,8 @@ The configuration contracts, native SSBO bridge, clustered assignment,
 engine glTF-based clustered shading, transparent ordering, and runtime
 compatibility overrides are active. Automatically assigning a clustered
 material from imported material metadata still needs an editor/build-pipeline
-integration. HDR scene rendering, manual exposure, and ACES-style tone mapping
-are implemented as a separate feature. GTAO supplies a linear-depth prepass,
+integration. HDR scene rendering supports manual or automatic exposure,
+bloom and ACES-style tone mapping. GTAO supplies a linear-depth prepass,
 analytic horizon integration, spatial filtering and indirect-light visibility,
 independently of HDR and shadows. Surface GI provides shadows for
 the first directional light and first spotlight. See the

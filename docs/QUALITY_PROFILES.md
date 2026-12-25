@@ -136,6 +136,13 @@ LDR while retaining the selected lighting profile. Strict capability mode requir
 `float_render_targets` capability; non-strict mode attempts allocation when it
 is unknown. The cluster heatmap always bypasses tone mapping.
 
+## Auto exposure settings
+
+Auto exposure defaults to off at every quality level. Enable `exposure.enabled`
+with HDR active. Use `exposure.min_ev` and `exposure.max_ev` to constrain the
+automatic correction. `rendering.hdr_exposure` then adds compensation.
+See [metering and adaptation](../drp/features/exposure/README.md).
+
 ## Bloom settings
 
 Bloom defaults to off for every profile. Set `bloom.enabled = true` with

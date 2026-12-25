@@ -174,16 +174,23 @@ function M.render_after_scene(context, pass)
 	render.set_render_target(pass.display_target or render.RENDER_TARGET_DEFAULT)
 	render.set_viewport(0, 0, state.width, state.height)
 	post.fullscreen()
-	local bloom = pass.bloom
+	local bloom, exposure = pass.bloom, pass.exposure
 	local gain = bloom and bloom.intensity
 	state.constants.hdr_settings = bloom and vmath.vector4(state.exposure,
 		gain * bloom.tint_r, gain * bloom.tint_g, gain * bloom.tint_b) or vmath.vector4(state.exposure, 0, 0, 0)
-	render.enable_texture("texture0", pass.resolved_color or state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
-	if bloom then render.enable_texture("bloom_color", bloom.target, graphics.BUFFER_TYPE_COLOR0_BIT) end
-	render.enable_material(bloom and "drp_bloom_composite" or "drp_hdr_tonemap")
-	render.draw(bloom and bloom.predicate or state.predicate, { constants = state.constants })
+	local scene = pass.resolved_color or state.target
+	local color = graphics.BUFFER_TYPE_COLOR0_BIT
+	render.enable_texture("texture0", scene, color)
+	-- The automatic composite also supports zero glow. Supply a valid texture
+	-- for that sampler even when its branch is skipped.
+	if bloom or exposure then render.enable_texture("bloom_color", bloom and bloom.target or scene, color) end
+	if exposure then render.enable_texture("exposure_state", exposure.target, color) end
+	local composite = exposure or bloom
+	render.enable_material(exposure and "drp_exposure_composite" or bloom and "drp_bloom_composite" or "drp_hdr_tonemap")
+	render.draw(composite and composite.predicate or state.predicate, { constants = state.constants })
 	render.disable_material()
-	if bloom then render.disable_texture("bloom_color") end
+	if exposure then render.disable_texture("exposure_state") end
+	if bloom or exposure then render.disable_texture("bloom_color") end
 	render.disable_texture("texture0")
 	pass.display_ready = true
 	state.presented_pass = pass

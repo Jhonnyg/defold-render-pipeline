@@ -7,6 +7,20 @@ function M.begin_frame()
 	for _, entry in ipairs(targets) do entry.used = false end
 end
 
+-- Persistent targets use the same sampling configuration but are owned and
+-- deleted by their feature. They must never be given to another frame's pool.
+function M.create_color(name, width, height, format)
+	local ok, target = pcall(render.render_target, name, {
+		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
+			width = width, height = height, format = format, flags = render.TEXTURE_BIT,
+			min_filter = graphics.TEXTURE_FILTER_LINEAR, mag_filter = graphics.TEXTURE_FILTER_LINEAR,
+			u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE, v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
+		},
+	})
+	if not ok or not target then return nil, "post target allocation failed: " .. tostring(target) end
+	return { target = target, width = width, height = height, format = format }
+end
+
 function M.acquire(width, height, format)
 	for _, entry in ipairs(targets) do
 		if not entry.used and entry.width == width and entry.height == height and entry.format == format then
@@ -15,15 +29,9 @@ function M.acquire(width, height, format)
 		end
 	end
 	serial = serial + 1
-	local ok, target = pcall(render.render_target, "drp_post_" .. serial, {
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
-			width = width, height = height, format = format, flags = render.TEXTURE_BIT,
-			min_filter = graphics.TEXTURE_FILTER_LINEAR, mag_filter = graphics.TEXTURE_FILTER_LINEAR,
-			u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE, v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
-		},
-	})
-	if not ok or not target then return nil, "post target allocation failed: " .. tostring(target) end
-	local entry = { target = target, width = width, height = height, format = format, used = true }
+	local entry, err = M.create_color("drp_post_" .. serial, width, height, format)
+	if not entry then return nil, err end
+	entry.used = true
 	targets[#targets + 1] = entry
 	return entry
 end

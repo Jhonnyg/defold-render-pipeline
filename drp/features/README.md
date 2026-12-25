@@ -2,8 +2,8 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR and bloom. The compatibility preset includes GTAO, HDR
-and bloom.
+clustered lighting, HDR, auto exposure and bloom. The compatibility preset
+omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -56,6 +56,9 @@ same shared scene draws.
 [HDR](hdr/README.md) contributes a floating-point scene target and requests
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
+
+[Auto exposure](exposure/README.md) meters linear scene color before bloom,
+updates a pair of 1 × 1 history targets and supplies automatic EV to HDR.
 
 [Bloom](bloom/README.md) reads the linear scene in `resolve_scene`. Its
 temporary targets come from the [post-processing pool](../internal/README.md#temporary-post-processing-targets).

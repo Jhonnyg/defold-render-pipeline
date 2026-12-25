@@ -201,7 +201,7 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names include `"clustered"`, `"hdr"`, `"bloom"` and `"gtao"`. The clustered record contains the grid,
+supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"bloom"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -291,6 +291,25 @@ fullscreen support or unsupported targets disable HDR while retaining scene
 rendering. A failed fullscreen submission uses LDR for that frame and retries
 on the next frame without reallocating the target.
 See [HDR](../drp/features/hdr/README.md) for material and custom-render integration.
+
+## Auto exposure
+
+With HDR active, enable the meter in the render context. The existing
+`rendering.hdr_exposure` setting then provides compensation in stops.
+
+```lua
+drp.set_runtime_overrides({
+    exposure = { enabled = true, min_ev = -4, max_ev = 3,
+                 brighten_time = 1.0, darken_time = 0.25, center_weight = 0.5 },
+})
+local exposure = drp.get_feature_diagnostics("exposure")
+```
+
+The time settings are half-lives in seconds. A change of camera component
+resets the meter. For a cut using the same camera, send
+`msg.post("@render:", "drp_reset_exposure")` from a game script.
+See [auto exposure](../drp/features/exposure/README.md) for metering,
+diagnostics, debug views and fallback behavior.
 
 ## Bloom
 
