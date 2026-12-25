@@ -17,6 +17,14 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+`film_spec.lua` checks both presets, grouped controls, grain timing and HDR
+fallback. It verifies that all four presentation shaders reuse their existing
+samplers, draws and targets. The HDR math test checks vignette edges, grain
+distribution and frame-to-frame variation, and dither on a smooth gradient.
+In the [film example](../examples/post_effects/README.md#film-effects), use
+**3** as a baseline, then **4**, **5** and **6** to isolate each effect.
+Inspect dithering at native resolution. Press **R** to restore all three.
+
 `grading_spec.lua` checks grouped controls, neutral bypass, texture lifetime,
 fallback and the HDR draw with different combinations of exposure and bloom.
 The HDR math test checks the production grading functions and LUT sampling

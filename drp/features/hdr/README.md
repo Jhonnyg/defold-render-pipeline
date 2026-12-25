@@ -13,6 +13,8 @@ adds it to linear scene color before the same exposure and tone mapping.
 When active, the manual exposure setting becomes EV compensation.
 [Grading](../grading/README.md) adjusts the exposed linear image before
 tone mapping and applies an optional display LUT after sRGB conversion.
+[Film](../film/README.md) applies vignette, grain and dithering in that order
+to display sRGB after any LUT and before the backbuffer quantizes the result.
 
 ## Setup
 
@@ -60,9 +62,11 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
   material. Render entries are submitted each active HDR frame and drawn by
   the `drp_hdr_tonemap` predicate by default. Grading uses
   `drp_grading_composite` with optional automatic exposure and bloom.
-  Automatic exposure without grading uses `drp_exposure_composite` with optional bloom. Bloom alone uses
-  `drp_bloom_composite`. The renderer includes the material
-  resource in the build; no scene component is needed to keep it loaded.
+  Automatic exposure without grading uses `drp_exposure_composite` with
+  optional bloom. Bloom alone uses `drp_bloom_composite`. All four shaders
+  share the film constants, so film effects need no extra draw or texture.
+  The renderer includes the material resource in the build without a scene
+  component to keep it loaded.
   The shared geometry and cached materials survive pipeline reinitialization
   and release on engine shutdown before the render context is destroyed.
 - All six DRP PBR surface shaders support both linear HDR and direct LDR output.

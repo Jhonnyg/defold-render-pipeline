@@ -90,6 +90,28 @@ local quality = require("drp.internal.quality")
 ---@field passes integer Additional fullscreen draws.
 ---@field target_bytes integer Additional render target bytes.
 
+---@class drp.FilmDiagnostics
+---@field enabled boolean Whether any film effect is requested.
+---@field available boolean Whether film settings reached this frame's HDR draw.
+---@field reason string|nil Why film effects are inactive.
+---@field debug_note string|nil Active effects shown in the overlay.
+---@field vignette_enabled boolean Whether vignette is requested.
+---@field vignette_intensity number Maximum edge darkening.
+---@field vignette_radius number Radius of the clear center.
+---@field vignette_softness number Fraction of the remaining radius used for the fade.
+---@field vignette_roundness number Shape control from viewport proportions to a circle.
+---@field center_x number Horizontal vignette center in normalized coordinates.
+---@field center_y number Vertical vignette center in normalized coordinates.
+---@field grain_enabled boolean Whether film grain is requested.
+---@field grain_intensity number Grain amplitude control.
+---@field grain_size number Grain size in pixels.
+---@field grain_response number Midtone emphasis, with zero giving a uniform response.
+---@field grain_animated boolean Whether grain advances at 24 frames per second.
+---@field dither_enabled boolean Whether dithering is requested.
+---@field dither_strength number Fraction of the full 8-bit dither amplitude.
+---@field passes integer Additional fullscreen draws.
+---@field target_bytes integer Additional render target bytes.
+
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
 ---@field available boolean Whether current-frame AO passes have been queued.
@@ -233,8 +255,8 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"`, `"grading"` or `"gtao"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GradingDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"`, `"grading"`, `"film"` or `"gtao"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)

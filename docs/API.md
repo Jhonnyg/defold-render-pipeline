@@ -202,7 +202,7 @@ capabilities.
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
 supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"bloom"`,
-`"grading"` and `"gtao"`. The clustered record contains the grid,
+`"grading"`, `"film"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -346,6 +346,26 @@ Call from a game script with a loaded texture property or compiled
 to the renderer. Pass nil to restore the profile or project selection.
 The caller owns the texture's lifetime. See [color grading and LUTs](../drp/features/grading/README.md)
 for an example, supported PNG layout, controls and diagnostic fields.
+
+## Film effects
+
+With HDR active, enable vignette, film grain and dithering independently.
+Changes take effect at the next frame boundary.
+
+```lua
+assert(drp.set_runtime_overrides({
+    film = {
+        vignette_enabled = true, vignette_intensity = 0.25,
+        grain_enabled = true, grain_intensity = 0.1,
+        dither_enabled = true,
+    },
+}))
+```
+
+After rendering, `drp.get_feature_diagnostics("film")` reports `enabled`
+when any switch is on and `available` when the feature supplied settings
+to this frame's HDR draw. Check `reason` if the effects are inactive.
+See [film effects](../drp/features/film/README.md) for all controls.
 
 ## Ambient occlusion
 

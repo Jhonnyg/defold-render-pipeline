@@ -135,6 +135,8 @@ function M.initialize()
 	if state.render_available then
 		state.predicate = render.predicate({ "drp_hdr_tonemap" })
 		state.constants = render.constant_buffer()
+		state.zero = vmath.vector4(0, 0, 0, 0)
+		state.no_noise = vmath.vector4(0, 1, 0, 0)
 	end
 end
 
@@ -179,6 +181,12 @@ function M.render_after_scene(context, pass)
 	local gain = bloom and bloom.intensity
 	constants.hdr_settings = bloom and vmath.vector4(state.exposure,
 		gain * bloom.tint_r, gain * bloom.tint_g, gain * bloom.tint_b) or vmath.vector4(state.exposure, 0, 0, 0)
+	-- Both presentation buffers persist. Reset the selected one on every
+	-- draw, including after a profile change or a switch to/from grading.
+	local film = pass.film
+	constants.film_vignette = film and film.vignette or state.zero
+	constants.film_center = film and film.center or state.zero
+	constants.film_noise = film and film.noise or state.no_noise
 	local scene = pass.resolved_color or state.target
 	local color = graphics.BUFFER_TYPE_COLOR0_BIT
 	render.enable_texture("texture0", scene, color)
@@ -240,6 +248,7 @@ function M.finalize()
 	state.render_available = false
 	state.failure = nil
 	state.predicate, state.constants = nil, nil
+	state.zero, state.no_noise = nil, nil
 end
 
 return M

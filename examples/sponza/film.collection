@@ -1,0 +1,9 @@
+name: "sponza_film"
+collection_instances {
+  id: "atrium"
+  collection: "/examples/sponza/sponza.collection"
+}
+instances {
+  id: "film"
+  prototype: "/examples/post_effects/film.go"
+}

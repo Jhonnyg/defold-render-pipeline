@@ -16,6 +16,7 @@ uniform fs_grading_uniforms
 };
 
 #include "/drp/features/hdr/tonemap.glsl"
+#include "/drp/features/film/film.glsl"
 #include "/drp/features/hdr/composite.glsl"
 #include "/drp/features/grading/grade.glsl"
 
@@ -52,6 +53,6 @@ void main()
         result = mix(result, lookupColor(result), amount);
     if (adjust && grading_settings.x < 1.0)
         result = mix(drp_linear_to_srgb(drp_aces_fitted(exposed)), result, grading_settings.x);
-    out_fragColor = vec4(result, 1.0);
+    out_fragColor = vec4(drp_film(result, var_texcoord0), 1.0);
 #endif
 }

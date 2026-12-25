@@ -69,8 +69,9 @@ can be open at a time.
 
 Tabs are generated from the renderer's included features and their property
 schemas. The default preset provides **AO**, **Clustered**, **HDR**,
-**Exposure**, **Bloom** and **Grading**. A custom pipeline shows its own set. Select a tab to edit
-that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
+**Exposure**, **Bloom**, **Grading** and **Film**. A custom pipeline shows
+its own set. Select a tab to edit that feature while the scene is running.
+Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
 exposes tile size, depth slices, and lights per cluster.
@@ -85,6 +86,12 @@ Choose **Basic** for temperature, tint, contrast and saturation or **Filter**
 for RGB gains. **Low**, **Mid** and **High** control the shadow, midtone and
 highlight colors. The footer shows the selected LUT dimensions or a fallback
 reason. Restoring Grading settings resets the controls in every group.
+
+**Film** has three groups with independent switches. Use **Vignette** to
+adjust edge darkening and its center. In **Grain**, turn off **Animate at
+24 fps** to inspect a fixed pattern. **Dither** adds a subtle, stable
+pattern to reduce 8-bit banding. Check the final scene with HDR enabled.
+Restoring Film settings resets all three groups.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

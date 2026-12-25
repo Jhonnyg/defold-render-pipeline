@@ -2,8 +2,8 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR, auto exposure, bloom and color grading. The compatibility preset
-omits clustered lighting.
+clustered lighting, HDR, auto exposure, bloom, color grading and film effects.
+The compatibility preset omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -67,6 +67,10 @@ The HDR pass adds the reconstructed glow before exposure and tone mapping.
 [Color grading](grading/README.md) supplies linear color controls and an
 optional display LUT to the same HDR draw. Register it after exposure and
 bloom so the composite sees the current frame's outputs.
+
+[Film](film/README.md) supplies vignette, grain and dithering settings to
+the selected HDR shader. In custom pipelines, register
+`require("drp.features.film.film")` after HDR and any grading feature.
 
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 
 // Compile the production GLSL curve as C++ to exercise highlight range and
@@ -36,6 +37,79 @@ float smoothstep(float lo, float hi, float x) {
 #include "../drp/features/bloom/filter.glsl"
 #include "../drp/features/exposure/exposure.glsl"
 #include "../drp/features/grading/grade.glsl"
+
+using uint = std::uint32_t;
+float fract(float x) { return x - std::floor(x); }
+#include "../drp/features/film/math.glsl"
+
+static void checkVignette() {
+    assert(drp_vignette(0.5f, 1, 0.5f, 0) == 1);
+    assert(drp_vignette(0.501f, 1, 0.5f, 0) == 0);
+    assert(drp_vignette(0.75f, 1, 0.5f, 1) == 0.5f);
+    for (float softness : {0.0f, 0.25f, 1.0f}) {
+        assert(drp_vignette(0, 0.75f, 0.5f, softness) == 1);
+        assert(drp_vignette(1, 0.75f, 0.5f, softness) == 0.25f);
+        float previous = 1;
+        for (int i = 0; i <= 256; ++i) {
+            const float distance = i / 256.0f;
+            assert(drp_vignette(distance, 0, 0.5f, softness) == 1);
+            const float gain = drp_vignette(distance, 0.75f, 0.5f, softness);
+            assert(gain >= 0.25f && gain <= previous);
+            if (softness == 0) assert(gain == 1 || gain == 0.25f);
+            previous = gain;
+        }
+    }
+}
+
+static void checkGrain() {
+    for (float y : {0.0f, 0.25f, 0.5f, 0.75f, 1.0f})
+        assert(drp_grain_response(y, 0) == 1);
+    assert(drp_grain_response(0, 1) == 0 && drp_grain_response(1, 1) == 0);
+    assert(drp_grain_response(0.5f, 1) == 1);
+    assert(drp_grain_response(0.25f, 1) == 0.75f);
+    assert(drp_grain_response(0.75f, 0.5f) == 0.875f);
+
+    const uint size = 256;
+    const double count = size * size;
+    double sum = 0, squares = 0, horizontal = 0, vertical = 0, temporal = 0;
+    int tails = 0;
+    for (uint y = 0; y < size; ++y) {
+        for (uint x = 0; x < size; ++x) {
+            const float noise = drp_grain_sample(x, y, 17);
+            assert(noise >= -1 && noise <= 1 && noise == drp_grain_sample(x, y, 17));
+            sum += noise;
+            squares += noise * noise;
+            if (std::abs(noise) > 0.5f) ++tails;
+            horizontal += noise * drp_grain_sample(x + 1, y, 17);
+            vertical += noise * drp_grain_sample(x, y + 1, 17);
+            temporal += noise * drp_grain_sample(x, y, 18);
+        }
+    }
+    // A centered triangular distribution has variance 1/6 and 25% of samples outside ±0.5.
+    assert(std::abs(sum / count) < 0.01);
+    assert(std::abs(squares / count - 1.0 / 6) < 0.01);
+    assert(std::abs(tails / count - 0.25) < 0.01);
+    assert(std::abs(horizontal / count) < 0.005 && std::abs(vertical / count) < 0.005);
+    assert(std::abs(temporal / count) < 0.005);
+}
+
+static void checkDither() {
+    // A quarter-code ramp should survive 8-bit rounding in the mean of each column.
+    double sum = 0;
+    for (int x = 0; x < 256; ++x) {
+        const float input = 32 + x * 0.25f;
+        double quantized = 0;
+        for (int y = 0; y < 256; ++y) {
+            const float offset = drp_dither(x, y);
+            assert(std::abs(offset) <= 0.5f / 255);
+            assert(offset == drp_dither(x, y));
+            sum += offset * 255;
+            quantized += std::floor(input + offset * 255 + 0.5f);
+        }
+        assert(std::abs(quantized / 256 - input) < 0.04);
+    }
+    assert(std::abs(sum / (256 * 256)) < 0.002);
+}
 
 static void checkColor(vec3 actual, vec3 expected) {
     assert(std::abs(actual.x - expected.x) < 1e-5f);
@@ -154,6 +228,9 @@ int main() {
     checkExposure();
     checkGrading();
     checkLutCoordinates();
+    checkVignette();
+    checkGrain();
+    checkDither();
     assert(drp_tonemap(vec3(0), 0).x == 0);
     assert(drp_tonemap(vec3(-1), 0).x == 0);
     assert(std::abs(drp_linear_to_srgb(vec3(0.0031308f)).x - 0.04044994f) < 1e-6f);

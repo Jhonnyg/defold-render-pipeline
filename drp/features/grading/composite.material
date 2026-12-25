@@ -4,6 +4,9 @@ vertex_program: "/drp/features/hdr/fullscreen.vp"
 fragment_program: "/drp/features/grading/composite.fp"
 vertex_space: VERTEX_SPACE_LOCAL
 fragment_constants { name: "hdr_settings" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_vignette" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_center" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_noise" type: CONSTANT_TYPE_USER }
 fragment_constants { name: "grading_settings" type: CONSTANT_TYPE_USER }
 fragment_constants { name: "grading_balance" type: CONSTANT_TYPE_USER }
 fragment_constants { name: "grading_shadows" type: CONSTANT_TYPE_USER }

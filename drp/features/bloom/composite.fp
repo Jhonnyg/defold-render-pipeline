@@ -10,6 +10,7 @@ uniform fs_tonemap_uniforms
 };
 
 #include "/drp/features/hdr/tonemap.glsl"
+#include "/drp/features/film/film.glsl"
 
 void main()
 {
@@ -18,6 +19,7 @@ void main()
 #else
     vec3 scene = texture(texture0, var_texcoord0).rgb;
     vec3 glow = texture(bloom_color, var_texcoord0).rgb;
-    out_fragColor = vec4(drp_tonemap(scene + glow * hdr_settings.yzw, hdr_settings.x), 1.0);
+    vec3 display = drp_tonemap(scene + glow * hdr_settings.yzw, hdr_settings.x);
+    out_fragColor = vec4(drp_film(display, var_texcoord0), 1.0);
 #endif
 }

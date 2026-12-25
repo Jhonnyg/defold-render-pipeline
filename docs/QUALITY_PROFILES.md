@@ -158,6 +158,14 @@ with HDR active. `grading.strength` controls the entire grade and
 Both default to 1. The other controls default to a neutral transform.
 See [color grading and LUTs](../drp/features/grading/README.md).
 
+## Film settings
+
+The switches `film.vignette_enabled`, `film.grain_enabled` and
+`film.dither_enabled` default to off in every profile. With HDR active,
+enable any combination. For example, set `film_dither_enabled = 1` under `[drp]` in
+`game.project` to reduce banding without adding animated grain.
+See [film effects](../drp/features/film/README.md) for defaults and ranges.
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

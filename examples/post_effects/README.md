@@ -1,4 +1,4 @@
-# Helios · Bloom, auto exposure and color grading
+# Helios · Post-processing examples
 
 The fixed camera looks into a gallery of emissive rings, strips and fine
 markers. The scene uses stock glTF materials with
@@ -80,3 +80,28 @@ strength, or **H** to hide the hints. Helios retains **1** / **2** for bloom.
 To start with a specific LUT, pass `--config=grading_demo.look=cyan` to the
 engine. The choices are `none`, `amber`, `cyan` and `identity`. Add
 `--config=grading_demo.hide_hud=1` for screenshots.
+
+## Film effects
+
+Choose the fixed Helios camera to inspect the edges of the frame or move
+around Sponza to see grain on different surfaces.
+
+```sh
+java -jar "$BOB" --settings examples/post_effects/film.settings resolve build
+java -jar "$BOB" --settings examples/sponza/film.settings resolve build
+```
+
+Both scenes start with vignette, film grain, dithering and bloom enabled.
+Automatic exposure and color grading start off.
+
+| Key | Film effects |
+| --- | --- |
+| **3** | Disable all three effects. |
+| **4** | Vignette only. Compare the corners with the center. |
+| **5** | Grain only. Look at the smooth sphere or a shaded wall. |
+| **6** | Dithering only. Check smooth gradients at native resolution. |
+| **R** | Enable all three effects. |
+
+**F1** opens the Film controls. The shortcuts preserve slider adjustments
+and leave bloom unchanged. Helios retains **1** / **2** for bloom.
+Press **H** to toggle the hints or start with `--config=film_demo.hide_hud=1`.

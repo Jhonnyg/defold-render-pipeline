@@ -40,9 +40,11 @@ transparent draws for both lighting paths.
    scene. Register a full-resolution color resolve before effects that read
    its output. Auto exposure and bloom each sample `pass.resolved_color`
    when present, otherwise the original scene target. Grading then prepares
-   the composite constants and validates its optional lookup texture.
+   the composite constants and validates its optional lookup texture. Film
+   supplies the vignette, grain and dither settings for presentation.
 10. Call `render_after_scene(context, pass)`. HDR presents once if its target
-    was selected and the scene was rendered.
+    was selected and the scene was rendered. HDR writes film constants on
+    each draw, using neutral values when `pass.film` is absent.
 11. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
@@ -88,6 +90,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `exposure` | `nil` | Current frame's automatic EV target and composite predicate. |
 | `bloom` | `nil` | Current frame's glow target, tint, intensity and composite predicate. |
 | `grading` | `nil` | Grading constants, composite predicate and optional borrowed LUT texture handle. |
+| `film` | `nil` | Vignette, center and noise vectors for the selected HDR shader. |
 | `display_target` | `nil` | Optional destination for the display conversion. Defaults to the window. |
 | `display_ready` | `nil` | HDR marks this true once it has drawn the display conversion. |
 

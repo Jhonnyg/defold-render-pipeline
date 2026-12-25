@@ -5,6 +5,7 @@ local hdr = require("drp.features.hdr.hdr")
 local exposure = require("drp.features.exposure.exposure")
 local bloom = require("drp.features.bloom.bloom")
 local grading = require("drp.features.grading.grading")
+local film = require("drp.features.film.film")
 local config = require("drp.internal.config")
 
 local M = {}
@@ -17,11 +18,12 @@ function M.default()
 	features[#features + 1] = exposure
 	features[#features + 1] = bloom
 	features[#features + 1] = grading
+	features[#features + 1] = film
 	return features
 end
 
 function M.compatibility()
-	return { gtao, hdr, exposure, bloom, grading }
+	return { gtao, hdr, exposure, bloom, grading, film }
 end
 
 return M

@@ -1,0 +1,30 @@
+[bootstrap]
+main_collection = /examples/post_effects/film.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[drp]
+default_profile = medium
+bloom_enabled = 1
+bloom_quality = high
+bloom_intensity = 0.15
+bloom_threshold = 1.0
+exposure_enabled = 0
+grading_enabled = 0
+film_vignette_enabled = 1
+film_grain_enabled = 1
+film_dither_enabled = 1
+film_vignette_intensity = 0.56
+film_grain_intensity = 0.32
+film_grain_size = 1.35
+
+[drp_debug]
+start_feature = film
+start_hidden = 1

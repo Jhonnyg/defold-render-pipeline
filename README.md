@@ -1,8 +1,8 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping, bloom, color grading and one-bounce diffuse
-global illumination to Defold. Surface GI combines a static surface bake
+materials, ambient occlusion, HDR tone mapping, bloom, color grading, film effects
+and one-bounce diffuse global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
 ## Try Surface GI
@@ -150,6 +150,12 @@ Try [color grading and LUTs](drp/features/grading/README.md) with
 LUT, **4** for Amber, **5** for Cyan or **6** for Identity. Press **F1**
 to adjust white balance, contrast, saturation, filter color and tonal ranges.
 
+Try [vignette, film grain and dithering](drp/features/film/README.md) with
+`--settings examples/post_effects/film.settings` or
+`--settings examples/sponza/film.settings`. Press **3** to switch them off,
+**4** for vignette, **5** for grain, **6** for dithering or **R** for all
+three. Each effect is optional and uses the existing HDR presentation pass.
+
 ## Debug views
 
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
@@ -160,7 +166,8 @@ highlights and the reconstructed glow.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, exposure, bloom, grading and clustered lighting. Control
+checkboxes, sliders, and choices for AO, HDR, exposure, bloom, grading, film
+effects and clustered lighting. Control
 edits update runtime overrides; per-control and per-feature resets restore the
 profile's settings without clearing unrelated overrides.
 
@@ -244,7 +251,8 @@ engine glTF-based clustered shading, transparent ordering, and runtime
 compatibility overrides are active. Automatically assigning a clustered
 material from imported material metadata still needs an editor/build-pipeline
 integration. HDR scene rendering supports manual or automatic exposure,
-bloom, color grading, ACES-style tone mapping and display LUTs. GTAO supplies a linear-depth prepass,
+bloom, color grading, ACES-style tone mapping, display LUTs, vignette, film
+grain and 8-bit output dithering. GTAO supplies a linear-depth prepass,
 analytic horizon integration, spatial filtering and indirect-light visibility,
 independently of HDR and shadows. Surface GI provides shadows for
 the first directional light and first spotlight. See the
