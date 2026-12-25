@@ -14,7 +14,7 @@ uniform GiProbeSky { vec4 gi_probe_sky; vec4 gi_probe_range; };
 vec3 outgoing(uint id)
 {
     if (id >= graph[1]) return vec3(0.0);
-    return light_data[gi_centers()+id].rgb;
+    return light_data[gi_outgoing_base()+id].rgb;
 }
 
 // Each word combines a patch index and its multiplicity in the original
@@ -67,7 +67,7 @@ void main()
         if (probe >= count) return;
         start = base + GI_PROBE_HEADER + (probe+1u)*GI_PROBE_META + id*GI_PROBE_PAIRS;
         counts = gi_probe_counts(base,count);
-        outputBase = gi_glossy();
+        outputBase = gi_faces_base();
     }
     if (!polished || (flags & GI_WEIGHTED_HITS) == 0u) {
         for (uint i = 0u; i < GI_PROBE_PAIRS; ++i) {
@@ -95,7 +95,7 @@ void main()
                     packedSource = uintBitsToFloat(packUnorm4x8(bytes));
                 }
             }
-            light_data[gi_glossy()+texels+id] = vec4(gi_decode_rgb(uintBitsToFloat(rgb)),packedSource);
+            light_data[gi_faces_base()+texels+id] = vec4(gi_decode_rgb(uintBitsToFloat(rgb)),packedSource);
         }
     }
     // Keep sky coverage in the existing alpha channel so a rough receiver

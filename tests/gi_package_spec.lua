@@ -76,12 +76,12 @@ local function verify(prebound, mask, directional, transport)
 	local bytes, graph, samples = fixture(prebound, mask, nil, nil, directional, transport)
 	resource, allocations = bytes, 0
 	local data = reader.load(path)
-	assert(data.directions == (directional == true))
+	if directional then graph = graph:sub(1, -1-256*n) end
 	assert(data.n == n and data.receivers == 1 and data.groups == 1 and data.rows == 1)
 	assert(data.binding_tag == (prebound and 42 or 0))
 	assert(data.shadow_scale == 1/256 and not data.edge_hints)
 	assert(live[data.buffers[6]].data == graph and live[data.buffers[7]].data == samples)
-	local scratch = 16*(5*n + 2 + 8*29)
+	local scratch = 16*(3*n + 2 + 8*29)
 	local compact = 4*(n + 2)
 	assert(live[data.buffers[8]].size == scratch and live[data.buffers[9]].size == compact)
 	assert(not data.snapshot_bytes and live[data.buffers[9]].data == string.rep("\0", 8))
@@ -108,7 +108,7 @@ do
 		[34] = 0x00010000, [35] = 0x38000000,
 		[162] = 0x3c000000, [290] = 0xffffffff,
 	}, nil, false, true)
-	local data = reader.load(path, nil, nil, false, false, true, true)
+	local data = reader.load(path, nil, nil, false, true, true)
 	assert(data.link_slots == 3)
 	-- Three links share two words even if the group size is odd.
 	assert(selection.bytes(data, false) == 4*(2+2+2+2+8*3))
@@ -117,15 +117,15 @@ do
 	-- Never underestimate the space needed by a non-canonical row.
 	for _, tail in ipairs({ 0x0000ffff, 0x00010000, 0x3c000000 }) do
 		resource = fixture(true, 0, { [34] = 0x38000000, [161] = tail })
-		data = reader.load(path, nil, nil, false, false, true, true)
+		data = reader.load(path, nil, nil, false, true, true)
 		assert(data.link_slots == 128)
 		reader.release(data)
 	end
 	resource = fixture(true, 0)
-	data = reader.load(path, nil, nil, false, false, true, true)
+	data = reader.load(path, nil, nil, false, true, true)
 	assert(data.link_slots == 0 and selection.bytes(data, false) == 4*(2+2+1+8*2))
 	reader.release(data)
-	data = reader.load(path, nil, nil, false, false, true)
+	data = reader.load(path, nil, nil, false, true)
 	assert(data.link_slots == nil)
 	reader.release(data)
 end
@@ -193,7 +193,7 @@ fail_update = nil
 -- The optional light snapshot sits beyond every legal compaction id.
 for _, limit in ipairs({ 4112, 4111 }) do
 	resource, allocations = good, 0
-	local data = reader.load(path, { max_storage_buffer_range = limit }, nil, false, false, true)
+	local data = reader.load(path, { max_storage_buffer_range = limit }, nil, false, true)
 	local extra = limit == 4112 and 4100 or 0
 	assert((data.snapshot_bytes or 0) == extra)
 	local buffer = live[data.buffers[9]]
@@ -209,6 +209,8 @@ for _, directional in ipairs({false, true}) do
 	local bytes, graph, samples = fixture(false, 65535, nil, nil, directional)
 	resource, allocations, probes = bytes, 0, capture
 	local data = reader.load(path, {}, "/test.rpb")
+	if directional then graph = graph:sub(1, -257) end
+	assert(data.probe_bytes == #capture)
 	assert(data.probes == 1 and live[data.buffers[6]].data == graph .. capture)
 	assert(live[data.buffers[7]].data == samples)
 	reader.release(data)
@@ -225,33 +227,12 @@ reject_probe(header, "invalid reflection probe length")
 reject_probe("RPB1" .. word(9) .. word(64) .. word(3), "unsupported reflection probe layout")
 reject_probe(capture, "reflection probes exceed device buffer limit", #capture)
 
--- RPL1 indices are tied to the exact bake. A tiny graph needs extra
--- output scratch, whereas larger graphs reuse the glossy array as-is.
+-- RPL1 indices are tied to the exact bake. Scratch holds one outgoing
+-- radiance per patch plus the exact number of relit texels.
 resource, allocations, probes = good, 0, nil
 local plain = reader.load(path)
 local tag, scratch, plain_bytes = plain.bake_tag, live[plain.buffers[8]].size, plain.bytes
 reader.release(plain)
--- Diffuse-only startup skips the two reflection vectors per patch.
--- Growing the buffer must be atomic, including when allocation fails.
-allocations = 0
-local deferred = reader.load(path, nil, nil, true)
-local old = deferred.buffers[8]
-assert(live[old].size == scratch-32 and deferred.bytes == plain_bytes-32)
-local create = package.loaded["drp.internal.native"].create_storage_buffer
-package.loaded["drp.internal.native"].create_storage_buffer = function() error("native failure") end
-local ok, reason = reader.enable_reflections(deferred)
-assert(not ok and reason:find("native failure") and live[old])
-package.loaded["drp.internal.native"].create_storage_buffer = create
-fail_at = 5
-assert(not reader.enable_reflections(deferred))
-assert(deferred.buffers[8] == old and live[old] and deferred.deferred_scratch == scratch)
-fail_at = nil
-assert(reader.enable_reflections(deferred))
-assert(not live[old] and live[deferred.buffers[8]].size == scratch and deferred.bytes == plain_bytes)
-assert(reader.enable_reflections(deferred) and allocations == 6)
-reader.release(deferred)
-assert(not next(live))
-
 local texels = 3*6*18*18
 local indices = string.rep("\255", 4*(384 + 16 + texels*32))
 local relight_header = "RPL1" .. word(1) .. word(16)
@@ -261,9 +242,9 @@ reject_probe("RPL1" .. word(1) .. word(64) .. word(tag), "unsupported reflection
 probes = relight_header .. word(tag) .. indices
 local relit = reader.load(path, {}, "/test.rpb")
 assert(relit.probe_texels == texels and relit.probes == 1 and not relit.probe_has_sky)
-local extra = 16*(texels-1)
+local extra = 16*(texels+1)
 assert(live[relit.buffers[8]].size == scratch + extra)
-assert(relit.bytes == plain_bytes + extra + #probes)
+assert(relit.probe_bytes == extra + #probes and relit.bytes == plain_bytes + relit.probe_bytes)
 reader.release(relit)
 assert(not next(live))
 
@@ -293,8 +274,8 @@ probes = glow_header .. counts .. colors
 relit = reader.load(path, {}, "/test.rpb")
 assert(relit.probe_texels == texels and relit.probe_has_sky and relit.probe_emission)
 assert(live[relit.buffers[6]].data:sub(-#probes) == probes)
-assert(live[relit.buffers[8]].size == scratch + 16*(2*texels-1))
-assert(relit.bytes == plain_bytes + 16*(2*texels-1) + #probes)
+assert(live[relit.buffers[8]].size == scratch + 16*(2*texels+1))
+assert(relit.bytes == plain_bytes + 16*(2*texels+1) + #probes)
 reader.release(relit)
 assert(not next(live))
 
@@ -315,7 +296,7 @@ for _, glow in ipairs({false, true}) do
 	relit = reader.load(path, {}, "/test.rpb")
 	assert(relit.probe_texels == texels and relit.probe_has_sky and relit.probe_depth)
 	assert(relit.probe_emission == glow and live[relit.buffers[6]].data:sub(-#probes) == probes)
-	local extra_depth = 16*((glow and 2 or 1)*texels-1)
+	local extra_depth = 16*((glow and 2 or 1)*texels+1)
 	assert(live[relit.buffers[8]].size == scratch + extra_depth)
 	assert(relit.bytes == plain_bytes + extra_depth + #probes)
 	reader.release(relit)
@@ -333,7 +314,7 @@ do
 			..counts:rep(n)..word(0)..distance:rep(n)
 	end
 	probes = boxes(2, 0x3e800000)
-	local selected = reader.load(path, nil, "/test.rpb", false, true)
+	local selected = reader.load(path, nil, "/test.rpb", true)
 	assert(selected.selection_offset == #probes/4 and selected.selection_cells == 126*126)
 	local grid = live[selected.buffers[6]].data:sub(-selected.selection_words*4)
 	assert(#grid == 16+128*128*8 and grid:sub(17,24) == word(0):rep(2))
@@ -342,7 +323,7 @@ do
 	reader.release(selected)
 	for _, test in ipairs({{probes,#probes+4096}, {boxes(3,0x3e800000)}, {boxes(1,0x7f800000)}}) do
 		probes = test[1]
-		local fallback = reader.load(path, {max_storage_buffer_range=test[2]}, "/test.rpb", false, true)
+		local fallback = reader.load(path, {max_storage_buffer_range=test[2]}, "/test.rpb", true)
 		assert(not fallback.selection_offset and fallback.probe_depth)
 		reader.release(fallback)
 	end
@@ -388,7 +369,7 @@ do
 			probes = body .. sky .. radiance
 			relit = reader.load(path, {}, "/test.rpb")
 			assert(relit.probe_texels == texels+sharp and relit.probe_emission == glow)
-			local extra_bytes = 16*((glow and 2 or 1)*texels+sharp-1)
+			local extra_bytes = 16*((glow and 2 or 1)*texels+sharp+1)
 			assert(live[relit.buffers[8]].size == scratch + extra_bytes)
 			assert(relit.bytes == plain_bytes + extra_bytes + #probes - 8)
 			reader.release(relit)
@@ -419,7 +400,7 @@ do
 			.. sky .. (glow and word(0):rep(n) or "") .. word(0) .. word(1):rep(n) .. ref
 		relit = reader.load(path, {}, "/test.rpb")
 		assert(relit.probe_texels == texels+n and relit.polished_side == 32 and relit.probe_emission == glow)
-		assert(relit.bytes == plain_bytes + 16*((glow and 2 or 1)*texels+n-1) + #probes - 8)
+		assert(relit.bytes == plain_bytes + 16*((glow and 2 or 1)*texels+n+1) + #probes - 8)
 		reader.release(relit)
 		assert(not next(live))
 	end

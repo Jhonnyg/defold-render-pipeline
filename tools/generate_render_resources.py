@@ -20,52 +20,42 @@ def variants():
     yield DRP / "materials/clustered_moving.material", opaque_actor.replace(
         "drp_clustered_opaque", "drp_clustered_moving").replace("drp_cluster_opaque", "drp_cluster_moving")
 
-    # Conventional model receivers use the engine's light list directly.
-    # Only the clustered materials need the cluster_* constants.
-    opaque = (GI / "opaque.material").read_text()
-    model = "".join(line for line in opaque.splitlines(keepends=True)
-                    if not line.startswith('fragment_constants { name: "cluster_'))
-    for family in ("opaque", "mask", "model"):
-        for adaptive in (False, True):
-            name = ("adaptive_" if adaptive else "") + family
-            material = model if family == "model" else opaque
-            material = material.replace("drp_gi_opaque", f"drp_gi_{name}")
-            material = material.replace("/opaque.fp", f"/{name}.fp")
-            if adaptive:
-                material = material.replace("/receiver.vp", "/adaptive.vp")
-            if name != "opaque":
-                yield GI / f"{name}.material", material
-            if adaptive:
-                yield from probe_variants(material, name, family)
-
-    # The existing edge threshold of zero disables adaptive interpolation.
-    # This lets the probe path share one variant for either receiver setting.
-    yield GI / "probe.vp", probe_shader("adaptive.vp")
-    yield GI / "probe_skinned.vp", probe_shader("receiver_skinned.vp", skinned=True)
-    yield from probe_variants((GI / "receiver_skinned.material").read_text(),
-                              "receiver_skinned", "skinned")
+    # The probe materials and shaders are the source templates. Static
+    # and skinned receivers share the conventional glTF fragment program.
+    opaque = (GI / "probe_opaque.material").read_text()
+    for family in ("opaque", "mask", "model", "skinned"):
+        if family == "skinned":
+            material = (GI / "probe_skinned.material").read_text()
+        else:
+            material = opaque.replace("probe_opaque", f"probe_{family}")
+            if family == "model":
+                material = "".join(line for line in material.splitlines(keepends=True)
+                                   if not line.startswith('fragment_constants { name: "cluster_'))
+            if family != "opaque":
+                yield GI / f"probe_{family}.material", material
+        yield from probe_variants(material, family)
 
 
-def probe_variants(material, name, family):
+def probe_variants(material, family):
     # All variants share the probe vertex layout. Atlas-only shaders drop
     # the manual sampling path. The half-rate variants defer broad lobes.
-    for variant in ("diffuse", "probe", "hybrid", "atlas", "rough", "half_probe"):
+    for variant in ("diffuse", "hybrid", "atlas", "rough", "half_probe"):
         stem = f"{variant}_{family}"
-        yield GI / f"{stem}.material", probe_material(material, name, family, variant)
+        yield GI / f"{stem}.material", probe_material(material, family, variant)
         if family != "skinned":
-            yield GI / f"{stem}.fp", probe_shader(f"{name}.fp", variant=variant)
+            yield GI / f"{stem}.fp", probe_shader(f"probe_{family}.fp", variant=variant)
         # Only the two half-rate capture layouts need these specializations.
         # Conventional and skinned models retain the full ownership gather.
         if family in ("opaque", "mask") and variant in ("rough", "half_probe"):
             for effect in ("bounce", "block", "local"):
                 specialized = f"{variant}_{effect}_{family}"
-                base = probe_material(material, name, family, variant)
+                base = probe_material(material, family, variant)
                 yield GI / f"{specialized}.material", base.replace(stem, specialized)
-                yield GI / f"{specialized}.fp", probe_shader(f"{name}.fp", variant=variant, effect=effect)
+                yield GI / f"{specialized}.fp", probe_shader(f"probe_{family}.fp", variant=variant, effect=effect)
 
 
-def probe_shader(source, skinned=False, variant="probe", effect="full"):
-    defines = "#define GI_PROBE_RECEIVER\n"
+def probe_shader(source, variant, effect="full"):
+    defines = ""
     if effect in ("block", "local"):
         defines += "#define GI_SKIP_BOUNCE\n"
     if effect in ("bounce", "local"):
@@ -80,29 +70,22 @@ def probe_shader(source, skinned=False, variant="probe", effect="full"):
         defines += "#define GI_DEFER_ROUGH\n"
     if variant in ("hybrid", "rough", "half_probe"):
         defines += "#define GI_HALF_SSR\n"
-    if skinned:
-        defines += "#define GI_ADAPTIVE\n"
     return (GI / source).read_text().replace("#version 430\n", "#version 430\n" + defines, 1)
 
 
-def probe_material(source, name, family, variant):
-    unused = ("gi_vertex_gains", "gi_vertex_gloss", "gi_screen", "gi_source", "gi_hits")
+def probe_material(source, family, variant):
+    unused = ()
     if variant in ("hybrid", "rough", "half_probe"):
-        unused += ("drp_output_settings",)
+        unused = ("drp_output_settings",)
     if variant == "diffuse":
-        unused += ("gi_gloss",)
+        unused = ("gi_gloss", "gi_probe_sky", "gi_depth_options", "gi_atlas")
     material = "".join(line for line in source.splitlines(keepends=True)
                        if not any(f'name: "{key}"' in line for key in unused))
-    material = material.replace(f"drp_gi_{name}", f"drp_gi_{variant}_{family}")
-    if variant != "diffuse":
-        material += 'fragment_constants { name: "gi_probe_sky" type: CONSTANT_TYPE_USER }\n'
-        material += 'fragment_constants { name: "gi_depth_options" type: CONSTANT_TYPE_USER }\n'
-        material += ('samplers { name: "gi_atlas" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE '
-                     'filter_min: FILTER_MODE_MIN_LINEAR filter_mag: FILTER_MODE_MAG_LINEAR }\n')
-    material = material.replace("/adaptive.vp", "/probe.vp").replace("/receiver_skinned.vp", "/probe_skinned.vp")
+    material = material.replace(f"probe_{family}", f"{variant}_{family}")
     if family == "skinned":
-        return material.replace("/model.fp", f"/{variant}_model.fp")
-    return material.replace(f"/{name}.fp", f"/{variant}_{family}.fp")
+        material = material.replace("/probe_model.fp", f"/{variant}_model.fp")
+        material = material.replace(f"/{variant}_skinned.vp", "/probe_skinned.vp")
+    return material
 
 
 def main():

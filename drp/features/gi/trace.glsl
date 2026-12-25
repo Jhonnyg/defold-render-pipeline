@@ -1,11 +1,10 @@
-#ifndef GI_PROBE_RECEIVER
 #ifndef GI_CAPTURE_DEPTH
 uniform sampler2D gi_source;
 float gi_view_depth_at(vec2 uv) { return textureLod(gi_source,uv,0.0).a; }
 #endif
 // YZ give the full-resolution pixel size and W the camera near plane.
 // In the half-resolution passes, X selects HDR (negative), LDR (zero)
-// or the diagnostic display gain (positive). The older path uses pass IDs.
+// or the diagnostic display gain (positive).
 uniform GiScreen { vec4 gi_screen; };
 vec2 gi_project(vec3 p)
 {
@@ -76,4 +75,3 @@ float gi_trace(vec3 p, vec3 ray, out vec2 uv, out float travel)
 {
     return gi_trace_layer(p,ray,uv,travel,false);
 }
-#endif

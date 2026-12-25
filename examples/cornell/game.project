@@ -4,7 +4,7 @@ render = /drp/drp.renderc
 
 [drp]
 default_profile = medium
-gi_filter = 1
+gi_profile = standard
 draw_gui = 1
 
 [graphics]

@@ -113,7 +113,7 @@ local function probe_material(pass, family)
 		family = pass.gi_receiver_effect .. "_" .. family
 	end
 	if pass.gi_probe_half then return "drp_gi_half_probe_" .. family end
-	if pass.gi_rough_resolution then return "drp_gi_rough_" .. family end
+	if pass.gi_rough then return "drp_gi_rough_" .. family end
 	if pass.gi_hybrid then return "drp_gi_hybrid_" .. family end
 	if pass.gi_diffuse_only then return "drp_gi_diffuse_" .. family end
 	if pass.gi_atlas_only then return "drp_gi_atlas_" .. family end
@@ -126,8 +126,7 @@ local function draw_models(pass)
 	local material
 	if pass.surface_gi then
 		material = pass.gi_volume_models and "drp_gi_volume_model"
-			or pass.gi_probe_receiver and probe_material(pass, "model")
-			or (pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model")
+			or probe_material(pass, "model")
 	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end
@@ -154,11 +153,8 @@ local function draw_scene(context, pass, opaque_only)
 	local clustered = pass.lighting_path == "clustered"
 	local opaque_material = not clustered and "drp_compat_opaque" or nil
 	local mask_material = not clustered and "drp_compat_mask" or nil
-	if pass.surface_gi and pass.gi_probe_receiver then
+	if pass.surface_gi then
 		opaque_material, mask_material = probe_material(pass, "opaque"), probe_material(pass, "mask")
-	elseif pass.surface_gi then
-		opaque_material = pass.gi_adaptive and "drp_gi_adaptive_opaque" or "drp_gi_opaque"
-		mask_material = pass.gi_adaptive and "drp_gi_adaptive_mask" or "drp_gi_mask"
 	end
 	local transparent_material = not clustered and "drp_compat_transparent" or nil
 
@@ -176,8 +172,8 @@ local function draw_scene(context, pass, opaque_only)
 		pass.gi_hybrid.background(context)
 	end
 	draw_surface(pass, state.moving, opaque_material, render.SORT_FRONT_TO_BACK)
-	local skinned = pass.gi_probe_receiver and probe_material(pass, "skinned") or "drp_gi_receiver_skinned"
-	draw_surface(pass, state.skinned, pass.surface_gi and skinned or nil, render.SORT_FRONT_TO_BACK)
+	local skinned = pass.surface_gi and probe_material(pass, "skinned")
+	draw_surface(pass, state.skinned, skinned, render.SORT_FRONT_TO_BACK)
 	if clustered and not pass.gi_background then
 		draw_models(pass)
 	end

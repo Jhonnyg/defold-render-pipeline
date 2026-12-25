@@ -1,7 +1,7 @@
 # Relightable reflection probes
 
 This experiment uses the static shape of a room and lets its light change.
-For the playable example see [Gallery](../../examples/gallery/README.md#relight-the-boxes-as-the-sun-moves).
+For the playable example see [Gallery](../../examples/gallery/README.md#compare-reflections).
 The existing DGI4 or DGI5 bake stays unchanged.
 
 ## Bake a test scene
@@ -15,7 +15,7 @@ actors and objects outside the static GI bake from the export.
     blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
         --python tools/reflections/bake.py -- scene.glb scene.giz probes.txt scene.rpl
 
-The [layout](../../examples/gallery/gallery/probes.txt) starts with an
+The [sample layout](gallery.txt) starts with an
 optional sun line, ignored here, followed by a count and up to eight records.
 
     probes 1
@@ -23,7 +23,7 @@ optional sun line, ignored here, followed by a count and up to eight records.
     box -4 0 -5 4 4 5
     influence -5 5 -6 6 1 1
 
-The first number is the layout mask (1 for room, 2 for local, 3 for both).
+Use layout mask 2 or 3. DRP samples local boxes, so it skips room-only records (mask 1).
 The next three are the eye position. Give the projection box as minimum XYZ
 and maximum XYZ. Influence uses minimum and maximum X, minimum and maximum Z,
 then the two edge fade distances. Use overlaps to blend neighboring captures.
@@ -34,8 +34,9 @@ the segment between the hit and sample against the mesh. Unsupported hits
 stay black. Only rays that escape the mesh see the sky.
 
 Add the .rpl alongside the .giz in the project's custom resources, set
-drp.gi_probe_path to the .rpl resource, enable drp.gi_specular and use
-drp.gi_reconstruction 5. For the same lighting groups a camera turn alone
+`drp.gi_probe_path` to the .rpl resource and choose `drp.gi_reflections = probes`.
+Choose **Hybrid** in **F1 → Surface GI** to add screen-space reflections.
+For the same lighting groups a camera turn alone
 does not require a new capture. Editing the geometry or layout or rebaking
 the .giz requires regenerating the sidecar.
 
@@ -59,7 +60,7 @@ surface transfer bake stay unchanged. The atlas size and probe count
 stay fixed, but the number of unique patch hits can change the file
 and buffer sizes. Omit the option for exact control of capture points.
 This only considers static materials. It cannot anticipate moving
-reflectors or a runtime roughness override.
+reflectors or material swaps.
 
 ### Extend coverage beyond the local boxes
 
@@ -138,11 +139,10 @@ even between capture rays. It checks which samples the probe can see and
 weights each one by its apparent area. Three roughness levels use the same
 GGX filter as reflected patch light.
 
-Use the **Reflected emission** slider or set `drp.gi_probe_emission` to
-scale all captured emitters together. The default is 1. Set it to 0 to
-compare the same bake without them. The sky and lamp groups remain
-independent. If a lamp switch also turns off every glowing mesh, include
-`probe_emission = 0` in the same `gi_lighting` message.
+Send `msg.post("@render:", "gi_lighting", { probe_emission = 0 })`
+to compare with the captured emitters off. This message replaces the
+previous lighting override, so include any active group gains. The
+default gain for reflected emission is 1.
 
 This affects reflections only. The visibility, colors and texture patterns
 come from the static mesh. Regenerate the .rpl after changing them. The
@@ -152,7 +152,7 @@ geometry assumption as other probe rays.
 
 ## Check rough surfaces
 
-In modes 4 and 5 the shader uses the lighting at the receiver for broad
+The probe shader uses the lighting at the receiver for broad
 reflections. This keeps light from a distant part of the box from dominating
 nearby rough paving. It still uses the box for sharp detail and sky visibility.
 Run with `--config=drp.gi_probe_local=0` to turn off this approximation.
@@ -160,24 +160,15 @@ The switch works with existing RPL2 files. No extra probes or rebake are needed.
 
 ## Check depth correction
 
-Regenerate the .rpl with the current script to include depth. With box
-projection (modes 4, 5 and 9), change **Probe depth mode** in the GI panel
-or pass one of these settings when starting the example.
-
-| Setting | What to look for |
-|---|---|
-| `--config=drp.gi_probe_depth=0` | Original box projection, useful as a control |
-| `--config=drp.gi_probe_depth=1` | Correct the reflected direction and the apparent size of glowing meshes |
-| `--config=drp.gi_probe_depth=2` | Also favor probes with a clear view and attenuate blocked emitters |
-| `--config=drp.gi_probe_depth=3` | Correct narrow reflections and use compact emitter distances for all roughness levels (default) |
+Bake the .rpl with depth. Narrow reflections use the captured hit range
+to refine the box projection. Wide lobes use the box and a separate
+distance estimate for glowing surfaces.
 
 Depth comes from the same first-hit rays used to build the reflection.
 It includes geometry that has no matching patch. The baker keeps the mean
 and mean square of inverse range over each 4×4 block. Wide variation often
 means a silhouette or a sky opening. The shader reduces the correction
-there. The visibility estimate uses the same depth data at the receiver
-and along the reflected path. When every probe has poor support, the
-shader falls back to the corrected reflection to avoid black patches.
+there.
 
 For polished levels, the shader checks the spread of captured depths
 and how far the estimated hit lies along and across the reflected ray.
@@ -195,7 +186,6 @@ Glowing meshes also have their own direction and range estimate. Their
 apparent area changes with distance. Where several lights contribute from
 different directions, the shader trusts that estimate less. Depth is
 static and can miss thin blockers or geometry hidden behind the first hit.
-The cube modes and bakes without polished levels retain their original behavior.
 
 ## What is stored
 

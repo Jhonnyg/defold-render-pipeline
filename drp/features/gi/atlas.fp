@@ -44,7 +44,7 @@ void main()
     uint layer = pixel.y/18u;
     uint face = pixel.x/18u;
     uint texel = face*324u + (pixel.y%18u)*18u + pixel.x%18u;
-    uint start = gi_glossy();
+    uint start = gi_faces_base();
     if (layer < 3u*count) {
         out_fragColor = light_data[start+layer*GI_PROBE_LEVEL+texel];
     } else if (layer < 6u*count) {

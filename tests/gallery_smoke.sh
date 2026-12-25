@@ -19,6 +19,10 @@ test ! -f gallery/gallery.giz
 ./gallery.sh enable
 ./gallery.sh check
 test -s gallery/gallery.giz
+test -s gallery/gallery_gi/reflections.rpl
+grep -qx 'gi_profile = high' game.project
+grep -qx 'gi_reflections = auto' game.project
+grep -qx 'gi_group_labels = Sky,Skylight,Art lights' game.project
 cp gallery/gallery.giz "$scratch/original.giz"
 
 # Dim the print lamp. A fresh check must reject the old graph.
@@ -72,16 +76,21 @@ def graph(project):
 
 enabled = graph(".")
 portable = graph(sys.argv[1])
-for path in ("/gallery/gallery.giz", "/drp/features/gi/gather.computec", "/drp/features/gi/update.computec",
+for path in ("/gallery/gallery.giz", "/gallery/gallery_gi/reflections.rpl", "/drp/features/gi/relight.computec",
+             "/drp/features/gi/update.computec",
              "/drp/features/gi/diffuse.computec", "/drp/features/gi/invert.computec", "/drp/features/gi/changed.computec",
              "/drp/features/gi/scatter.computec", "/drp/features/gi/selective.computec"):
     if path not in enabled["outputs"]:
         sys.exit(f"Missing resource in the Gallery GI bundle: {path}")
+for path in ("/drp/features/gi/gather.computec", "/drp/features/gi/adaptive_opaque.materialc",
+             "/drp/features/gi/screen.luac"):
+    if path in enabled["outputs"]:
+        sys.exit(f"Retired reflection resource in the Gallery GI bundle: {path}")
 for path in ("/gallery/gallery.collectionc", "/drp/compatibility.renderc"):
     if path not in portable["bootstrap"]:
         sys.exit(f"Expected the compatibility bundle to start with {path}")
 for path in portable["outputs"]:
-    if path.endswith((".computec", ".giz")) or (
+    if path.endswith((".computec", ".giz", ".rpl")) or (
         path.startswith("/drp/features/gi/") and not path.endswith(".luac")
     ):
         sys.exit(f"Unexpected resource in the Gallery compatibility bundle: {path}")

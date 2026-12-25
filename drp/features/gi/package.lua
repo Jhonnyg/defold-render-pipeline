@@ -91,7 +91,7 @@ local function validate(data, size, read, limits)
 	local header = read(0)
 	local format = header:sub(1, 4)
 	assert(format == "DGI4" or format == "DGI5", "unsupported GI version (expected DGI4 or DGI5)")
-	data.directions = format == "DGI5"
+	local directions = format == "DGI5"
 	local words, samples, rows = u32(header, 5), u32(header, 9), u32(header, 13)
 	assert(words >= 32 and size == 16 + 4*(words + samples), "invalid GI package size")
 	local function graph(index)
@@ -112,14 +112,13 @@ local function validate(data, size, read, limits)
 		samples == n*104, "unsupported GI graph")
 	-- Scratch holds the sources, 128-source reductions, group means, then
 	-- one indirect and one fixed direct result per patch, followed by proxy lobes.
-	-- The experiment adds one centroid and one view-dependent result per patch.
-	local scratch = 16*(5*n + math.ceil(n / 128) + groups + layout.max_proxies * layout.vectors_per_proxy)
+	local scratch = 16*(3*n + math.ceil(n / 128) + groups + layout.max_proxies * layout.vectors_per_proxy)
 	local limit = limits.max_storage_buffer_range
-	assert(not limit or limit == 0 or math.max(words*4, samples*4, scratch) <= limit,
+	assert(not limit or limit == 0 or math.max(samples*4, scratch) <= limit,
 		"GI data exceeds the device storage buffer limit")
 	data.n, data.groups, data.rows = n, groups, rows
 	-- A compaction count, a reuse flag and at most one id per patch.
-	data.bytes = (words + samples)*4 + scratch + 4*(n + 2)
+	data.bytes = samples*4 + scratch + 4*(n + 2)
 	data.shadow_scale = shadow_scale(graph)
 
 	-- Each patch has 128 packed links with four extra bits per group id.
@@ -156,14 +155,18 @@ local function validate(data, size, read, limits)
 	assert(graph(28) == surface and graph(31) == lighting and last <= words,
 		"invalid GI surface or lighting section")
 	-- DGI5 appends one octahedral 16-bit direction per link.
-	if data.directions then
+	if directions then
 		assert(graph(3) == last and last + n*64 == words, "invalid GI link directions")
 	else
 		assert(graph(3) == 0 and last == words, "invalid GI lighting section")
 	end
 	check_index(graph, offsets, ids - 1, n)
 	assert(graph(lighting) >= 0x3a83126f and graph(lighting) <= 0x461c4000, "invalid GI contact range")
-	return words*4, samples*4, scratch
+	-- Both layouts end the surface table at the same relative offset.
+	-- Validate the optional direction tail but keep it out of GPU memory.
+	assert(not limit or limit == 0 or last*4 <= limit, "GI data exceeds the device storage buffer limit")
+	data.bytes = data.bytes + last*4
+	return last*4, samples*4, scratch
 end
 
 local function allocate(data, slot, length, usage)
@@ -233,7 +236,7 @@ function M.release(data)
 end
 
 -- Keep the optional probe faces in the same read-only storage buffer.
--- DGI4 and DGI5 both end at a known word offset. Neither file changes.
+-- Probes start immediately after the final surface lighting record.
 -- RPL1 stores one fixed-size list of 64 patch indices for every output
 -- texel, including a one-texel guard band on 16x16 faces.
 local TEXELS = 3*6*18*18
@@ -345,7 +348,7 @@ local function probe_data(path, tag)
 	return bytes, relight and count*TEXELS or nil, sky, emission, depth, bounds, sharp, polished_side, polished_offsets
 end
 
-local function load(data, path, limits, probes, defer_scratch, select_probes, cache, count_links)
+local function load(data, path, limits, probes, select_probes, cache, count_links)
 	for _, key in ipairs({ "max_compute_workgroup_size_x", "max_compute_workgroup_invocations" }) do
 		assert(not limits[key] or limits[key] >= 128, "GI needs a 128-lane workgroup")
 	end
@@ -371,11 +374,10 @@ local function load(data, path, limits, probes, defer_scratch, select_probes, ca
 				extra = extra .. grid
 			end
 		end
-		-- The link and probe modes are exclusive. Share the two arrays
-		-- for patch centers / outgoing light and glossy results / probe faces.
-		-- RPL3 decodes the static emissive layer after the relit faces.
-		local slots = (texels or 0) * (emission and 2 or 1) + sharp
-		local extra_scratch = 16*math.max(0, slots - data.n)
+		-- Relightable faces need one outgoing radiance per patch plus the
+		-- actual texels. Fixed probes read directly from the uploaded graph.
+		local slots = texels and data.n + texels * (emission and 2 or 1) + sharp or 0
+		local extra_scratch = 16*slots
 		scratch = scratch + extra_scratch
 		assert(not limit or limit == 0 or scratch <= limit, "reflection scratch exceeds device buffer limit")
 		data.probe_texels = texels and texels + sharp
@@ -386,17 +388,11 @@ local function load(data, path, limits, probes, defer_scratch, select_probes, ca
 		data.probe_emission = emission
 		data.probe_depth = depth
 		data.glossy_bounds = bounds
-		data.bytes = data.bytes + #extra + extra_scratch
-	end
-	-- With no probes or links in use neither patch centers nor glossy
-	-- results are read. Retain the ability to enable reflections later.
-	if defer_scratch and not extra then
-		data.deferred_scratch = scratch
-		scratch = scratch - 32*data.n
-		data.bytes = data.bytes - 32*data.n
+		data.probe_bytes = #extra + extra_scratch
+		data.bytes = data.bytes + data.probe_bytes
 	end
 	upload(data, 6, graph, read, 16, extra, count_links)
-	upload(data, 7, samples, read, 16 + graph)
+	upload(data, 7, samples, read, size - samples)
 	allocate(data, 8, scratch, native.BUFFER_USAGE_DYNAMIC_DRAW)
 	local active = 4*(data.n + 2)
 	local limit = limits.max_storage_buffer_range
@@ -411,30 +407,14 @@ local function load(data, path, limits, probes, defer_scratch, select_probes, ca
 end
 
 -- The returned owner retains no compressed data or Lua graph copy.
-function M.load(path, limits, probes, defer_scratch, select_probes, cache, count_links)
+function M.load(path, limits, probes, select_probes, cache, count_links)
 	local data = { buffers = {} }
-	local ok, err = pcall(load, data, path, limits or {}, probes, defer_scratch, select_probes, cache, count_links)
+	local ok, err = pcall(load, data, path, limits or {}, probes, select_probes, cache, count_links)
 	if not ok then
 		M.release(data)
 		error(path .. ": " .. tostring(err), 0)
 	end
 	return data
-end
-
--- All scratch contents are regenerated in the solve. Grow once, never
--- churn the buffer in response to individual diagnostic views.
-function M.enable_reflections(data)
-	if not data.deferred_scratch then return true end
-	local ok, handle, reason = pcall(native.create_storage_buffer, data.deferred_scratch, native.BUFFER_USAGE_DYNAMIC_DRAW)
-	if not ok then return false, tostring(handle) end
-	if not handle then return false, reason or "cannot grow GI scratch" end
-	local old = data.buffers[8]
-	data.buffers[8] = handle
-	data.bytes = data.bytes + 32*data.n
-	data.deferred_scratch = nil
-	native.unbind_storage_buffer(old)
-	native.delete_storage_buffer(old)
-	return true
 end
 
 return M

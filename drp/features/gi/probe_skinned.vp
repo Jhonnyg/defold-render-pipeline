@@ -1,6 +1,4 @@
 #version 430
-#define GI_PROBE_RECEIVER
-#define GI_ADAPTIVE
 #define PBR_SKINNED
 #include "/builtins/materials/gltf_vertex_inputs.glsl"
 #include "/builtins/materials/skinning.glsl"

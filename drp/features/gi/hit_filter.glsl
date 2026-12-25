@@ -1,4 +1,3 @@
-#ifndef GI_PROBE_RECEIVER
 uniform sampler2D gi_hits;
 // Integrate nearby mirror hits in the receiver plane. At grazing angles a
 // GGX lobe gets narrower across the incidence plane. Approximate the angular
@@ -46,5 +45,3 @@ vec4 gi_blur(vec3 p, vec3 n, vec3 plane, float nv, float r, bool across, int ste
     }
     return sum/weight;
 }
-
-#endif

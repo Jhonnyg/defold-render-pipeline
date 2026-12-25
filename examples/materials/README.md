@@ -22,7 +22,7 @@ Run `./studio.sh build` to update an older polished bake. Existing RPL6 files st
 
 For a comparison, use `POLISHED_SIDE=0 ./studio.sh build` for the original three levels or `POLISHED_SIDE=64 ./studio.sh build` to increase only the two polished levels. Run `./studio.sh build` again to restore the 32 × 32 test. These options apply to the build. They affect the size of the [probe file](../../tools/reflections/README.md#polished-surfaces) loaded even when reflections are toggled off.
 
-The build generates the two glTF meshes, models and normal texture, then bakes into a separate project under `build/project`. It reuses the same 128-link bake and three relightable probes in all configurations. The main view uses 4 diffuse bounces, unit gain, material roughness, no HDR tone mapping and no screen-space AO. The hybrid modes both use half-resolution screen tracing with feathering disabled. Only `layer` enables the extra background capture.
+The build generates the two glTF meshes, models and normal texture, then bakes into a separate project under `build/project`. All configurations share the same 128-link bake and three relightable probes. The main view uses four diffuse bounces, unit gain and material roughness, with HDR tone mapping and screen-space AO disabled. The first three commands after the build use High with reflections off, probes only and hybrid respectively. The `layer` command uses Ultra with hybrid reflections, adding the background capture and edge feathering.
 
 | Input | Effect |
 | --- | --- |

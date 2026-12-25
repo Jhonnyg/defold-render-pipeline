@@ -7,7 +7,7 @@
 uniform GiRough {
     mat4 gi_camera_world;
     vec4 gi_gloss;
-    vec4 gi_rough_grid; // half extent, packed layout flag, quarter-rate roughness threshold
+    vec4 gi_rough_grid; // half-resolution extent in pixels
 };
 
 vec4 gi_rough_lighting(vec3 p, vec3 n, float roughness)

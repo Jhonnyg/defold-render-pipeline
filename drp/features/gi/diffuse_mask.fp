@@ -1,7 +1,5 @@
 #version 430
-#define GI_PROBE_RECEIVER
 #define GI_DIFFUSE_ONLY
-#define GI_ADAPTIVE
 #define GI_ALPHA PBR_ALPHA_MASK
 #include "/drp/features/gi/receiver_inputs.glsl"
 #include "/drp/shaders/gltf_surface.glsl"

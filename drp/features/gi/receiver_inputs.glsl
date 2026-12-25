@@ -7,11 +7,7 @@
 
 in highp vec3 var_world;
 in highp vec4 var_gi;
-#ifdef GI_ADAPTIVE
 in highp vec4 var_fixed;
-#else
-in highp vec3 var_fixed;
-#endif
 #if defined(GI_HALF_SSR) && !defined(EDITOR)
 layout(location=0) out vec4 out_fragColor;
 #ifdef GI_PROBE_HALF

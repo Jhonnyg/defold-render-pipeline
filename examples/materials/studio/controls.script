@@ -35,10 +35,9 @@ function on_input(self, id, action)
         self.view = self.view == "none" and "gi.specular" or "none"
         view(self.view)
     elseif id == hash("diffuse") then
-        set("gi.specular", false)
+        set("gi.reflections", "off")
     elseif id == hash("probe") or id == hash("hybrid") then
-        set("gi.reconstruction", id == hash("probe") and 5 or 9)
-        set("gi.specular", true)
+        set("gi.reflections", id == hash("probe") and "probes" or "hybrid")
     end
 end
 

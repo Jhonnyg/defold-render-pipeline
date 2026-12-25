@@ -30,7 +30,8 @@ function M.run()
 	local camera_near = 0.1
 	local build_resources = "1"
 	local gi_path, launch_view, draw_gui, volume_path, volume_models, renderer, prebind
-	local half_rough, rough_resolution, probe_updates, layers, feather, gi_updates, gi_profile, probe_half
+	local probe_updates, gi_updates, probe_half
+	local gi_profile, gi_reflections, probe_path
 	local projection = { m00 = 1, m11 = 1, m22 = 1, m33 = 1 }
 	local calls, buffers, next_id = {}, {}, 0
 	local selected_compute, depth_mode, bound_depth
@@ -56,12 +57,11 @@ function M.run()
 			if name == "drp.gi_path" then return gi_path or default end
 			if name == "drp.gi_probe_half" then return probe_half or default end
 			if name == "drp.gi_profile" then return gi_profile or default end
-			if name == "drp.gi_ssr_layers" then return layers or default end
-			if name == "drp.gi_ssr_feather" then return feather or default end
+			if name == "drp.gi_reflections" then return gi_reflections or default end
+			if name == "drp.gi_group_labels" then return "Sky,Art lights,B" end
+			if name == "drp.gi_probe_path" then return probe_path or default end
 			if name == "drp.gi_updates" then return gi_updates or default end
 			if name == "drp.gi_probe_updates" then return probe_updates or default end
-			if name == "drp.gi_half_rough" then return half_rough or default end
-			if name == "drp.gi_rough_resolution" then return rough_resolution or default end
 			if name == "drp.gi_volume_path" then return volume_path or default end
 			if name == "drp.gi_volume_models" then return volume_models or default end
 			return name == "drp.clustered_resources" and build_resources or default
@@ -91,10 +91,9 @@ function M.run()
 				depth = bound_depth, screen = options.constants.cluster_screen, limits = options.constants.cluster_limits,
 				update = options.constants.gi_update, build = options.constants.gi_build,
 				volume = options.constants.gi_volume_options,
-				filter_params = options.constants.gi_filter_params,
 				denoise = options.constants.gi_denoise,
 				transfer = selected_compute == "drp_gi_sources" and options.constants.gi_transfer or nil,
-				eye = options.constants.gi_eye,
+				refresh = options.constants.gi_refresh,
 				iteration = options.constants.gi_iteration,
 				sky = options.constants.gi_probe_sky,
 				range = options.constants.gi_probe_range,
@@ -387,7 +386,6 @@ function M.run()
 	local gi_settings, gi_motion, proxy_culling, shadow_scale, lookup, gloss, probe_sky, probe_depth, atlas_params
 	local hints, binding_tag = true, 0
 	local ui_draws = {}
-	local reflection_draws, fail_hit = {}, false
 	local half_draws, fail_blur, fail_half_hits = {}, false, false
 	local active_target, capture_clear
 	local bound = {}
@@ -398,9 +396,11 @@ function M.run()
 		if active_target == "drp_gi_layers" then capture_clear = values end
 	end
 	local test_graph
-	reader.load = function(path, limits, probes, defer, select_probes, cache)
+	reader.load = function(path, limits, probes, select_probes, cache)
 		assert(path == "/gallery.giz")
-		local data = { directions = true, probes = 4, buffers = {}, n = 40000, receivers = 38399, groups = 129, rows = 32, bake_tag = 0xfe800021, binding_tag = binding_tag, edge_hints = hints, shadow_scale = 1/256, bytes = 64 }
+		if probes == "/stale.rpl" then error("mismatched probes") end
+		local data = { probes = 4, buffers = {}, n = 40000, receivers = 38399, groups = 129, rows = 32, bake_tag = 0xfe800021, binding_tag = binding_tag, edge_hints = hints, shadow_scale = 1/256, bytes = 64 }
+		if not probes or probes == "" then data.probes = nil end
 		if cache then data.snapshot_bytes = 4100 end
 		test_graph = data
 		for i = 6, 9 do data.buffers[i] = drp_native.create_storage_buffer(16) end
@@ -414,9 +414,7 @@ function M.run()
 			local only = not attachments[graphics.BUFFER_TYPE_COLOR3_BIT]
 			assert(attachments[graphics.BUFFER_TYPE_DEPTH_BIT].flags)
 			assert(attachments[graphics.BUFFER_TYPE_COLOR0_BIT].format == graphics.TEXTURE_FORMAT_RGBA)
-			if only then
-				assert(gi_profile == "standard")
-			else
+			if not only then
 				assert(attachments[graphics.BUFFER_TYPE_COLOR1_BIT].format == graphics.TEXTURE_FORMAT_RGBA)
 			end
 			local normal = attachments[only and graphics.BUFFER_TYPE_COLOR2_BIT or graphics.BUFFER_TYPE_COLOR3_BIT]
@@ -433,7 +431,6 @@ function M.run()
 		elseif not name:match("^drp_gi_half_") then
 			assert(attachments[graphics.BUFFER_TYPE_DEPTH_BIT])
 		end
-		if fail_hit and name == "drp_gi_hits" then return nil end
 		if fail_spot and name == "drp_gi_spot" then return nil end
 		targets[name] = attachments[graphics.BUFFER_TYPE_COLOR0_BIT].width
 		return name
@@ -474,8 +471,6 @@ function M.run()
 			assert(options.constants.gi_depth_options.x == (test_graph.selection_offset or 3))
 			local grid = options.constants.gi_rough_grid
 			assert(grid.x == math.ceil(width/2) and grid.y == math.ceil(height/2))
-			assert(grid.z == (rough_resolution and 1 or 0))
-			assert(grid.w == (rough_resolution == "adaptive" and 0.8 or (rough_resolution == "quarter" and 0 or 2)))
 			if predicate == "drp_gi_rough" then
 				assert(active_target == "drp_gi_half_hits" and not bound.gi_hits and not bound.gi_rough)
 			else
@@ -493,11 +488,9 @@ function M.run()
 		if predicate == "gui" or predicate == "drp_debug_overlay" then ui_draws[#ui_draws + 1] = predicate end
 		if options and options.constants then
 			if predicate == "drp_gi_probe_atlas" then atlas_params = assert(options.constants.gi_atlas_params) end
+			if not options.constants.gi_lookup then return end
 			if predicate == "drp_cluster_opaque" and material == "drp_gi_atlas_opaque" then
 				assert(options.constants.gi_depth_options.x == (test_graph.selection_offset or 3))
-			end
-			if predicate == "drp_cluster_opaque" and options.constants.gi_screen then
-				reflection_draws[#reflection_draws + 1] = options.constants.gi_screen.x
 			end
 			lookup = options.constants.gi_lookup
 			gloss = options.constants.gi_gloss
@@ -530,11 +523,16 @@ function M.run()
 	assert(not next(targets) and count_buffers() == 0)
 	assert(frame().depth_range_culling)
 	pipeline.finalize()
+	local function dispatch_named(name)
+		for _, call in ipairs(calls) do
+			if call.name == "drp_gi_" .. name then return call end
+		end
+		error("missing dispatch " .. name)
+	end
 
 	fail_spot = false
 	start()
 	assert(targets.drp_gi_sun == 2048 and targets.drp_gi_spot == 1024)
-	assert(pipeline.set_runtime_overrides({ lighting = { gi_filter = true } }))
 	pipeline.on_message("gi_lighting", { base = 0, a = 2, b = 0.25 })
 	local cluster = frame()
 	assert(not cluster.depth_range_culling and shadow_scale)
@@ -550,151 +548,45 @@ function M.run()
 	assert(shadow_draws[3][2] == "drp_gi_depth_opaque")
 	assert(shadow_draws[4][2] == "drp_gi_depth_mask" and shadow_draws[5][2] == "drp_gi_depth_skinned")
 	assert(gi_settings.x == 1 and gi_settings.z == 1 and gi_settings.w == 1)
-	local last = #calls
-	assert(calls[last - 3].name == "drp_gi_sources" and calls[last - 3].x == 313)
-	assert(calls[last - 2].name == "drp_gi_groups" and calls[last - 2].x == 3)
-	local gather = calls[last - 1]
-	assert(gather.name == "drp_gi_diffuse" and gather.x == 32768 and gather.y == 2)
+	local source = dispatch_named("sources")
+	assert(source.x == 313 and source.refresh.x == 0)
+	assert(dispatch_named("groups").x == 3)
+	local gather = dispatch_named("diffuse")
+	assert(gather.x == 32768 and gather.y == 2)
 	assert(gather.gains.x == 0 and gather.gains.y == 2 and gather.gains.z == 0.25)
-	assert(calls[last].name == "drp_gi_filter" and gi_motion.x == 0)
-	assert(calls[last].filter_params.x == 0)
+	assert(dispatch_named("filter") and gi_motion.x == 0)
 	assert(materials.drp_gi_diffuse_skinned and pipeline.get_feature_diagnostics("gi").diffuse_only)
-
-	-- Default materials and GUI behavior stay unchanged until requested.
-	assert(lookup.z == 0 and not materials.drp_gi_adaptive_model)
+	assert(lookup.z == 1 and pipeline.get_feature_diagnostics("gi").adaptive)
 	assert(ui_draws[#ui_draws] == "drp_debug_overlay" and not table.concat(ui_draws):find("gui"))
-	assert(not pipeline.get_feature_diagnostics("gi").adaptive)
 	pipeline.on_message("drp_debug_command", {command="set", view="gi.receivers"})
-	pipeline.on_message("drp_debug_command", {command="set_control", id="gi.adaptive", value=true})
 	materials = {}
 	frame()
 	assert(gi_settings.y == 3 and gi_settings.w == 0 and lookup.z == 1)
 	assert(materials.drp_gi_diffuse_opaque and materials.drp_gi_diffuse_mask and materials.drp_gi_diffuse_model)
-	assert(materials.drp_gi_diffuse_skinned and not materials.drp_gi_model)
 	assert(gloss.x == 0 and not targets.drp_probe_atlas and not targets.drp_gi_layers)
-	assert(pipeline.get_feature_diagnostics("gi").adaptive)
-	assert(pipeline.set_feature_property("gi.edge_limit", 0.5))
-	frame()
-	assert(lookup.z == 0.5)
-	assert(pipeline.set_feature_property("gi.edge_limit", 4))
-	frame()
-	assert(lookup.z == 127/32)
-	assert(pipeline.set_feature_property("gi.edge_limit", 0))
-	materials = {}
-	frame()
-	assert(lookup.z == 0 and materials.drp_gi_diffuse_opaque)
-	assert(pipeline.set_runtime_overrides({lighting={gi_surface=false, gi_edge_limit=1}}))
-	frame()
-	assert(lookup.z == 0 and gi_settings.z == 0)
 	pipeline.on_message("drp_debug_command", {command="reset"})
-	pipeline.on_message("drp_debug_command", {command="reset_control", id="gi.adaptive"})
-	assert(pipeline.set_feature_property("gi.surface", true))
 	frame()
-	assert(gi_settings.y == 0 and gi_settings.w == 1 and lookup.z == 0)
+	assert(gi_settings.y == 0 and gi_settings.w == 1 and lookup.z == 1)
+	pipeline.finalize()
+	assert(not next(targets) and count_buffers() == 0)
 
-	-- The reflection pass uses the current world camera position and a single
-	-- indirect roughness. Direct and diffuse inspection skip the extra work.
-	assert(gloss.x == 0 and calls[#calls-1].eye.w == 0)
-	assert(pipeline.set_feature_property("gi.specular", true))
-	assert(pipeline.set_feature_property("gi.roughness", 0.6))
+	-- The same probe data must work with missing fullscreen support,
+	-- a failed blur allocation and a successful resize.
+	probe_path = "/gallery.rpl"
+	start()
+	test_graph.probe_depth, test_graph.probe_has_sky = true, true
+	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
 	frame()
-	local eye = calls[#calls-1].eye
-	assert(not pipeline.get_feature_diagnostics("gi").diffuse_only)
-	assert(calls[#calls-1].name == "drp_gi_gather")
-	assert(eye.x == 4 and eye.y == 2 and eye.z == -3 and eye.w == 2 and gloss.w == 0.6 and gloss.x == 1)
-	pipeline.on_message("drp_debug_command", {command="set", view="gi.specular"})
-	frame()
-	assert(gi_settings.y == 4 and gloss.y == 16 and calls[#calls].name == "drp_gi_filter")
-	assert(pipeline.set_feature_property("gi.roughness", 0))
-	assert(pipeline.set_feature_property("gi.directions", false))
-	frame()
-	assert(calls[#calls-1].eye.w == 1 and gloss.w == 0)
-	assert(pipeline.set_feature_property("gi.directions", true))
-	for mode = 0, 2 do
-		assert(pipeline.set_feature_property("gi.reconstruction", mode))
-		frame()
-		assert(gloss.z == mode and gloss.x == 1)
-	end
-	-- Probes sample the capture in the fragment shader. No specular
-	-- link gather should happen until we select normal correction again.
-	for mode = 3, 6 do
-		assert(pipeline.set_feature_property("gi.reconstruction", mode))
-		frame()
-		assert(gloss.x == mode and calls[#calls].eye.w == 0)
-		assert(materials.drp_gi_probe_opaque and materials.drp_gi_probe_mask and materials.drp_gi_probe_model)
-		assert(materials.drp_gi_probe_skinned)
-	end
-	-- Relight after the patch source pass, before the filter reuses its inputs.
-	test_graph.probe_texels = 2*3*6*18*18
-	frame()
-	local relight = calls[#calls-2]
-	assert(calls[#calls-3].name == "drp_gi_sources" and calls[#calls-3].eye.w == -1)
-	assert(relight.name == "drp_gi_relight" and relight.x == 183)
-	assert(relight.sky.x == 0 and relight.range.x == 0 and relight.range.y == test_graph.probe_texels)
-	-- Three diffuse gathers reuse the original source. Only the last one
-	-- needs reflection data, and the atlas is relit exactly once.
-	assert(pipeline.set_feature_property("gi.bounces", 3))
-	frame()
-	local sequence = {"sources", "groups", "diffuse", "rebounce", "groups", "diffuse", "rebounce", "relight", "groups", "diffuse"}
-	for i, name in ipairs(sequence) do
-		assert(calls[#calls-#sequence+i].name == "drp_gi_" .. name)
-	end
-	assert(calls[#calls-8].iteration.x == 0)
-	assert(calls[#calls-6].iteration.x == 1 and calls[#calls-6].iteration.y == 3)
-	assert(calls[#calls-3].iteration.x == 2)
-	assert(calls[#calls-1].iteration.x == 2 and calls[#calls].eye.w == -1)
-	assert(pipeline.set_feature_property("gi.enabled", false))
-	frame()
-	assert(pipeline.get_feature_diagnostics("gi").bounces == 1)
-	for _, call in ipairs(calls) do assert(call.name ~= "drp_gi_rebounce") end
-	assert(pipeline.set_feature_property("gi.enabled", true))
-	assert(pipeline.set_feature_property("gi.bounces", 1))
-	pipeline.on_message("gi_lighting", { base = 0.5, a = 2, b = 0.25 })
-	frame()
-	assert(calls[#calls-2].sky.x == 0.5 and calls[#calls-2].sky.y == 0)
-	-- RPL1 and unprojected cubes keep the original lookup. RPL2 boxes
-	-- use the filtered patch light even for the isolated specular view.
-	assert(pipeline.set_feature_property("gi.reconstruction", 5))
-	frame()
-	assert(probe_sky.w == 0 and calls[#calls].name == "drp_gi_diffuse")
-	test_graph.probe_has_sky = true
-	for mode = 3, 6 do
-		assert(pipeline.set_feature_property("gi.reconstruction", mode))
-		frame()
-		local projected = mode == 4 or mode == 5
-		assert(probe_sky.x == 0.5 and probe_sky.w == (projected and 1 or 0))
-		assert(calls[#calls].name == (projected and "drp_gi_filter" or "drp_gi_diffuse"))
-	end
-	assert(gloss.z == 0)
-	test_graph.probe_emission = true
-	for _, scale in ipairs({1, 0, 2}) do
-		assert(pipeline.set_feature_property("gi.probe_emission", scale))
-		frame()
-		assert(gloss.z == scale and calls[#calls-2].sky.x == 0.5)
-	end
-	pipeline.on_message("gi_lighting", { probe_emission = 0, base = 1 })
-	frame()
-	assert(gloss.z == 0 and calls[#calls-2].sky.x == 1)
-	assert(probe_depth.x == 0)
-	test_graph.probe_depth = true
-	assert(pipeline.set_feature_property("gi.reconstruction", 5))
-	for _, mode in ipairs({2, 1, 0, 3}) do
-		assert(pipeline.set_feature_property("gi.probe_depth", mode))
-		frame()
-		assert(gloss.x == 5 and probe_depth.x == mode and probe_sky.w == 1)
-	end
-	-- A missing fullscreen bridge or half-allocated target must leave
-	-- local probe reflection and the diffuse solve available.
-	assert(pipeline.set_feature_property("gi.reconstruction", 9))
-	frame()
-	assert(gloss.x == 5 and not targets.drp_gi_layers)
+	assert(not targets.drp_gi_layers and materials.drp_gi_probe_opaque)
 	assert(not pipeline.get_feature_diagnostics("gi").half_ssr)
-	drp_native.submit_fullscreen = function(path)
-		return path:find("/hybrid_") ~= nil or path == "/drp/features/gi/atlas.materialc"
-	end
+	assert(dispatch_named("sources").refresh.x == 1)
+	assert(dispatch_named("relight").range.y == test_graph.probe_texels)
+	assert(probe_sky.x == 1 and probe_sky.w == 1)
+	for _, call in ipairs(calls) do assert(call.name ~= "drp_gi_gather") end
+	drp_native.submit_fullscreen = function() return true end
 	fail_blur = true
 	frame()
-	assert(gloss.x == 5 and not targets.drp_gi_layers and not targets.drp_gi_half_hits)
+	assert(not targets.drp_gi_layers and not targets.drp_gi_half_hits)
 	fail_blur = false
 	width = width + 1
 	frame()
@@ -702,27 +594,17 @@ function M.run()
 	assert(targets.drp_gi_half_blur == targets.drp_gi_half_hits)
 	local background = capture_clear[graphics.BUFFER_TYPE_COLOR0_BIT]
 	assert(background.z == 0.7 and background.w == 0 and capture_clear[graphics.BUFFER_TYPE_DEPTH_BIT] == 1)
-	assert(table.concat(half_draws,",") == "drp_gi_hybrid_trace,drp_gi_hybrid_blur,drp_gi_hybrid_resolve")
-	assert(materials.drp_gi_hybrid_opaque and materials.drp_gi_hybrid_mask)
-	assert(materials.drp_gi_hybrid_model and materials.drp_gi_hybrid_skinned)
-	assert(not materials.drp_gi_rough_local_opaque and not materials.drp_gi_rough_opaque and not materials.drp_gi_atlas_opaque)
-	assert(gloss.x == 5 and calls[#calls-3].name == "drp_gi_relight")
 	assert(pipeline.get_feature_diagnostics("gi").half_ssr)
 	assert(materials.drp_gi_probe_atlas and probe_depth.y == 1/(4*7*18))
 	assert(pipeline.get_feature_diagnostics("gi").probe_atlas_bytes == 108*4*7*18*8)
 	width = width - 1
 	frame()
 	assert(targets.drp_gi_layers == width and targets.drp_gi_half_hits == width/2)
-	assert(pipeline.set_feature_property("gi.roughness", 0.6))
-	frame()
-	assert(not targets.drp_gi_layers and not targets.drp_gi_half_hits and not targets.drp_gi_half_blur)
-	assert(gloss.x == 5 and #half_draws == 6)
-	assert(pipeline.set_feature_property("gi.roughness", 0))
 	test_graph.glossy_bounds = {}
 	frame()
 	local diag = pipeline.get_feature_diagnostics("gi")
 	assert(diag.half_ssr_reason == "no glossy receivers in view" and diag.half_ssr_bytes == 0)
-	assert(targets.drp_probe_atlas and gloss.x == 5)
+	assert(targets.drp_probe_atlas and gloss.x == 1)
 	for _, layout in ipairs({ {32, 108, 1048}, {64, 198, 1560} }) do
 		test_graph.polished_side = layout[1]
 		frame()
@@ -735,65 +617,31 @@ function M.run()
 	test_graph.glossy_bounds = nil
 	check_glossy_bounds()
 	drp_native.submit_fullscreen = nil
-	test_graph.probe_depth = nil
-	assert(pipeline.set_feature_property("gi.reconstruction", 6))
-	frame()
-	test_graph.probe_emission = nil
-	pipeline.on_message("gi_lighting", { base = 0, a = 2, b = 0.25 })
-	assert(calls[#calls-1].name == "drp_gi_groups" and calls[#calls].name == "drp_gi_diffuse")
-	assert(pipeline.set_feature_property("gi.reconstruction", 1))
-	frame()
-	assert(calls[#calls-3].name == "drp_gi_sources" and calls[#calls-3].eye.w == 2)
-	test_graph.probe_texels = nil
-	-- A partial allocation must leave normal-aware links available.
-	assert(pipeline.set_feature_property("gi.reconstruction", 7))
-	fail_hit = true
-	frame()
-	assert(gloss.x == 1 and gloss.z == 1)
-	assert(not targets.drp_gi_source and not targets.drp_gi_hits and not targets.drp_gi_filtered)
-	fail_hit = false
-	local original_width = width
-	for mode = 7, 8 do
-		width = width + 16
-		reflection_draws = {}
-		assert(pipeline.set_feature_property("gi.reconstruction", mode))
-		frame()
-		assert(targets.drp_gi_source == width and targets.drp_gi_hits == width and targets.drp_gi_filtered == width)
-		assert(#reflection_draws == 4 and reflection_draws[1] == -1 and reflection_draws[2] == -2)
-		assert(reflection_draws[3] == -3 and reflection_draws[4] == mode - 6)
-		assert(gloss.x == mode - 7 and (mode == 7 or gloss.z == 1))
-	end
-	width = original_width
-	assert(pipeline.set_feature_property("gi.reconstruction", 1))
-	assert(pipeline.set_feature_property("gi.ramp", true))
-	frame()
-	assert(calls[#calls-1].eye.w == 2 and gloss.w == -1)
-	-- Adaptive smoothing changes only the existing filter pass and follows its master switch.
-	assert(pipeline.set_feature_property("gi.adaptive_filter", true))
-	frame()
-	assert(calls[#calls].name == "drp_gi_filter" and calls[#calls].filter_params.x == 1)
-	-- Failed allocations must leave the existing filter usable and
-	-- avoid retrying each frame. Disabling both options permits a retry.
+	pipeline.finalize()
+	probe_path = nil
+	start()
+	-- Allocation failure preserves the first filter. Retry only after
+	-- disabling and re-enabling diffuse GI.
 	do
 		local create = drp_native.create_storage_buffer
 		local attempts = 0
-		drp_native.create_storage_buffer = function()
+		drp_native.create_storage_buffer = function(bytes, ...)
+			if bytes ~= 32*test_graph.receivers then return create(bytes, ...) end
 			attempts = attempts + 1
 			return nil, "test allocation failure"
 		end
-		assert(pipeline.set_feature_property("gi.multiscale", true))
 		frame()
 		frame()
 		assert(attempts == 1 and calls[#calls].name == "drp_gi_filter")
 		assert(pipeline.get_feature_diagnostics("gi").denoise_error == "test allocation failure")
-		assert(pipeline.set_feature_property("gi.multiscale", false))
+		assert(pipeline.set_feature_property("gi.enabled", false))
 		frame()
 		drp_native.create_storage_buffer = create
 	end
 	-- Two extra strides share one scratch buffer. Only the last pass
 	-- can advance history and a skipped solve must force a fresh seed.
 	assert(not test_graph.buffers[12])
-	assert(pipeline.set_feature_property("gi.multiscale", true))
+	assert(pipeline.set_feature_property("gi.enabled", true))
 	frame()
 	local scratch = test_graph.buffers[12]
 	-- Source-only rows participate in all bounces but need no filter or history.
@@ -801,44 +649,22 @@ function M.run()
 	for i = #calls-2, #calls do assert(calls[i].x == 600) end
 	assert(calls[#calls-2].name == "drp_gi_filter")
 	assert(calls[#calls-1].name == "drp_gi_denoise" and calls[#calls-1].denoise.x == 2)
-	assert(calls[#calls].denoise.x == 4 and calls[#calls].denoise.y == 0)
-	assert(pipeline.set_feature_property("gi.temporal", true))
-	frame()
-	assert(calls[#calls].denoise.y == 1)
-	frame()
-	assert(calls[#calls].denoise.y == 2 and calls[#calls-1].denoise.y == 0)
-	assert(pipeline.set_feature_property("gi.multiscale", false))
-	frame()
-	assert(calls[#calls-1].name == "drp_gi_filter")
-	assert(calls[#calls].denoise.x == 0 and calls[#calls].denoise.y == 1)
+	assert(calls[#calls].denoise.x == 4 and calls[#calls].denoise.y == 1)
 	frame()
 	assert(calls[#calls].denoise.y == 2 and test_graph.buffers[12] == scratch)
-	assert(pipeline.set_feature_property("gi.filter", false))
+	pipeline.on_message("drp_debug_command", {command="set", view="gi.direct"})
 	frame()
-	assert(calls[#calls].name == "drp_gi_gather" and gi_settings.w == 0)
-	assert(pipeline.set_feature_property("gi.filter", true))
+	assert(gi_settings.w == 0 and calls[#calls].name == "drp_gi_diffuse")
+	pipeline.on_message("drp_debug_command", {command="reset"})
 	frame()
 	assert(calls[#calls].denoise.y == 1)
-	assert(pipeline.set_feature_property("gi.temporal", false))
-	assert(pipeline.set_feature_property("gi.adaptive_filter", false))
-	assert(pipeline.set_feature_property("gi.ramp", false))
-	for _, view in ipairs({"gi.direct", "gi.indirect"}) do
-		pipeline.on_message("drp_debug_command", {command="set", view=view})
-		frame()
-		assert(gloss.x == 0 and calls[#calls].eye.w == 0)
-	end
-	pipeline.on_message("drp_debug_command", {command="reset"})
-	assert(pipeline.set_feature_property("gi.specular", false))
-	frame()
-	assert(gloss.x == 0 and gi_settings.y == 0)
-
 	-- Each proxy gathers six directions before the patch filter reuses its inputs.
 	local function submit(actors, count, waiting, fallback)
 		pipeline.on_message("gi_proxies", { actors = actors, waiting = waiting })
 		local grid = frame()
 		local info = pipeline.get_feature_diagnostics("gi")
 		assert(info.proxies == count and gi_motion.x == count)
-		local i = #calls
+		local i = #calls-2
 		assert(calls[i].name == "drp_gi_filter")
 		if count > 0 and not fallback then
 			local mask = calls[i-1]
@@ -846,6 +672,8 @@ function M.run()
 			assert(mask.name == "drp_gi_proxy_clusters" and mask.x == math.ceil(xy / 64) and mask.y == grid.grid_z)
 			assert(mask.proxy_grid.w == count and info.proxy_mask_bytes == 4 * xy * grid.grid_z)
 			assert(proxy_culling == 1)
+			-- The shared mask is already part of the cluster buffer budget.
+			assert(info.total_bytes == info.buffer_bytes + info.shadow_bytes)
 			i = i-1
 		else
 			assert(info.proxy_mask_bytes == 0 and proxy_culling == 0)
@@ -875,27 +703,27 @@ function M.run()
 	assert(pose.gi_poses[2].w == 42 and pose.gi_support[1].z == 1 and ball.albedo.w == 1)
 	-- Direct emitter light remains active when its propagated light is off.
 	-- The isolated pass must mute fixed groups and the other live lights.
-	assert(gi_motion.w == 0 and calls[#calls-6].transfer.x == 0)
+	assert(gi_motion.w == 0 and dispatch_named("sources").transfer.x == 0)
 	local lamp = { sphere = ball.sphere, albedo = limb.albedo, emission = vmath.vector4(6, .2, 0, 0),
 		owner = 7, weight = .5 }
 	pose = submit({ball,lamp}, 2)
-	local transfer = calls[#calls-6].transfer
+	local transfer = dispatch_named("sources").transfer
 	assert(transfer.x == 2 and transfer.y == 0 and transfer.z == 1 and gi_motion.w == 2)
 	assert(pose.gi_emission[1].w == 0 and pose.gi_emission[2].x == 3 and pose.gi_emission[2].y == .1)
 	assert(pipeline.set_feature_property("gi.emission_bounce", false))
 	pipeline.on_message("drp_debug_command", {command="set", view="gi.emitters"})
 	pose = submit({lamp}, 1)
-	transfer = calls[#calls-6].transfer
+	transfer = dispatch_named("sources").transfer
 	assert(transfer.x == 1 and transfer.y == 1 and transfer.z == 0 and gi_settings.y == 6)
-	assert(pose.gi_emission[1].x == 3 and calls[#calls-4].gains.y == 0)
+	assert(pose.gi_emission[1].x == 3 and dispatch_named("diffuse").gains.y == 0)
 	assert(pipeline.set_feature_property("gi.emission_bounce", true))
 	pipeline.on_message("drp_debug_command", {command="set", view="gi.emission"})
 	pose = submit({lamp}, 1)
-	assert(gi_settings.y == 5 and gi_motion.y == 0 and calls[#calls-6].transfer.z == 1)
-	assert(calls[#calls-4].gains.x == 0 and calls[#calls-4].gains.z == 0)
+	assert(gi_settings.y == 5 and gi_motion.y == 0 and dispatch_named("sources").transfer.z == 1)
+	assert(dispatch_named("diffuse").gains.x == 0 and dispatch_named("diffuse").gains.z == 0)
 	pipeline.on_message("drp_debug_command", {command="reset"})
 	pose = submit({ball}, 1)
-	assert(calls[#calls-6].transfer.x == 0 and pose.gi_emission[1].w == 0 and gi_settings.y == 0)
+	assert(dispatch_named("sources").transfer.x == 0 and pose.gi_emission[1].w == 0 and gi_settings.y == 0)
 	assert(submit({{sphere=ball.sphere, albedo=ball.albedo, emission=vmath.vector4(-1,0,0,0)}},1).gi_poses[2].w == 42)
 	-- Reject the entire update including an otherwise valid first entry.
 	assert(submit({limb, {}}, 1).gi_poses[2].w == 42)
@@ -908,7 +736,7 @@ function M.run()
 	assert(pose.gi_poses[16].w == 7 and pose.gi_support[8].z == -0.5)
 	submit({ball, ball, ball, ball, ball, ball, ball, ball, ball}, 8)
 	submit({}, 0)
-	assert(gi_motion.w == 0 and calls[#calls-3].transfer.x == 0)
+	assert(gi_motion.w == 0 and dispatch_named("sources").transfer.x == 0)
 	assert(pipeline.get_feature_diagnostics("gi").waiting == 0)
 	pipeline.on_message("gi_lighting", {})
 	assert(pipeline.set_runtime_overrides({ lighting = { gi_enabled = false } }))
@@ -926,7 +754,8 @@ function M.run()
 	-- A matte view must not allocate a scene capture. When SSR resumes,
 	-- reuse the hits target only after blur, even on odd viewport sizes.
 	probe_updates = "staggered"
-	half_rough, half_draws, materials = "1", {}, {}
+	gi_updates, probe_path = "always", "/gallery.rpl"
+	half_draws, materials = {}, {}
 	drp_native.submit_fullscreen = function() return true end
 	width, height = width+1, height+1
 	start()
@@ -934,9 +763,6 @@ function M.run()
 	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
 	test_graph.glossy_bounds = {}
 	test_graph.selection_offset, test_graph.selection_cells = 4096, 32
-	assert(pipeline.set_feature_property("gi.specular", true))
-	assert(pipeline.set_feature_property("gi.reconstruction", 9))
-	assert(pipeline.set_feature_property("gi.probe_depth", 3))
 	frame()
 	local info = pipeline.get_feature_diagnostics("gi")
 	assert(info.selection_cells == 32 and info.probes_refreshed == 4)
@@ -983,7 +809,7 @@ function M.run()
 	materials = {}
 	-- A cached relight can still require a new atlas when the
 	-- polished emitter gain changes. Unchanged frames reuse it.
-	assert(pipeline.set_feature_property("gi.probe_emission", 0.25))
+	pipeline.on_message("gi_lighting", { probe_emission = 0.25 })
 	frame()
 	assert(materials.drp_gi_probe_atlas and atlas_params.w == 0.25)
 	assert(pipeline.get_feature_diagnostics("gi").probes_refreshed == 0)
@@ -991,8 +817,8 @@ function M.run()
 	frame()
 	assert(not materials.drp_gi_probe_atlas)
 	-- Changing the solve invalidates all probes, even if the sun is still.
-	for _, count in ipairs({4, 1}) do
-		assert(pipeline.set_feature_property("gi.bounces", count))
+	for _, profile in ipairs({"standard", "high"}) do
+		assert(pipeline.set_feature_property("gi.profile", profile))
 		frame()
 		assert(pipeline.get_feature_diagnostics("gi").probes_refreshed == 4)
 		frame()
@@ -1043,14 +869,14 @@ function M.run()
 		test_graph.probe_texels = 4*5832
 	end
 	probe_updates = nil
-	-- A non-selective depth mode keeps the original hybrid materials.
+	-- Probes without depth use manual sampling in the hybrid path.
+	test_graph.probe_depth = false
 	materials, half_draws = {}, {}
-	assert(pipeline.set_feature_property("gi.probe_depth", 2))
 	frame()
 	assert(targets.drp_gi_half_hits and materials.drp_gi_hybrid_opaque)
 	assert(not pipeline.get_feature_diagnostics("gi").half_rough)
 	assert(#half_draws == 3)
-	assert(pipeline.set_feature_property("gi.probe_depth", 3))
+	test_graph.probe_depth = true
 	test_graph.glossy_bounds = {}
 	frame()
 	assert(not targets.drp_gi_layers and not targets.drp_gi_half_hits and not targets.drp_gi_half_blur)
@@ -1059,13 +885,10 @@ function M.run()
 	assert(not next(targets) and count_buffers() == 0)
 	-- Snapshot the static MRT before both actor families. Reuse the blur
 	-- texture without ever sampling it while it is a render target.
-	layers, layer_order, half_draws = "1", {}, {}
+	gi_profile, layer_order, half_draws = "ultra", {}, {}
 	start()
 	test_graph.probe_depth, test_graph.probe_has_sky = true, true
 	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
-	assert(pipeline.set_feature_property("gi.specular", true))
-	assert(pipeline.set_feature_property("gi.reconstruction", 9))
-	assert(pipeline.set_feature_property("gi.probe_depth", 3))
 	frame()
 	info = pipeline.get_feature_diagnostics("gi")
 	assert(info.ssr_layers and info.ssr_feather and info.half_ssr_bytes == 24*width*height+16*pixels)
@@ -1080,98 +903,129 @@ function M.run()
 	pipeline.finalize()
 	assert(not next(targets) and count_buffers() == 0)
 	drp_native.submit_fullscreen = function() return true end
-	layers = nil
-	-- The explicit setting wins over the legacy flag, including "off".
-	for _, resolution in ipairs({ "quarter", "adaptive", "off", "invalid" }) do
-		rough_resolution, half_draws = resolution, {}
-		start()
-		test_graph.probe_depth, test_graph.probe_has_sky = true, true
-		test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
-		assert(pipeline.set_feature_property("gi.specular", true))
-		assert(pipeline.set_feature_property("gi.reconstruction", 9))
-		assert(pipeline.set_feature_property("gi.probe_depth", 3))
-		frame()
-		info = pipeline.get_feature_diagnostics("gi")
-		local expected = resolution == "invalid" and "off" or resolution
-		assert(info.rough_resolution == expected and not info.half_rough)
-		assert(#half_draws == (expected == "off" and 3 or 4))
-		assert(info.half_ssr_bytes == 24*width*height+16*pixels)
-		pipeline.finalize()
-		assert(not next(targets) and count_buffers() == 0)
-	end
-	rough_resolution = nil
-	-- GI presets leave the global renderer quality alone. Loading a preset
-	-- cannot turn reflections on for a diffuse-only project.
-	for _, name in ipairs({ "standard", "high", "ultra", "unknown" }) do
+	gi_updates, probe_path = nil, nil
+	-- No setup beyond a diffuse bake. Invalid profiles use the same safe default.
+	for _, name in ipairs({ "", "unknown", "standard", "high", "ultra" }) do
 		gi_profile = name
 		start()
-		test_graph.probe_depth, test_graph.probe_has_sky = true, true
-		test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
 		frame()
 		info = pipeline.get_feature_diagnostics("gi")
+		local expected = (name == "" or name == "unknown") and "high" or name
+		assert(info.profile == expected and info.bounces == (name == "standard" and 2 or 4) and info.updates == "auto")
+		assert(info.filter and info.multiscale and info.temporal)
 		assert(not info.specular and info.half_ssr_bytes == 0 and info.probe_atlas_bytes == 0)
-		if name == "unknown" then
-			assert(info.profile == "custom" and info.bounces == 1 and info.updates == "always")
-			assert(not info.filter and not info.temporal)
-		else
-			assert(info.profile == name and info.updates == "auto" and info.selection_bytes == 0)
-			assert(info.filter and info.adaptive_filter and info.multiscale and info.temporal)
-			assert(info.bounces == (name == "standard" and 2 or 4))
-			half_draws, materials = {}, {}
-			assert(pipeline.set_feature_property("gi.specular", true))
-			frame()
-			info = pipeline.get_feature_diagnostics("gi")
-			assert(info.reconstruction == (name == "standard" and 5 or 9))
-			assert(info.probe_atlas_bytes > 0 and info.half_ssr == (name ~= "standard"))
-			assert(info.half_rough)
-			if name == "standard" then
-				assert(info.probe_pass_bytes == 20*width*height+8*math.ceil(width/2)*math.ceil(height/2))
-				assert(materials.drp_gi_half_probe_local_opaque and materials.drp_gi_half_probe_local_mask)
-				assert(materials.drp_gi_half_probe_model and materials.drp_gi_half_probe_skinned)
-				assert(table.concat(half_draws,",") == "drp_gi_rough,drp_gi_rough_resolve")
-				assert(not targets.drp_gi_half_blur and not bound.gi_z and not bound.gi_hits)
-				width = width+2
-				frame()
-				assert(targets.drp_gi_half_hits == math.ceil(width/2))
-				-- At unchanged dimensions, debug mode changes must still
-				-- rebuild the layer layout and release the SSR blur target.
-				assert(pipeline.set_feature_property("gi.reconstruction", 9))
-				frame()
-				local switched = pipeline.get_feature_diagnostics("gi")
-				assert(switched.half_ssr and switched.probe_pass_bytes == 0 and targets.drp_gi_half_blur)
-				assert(pipeline.set_feature_property("gi.reconstruction", 5))
-				frame()
-				assert(not targets.drp_gi_half_blur and pipeline.get_feature_diagnostics("gi").probe_pass_bytes > 0)
-				fail_half_hits = true
-				width = width-2
-				frame()
-				switched = pipeline.get_feature_diagnostics("gi")
-				assert(switched.atlas_only and switched.probe_pass_bytes == 0 and not targets.drp_gi_layers)
-				fail_half_hits = false
-			else
-				assert(info.probe_pass_bytes == 0)
-			end
-			assert(info.ssr_layers == (name == "ultra"))
-			assert(info.half_ssr or info.half_ssr_bytes == 0)
-		end
+		assert(not pipeline.set_feature_property("gi.reflections", "hybrid"))
 		pipeline.finalize()
-		assert(not next(targets) and count_buffers() == 0)
 	end
+	probe_path = "/stale.rpl"
+	start()
+	frame()
+	info = pipeline.get_feature_diagnostics("gi")
+	assert(info.available and info.enabled and not info.specular and info.probe_error:find("mismatched probes"))
+	pipeline.finalize()
+	-- Project overrides take precedence over Auto, including a deliberate opt-out.
+	gi_profile, probe_path = "high", "/gallery.rpl"
+	for _, mode in ipairs({ "off", "PROBES", "typo" }) do
+		gi_reflections = mode
+		start()
+		frame()
+		info = pipeline.get_feature_diagnostics("gi")
+		assert(info.specular == (mode ~= "off"))
+		assert(info.reflections == (mode == "off" and "off" or mode == "typo" and "hybrid" or "probes"))
+		pipeline.finalize()
+	end
+	gi_reflections = nil
+	-- All named settings are usable live. No method numbers or test ramps.
+	gi_profile, probe_path = "STANDARD", "/gallery.rpl"
+	start()
+	test_graph.probe_depth, test_graph.probe_has_sky = true, true
+	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
+	local controls, control_count = {}, 0
+	for _, property in ipairs(pipeline.get_feature_properties()) do
+		if property.feature == "gi" then
+			controls[property.key] = property
+			control_count = control_count + 1
+		end
+	end
+	assert(control_count == 10)
+	assert(controls.profile.default == "standard" and controls.reflections.default == "auto")
+	assert(controls.base.ui.label == "Sky" and controls.a.ui.label == "Art lights" and controls.b.ui.label == "Light group B")
+	assert(not (controls.reconstruction or controls.ramp or controls.probe_depth or controls.specular))
+	assert(not pipeline.set_feature_property("gi.profile", "custom"))
+	assert(not pipeline.set_feature_property("gi.reflections", 9))
+	for _, name in ipairs({ "standard", "high", "ultra" }) do
+		half_draws, materials = {}, {}
+		pipeline.on_message("drp_debug_command", {command="set_control", id="gi.profile", value=name})
+		frame()
+		info = pipeline.get_feature_diagnostics("gi")
+		assert(info.profile == name and info.updates == "auto" and info.selection_bytes == 0)
+		assert(info.filter and info.multiscale and info.temporal)
+		assert(info.bounces == (name == "standard" and 2 or 4))
+		local budgets = {standard=240, high=256, ultra=272}
+		assert(info.shadow_bytes == 40*1048576 and info.budget_bytes == budgets[name]*1048576)
+		assert(info.total_bytes == info.buffer_bytes + info.shadow_bytes
+			+ info.probe_atlas_bytes + info.probe_pass_bytes + info.half_ssr_bytes)
+		assert(not info.budget_exceeded and info.debug_note:find("MiB"))
+		local resident = test_graph.bytes
+		test_graph.bytes = info.budget_bytes
+		assert(pipeline.get_feature_diagnostics("gi").budget_exceeded)
+		test_graph.bytes = resident
+		assert(info.reflections == (name == "standard" and "probes" or "hybrid"))
+		assert(info.probe_atlas_bytes > 0 and info.half_ssr == (name ~= "standard"))
+		assert(info.half_rough and info.ssr_layers == (name == "ultra"))
+		if name == "standard" then
+			assert(info.probe_pass_bytes == 20*width*height+8*math.ceil(width/2)*math.ceil(height/2))
+			assert(materials.drp_gi_half_probe_local_opaque and materials.drp_gi_half_probe_local_mask)
+			assert(materials.drp_gi_half_probe_model and materials.drp_gi_half_probe_skinned)
+			assert(table.concat(half_draws,",") == "drp_gi_rough,drp_gi_rough_resolve")
+			assert(not targets.drp_gi_half_blur and not bound.gi_z and not bound.gi_hits)
+			width = width+2
+			frame()
+			assert(targets.drp_gi_half_hits == math.ceil(width/2))
+			assert(pipeline.set_feature_property("gi.reflections", "hybrid"))
+			frame()
+			local switched = pipeline.get_feature_diagnostics("gi")
+			assert(switched.half_ssr and switched.probe_pass_bytes == 0 and targets.drp_gi_half_blur)
+			assert(pipeline.set_feature_property("gi.reflections", "probes"))
+			frame()
+			assert(not targets.drp_gi_half_blur and pipeline.get_feature_diagnostics("gi").probe_pass_bytes > 0)
+			fail_half_hits = true
+			width = width-2
+			frame()
+			switched = pipeline.get_feature_diagnostics("gi")
+			assert(switched.atlas_only and switched.probe_pass_bytes == 0 and not targets.drp_gi_layers)
+			fail_half_hits = false
+			pipeline.on_message("drp_debug_command", {command="reset_control", id="gi.reflections"})
+		else
+			assert(info.probe_pass_bytes == 0)
+		end
+	end
+	assert(pipeline.set_feature_property("gi.reflections", "off"))
+	frame()
+	info = pipeline.get_feature_diagnostics("gi")
+	assert(not info.specular and info.reflections == "off" and info.enabled and info.probe_atlas_bytes == 0 and info.half_ssr_bytes == 0)
+	assert(not targets.drp_gi_half_blur and not targets.drp_gi_layers)
+	pipeline.on_message("drp_debug_command", {command="reset_feature", feature="gi"})
+	frame()
+	info = pipeline.get_feature_diagnostics("gi")
+	assert(info.profile == "standard" and info.specular and info.probe_pass_bytes > 0)
+	pipeline.finalize()
+	assert(not next(targets) and count_buffers() == 0)
 	-- Low-memory Standard uses the same atlas without any screen targets.
 	gi_profile, probe_half = "standard", "0"
 	start()
 	test_graph.probe_depth, test_graph.probe_has_sky = true, true
 	test_graph.probe_emission, test_graph.probe_texels = true, 4*3*6*18*18
-	assert(pipeline.set_feature_property("gi.specular", true))
+	assert(not pipeline.set_feature_property("gi.reconstruction", 5))
 	frame()
 	info = pipeline.get_feature_diagnostics("gi")
 	assert(info.atlas_only and not info.half_rough and info.probe_pass_bytes == 0)
 	assert(not targets.drp_gi_layers and not targets.drp_gi_half_hits)
 	pipeline.finalize()
 	assert(not next(targets) and count_buffers() == 0)
-	gi_profile, probe_half = nil, nil
+	gi_profile, probe_half, probe_path = nil, nil, nil
 	width, height = width-1, height-1
-	half_rough, drp_native.submit_fullscreen = nil, nil
+	drp_native.submit_fullscreen = nil
 	-- The first dispatch checks native lights before a source can write
 	-- anything. Explicit invalidation also works without reflection probes.
 	gi_updates, probe_updates = "auto", "dirty"
@@ -1206,7 +1060,6 @@ function M.run()
 	-- rows. Its gather must visit the same four iterations as full transfer.
 	gi_updates = "selective"
 	start()
-	assert(pipeline.set_feature_property("gi.bounces", 4))
 	local function selective_frame(build, allow)
 		frame()
 		local phases, steps, update = 0, 0, false
@@ -1256,7 +1109,6 @@ function M.run()
 	-- large bake tags must reach the vertex program exactly as a float.
 	prebind, launch_view, binding_tag, hints = "1", "gi.prebound", 0, true
 	start()
-	assert(pipeline.set_feature_property("gi.adaptive", true))
 	frame()
 	assert(gi_settings.y == 7 and lookup.x == -34 and lookup.z > 0)
 	assert(pipeline.get_feature_diagnostics("gi").prebound)
@@ -1269,7 +1121,6 @@ function M.run()
 		prebind = tag > 0 and "1" or "0"
 		ui_draws, materials = {}, {}
 		start()
-		assert(pipeline.set_feature_property("gi.adaptive", true))
 		frame()
 		assert(gi_settings.y == 3 and materials.drp_gi_diffuse_model and lookup.x == tag and lookup.z == 0)
 		assert(not pipeline.get_feature_diagnostics("gi").adaptive)
@@ -1291,7 +1142,7 @@ function M.run()
 	frame()
 	local surface = pipeline.get_feature_diagnostics("gi")
 	assert(surface.available and surface.volume_reason:find("/drp/drp.renderc", 1, true))
-	assert(not surface.volume_sites and calls[#calls].name == "drp_gi_diffuse")
+	assert(not surface.volume_sites and dispatch_named("diffuse"))
 	pipeline.finalize()
 	assert(count_buffers() == 0)
 	renderer = "/drp/drp.renderc"
@@ -1304,11 +1155,10 @@ function M.run()
 		end
 		materials = {}
 		start()
-		assert(pipeline.set_runtime_overrides({lighting={gi_filter=true}}))
 		pipeline.on_message("gi_lighting", {base=.5, a=2, b=3})
 		local function check(mode)
 			frame()
-			local i = #calls
+			local i = #calls-2
 			assert(calls[i].name == "drp_gi_filter")
 			if mode == 3 then
 				i = i-1
@@ -1316,23 +1166,17 @@ function M.run()
 			end
 			local gather = calls[i-1]
 			assert(gather.name == "drp_gi_diffuse" and gather.volume.x == mode)
-			assert(gather.volume.y == (directional and 1 or 0))
+			assert(gather.volume.y == (directional and 2 or 0))
 			assert(gather.gains.x == .5 and gather.gains.y == 2 and gather.gains.z == 3)
-			assert(calls[i-3].name == (directional and "drp_gi_volume_sources" or "drp_gi_sources"))
+			dispatch_named(directional and "volume_sources" or "sources")
 		end
 		check(3)
-		-- An L1 projection reads the final outgoing surface light. Mark
-		-- directional data so it skips the legacy extra reflection.
-		assert(pipeline.set_feature_property("gi.bounces", 2))
-		frame()
-		local projection = calls[#calls-1]
-		assert(projection.name == "drp_gi_volume" and projection.volume.y == (directional and 2 or 0))
-		assert(calls[#calls-2].name == "drp_gi_diffuse" and calls[#calls-4].name == "drp_gi_rebounce")
-		assert(pipeline.set_feature_property("gi.bounces", 1))
-		assert(pipeline.set_feature_property("gi.adaptive", true))
-		frame()
-		assert(materials.drp_gi_adaptive_opaque and lookup.z > 0)
-		assert(materials[directional and "drp_gi_volume_model" or "drp_gi_model"])
+		-- L1 reads the final outgoing surface light after both solve lengths.
+		assert(pipeline.set_feature_property("gi.profile", "standard"))
+		check(3)
+		assert(calls[#calls-4].name == "drp_gi_diffuse" and calls[#calls-6].name == "drp_gi_rebounce")
+		assert(materials.drp_gi_diffuse_opaque and lookup.z > 0)
+		assert(materials[directional and "drp_gi_volume_model" or "drp_gi_diffuse_model"])
 		for _, mode in ipairs({1,2,3}) do
 			pipeline.on_message("gi_volume_mode", {mode=mode, directional=not directional})
 			pipeline.on_message("gi_volume_mode", {mode=2.7})

@@ -57,7 +57,8 @@ function M.load(data, path, limits)
 	-- Owned by package.release, including partially successful allocations.
 	data.buffers[10] = assert(native.create_storage_buffer(#bytes, native.BUFFER_USAGE_STATIC_DRAW, bytes))
 	data.buffers[11] = assert(native.create_storage_buffer(size, native.BUFFER_USAGE_DYNAMIC_DRAW))
-	data.bytes = data.bytes + #bytes + size
+	data.volume_bytes = #bytes + size
+	data.bytes = data.bytes + data.volume_bytes
 	data.sites, data.directional = count, layout == 1
 end
 

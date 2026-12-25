@@ -11,18 +11,6 @@ vec2 gi_depth_range(uint start, vec3 point)
     return vec2(moments.x,max(0.0,moments.y-moments.x*moments.x));
 }
 
-float gi_depth_visible(uint start, vec3 point)
-{
-    vec2 range = gi_depth_range(start,point);
-    // One-sided variance bound. A point closer than the mean is visible.
-    // Avoid rejecting the originating surface or treating a mixed footprint
-    // as a solid blocker.
-    float radius = max(0.0,0.96*length(point)-0.02);
-    float gap = max(0.0,range.x - 8.0/(8.0+radius));
-    float variance = max(range.y,0.00002);
-    return variance/(variance+gap*gap);
-}
-
 vec3 gi_depth_project(uint start, vec3 offset, vec3 ray, vec3 box, vec3 normal, float roughness, out float confidence, out float hemisphere)
 {
     vec2 range = gi_depth_range(start,box);
@@ -57,7 +45,7 @@ vec3 gi_depth_project(uint start, vec3 offset, vec3 ray, vec3 box, vec3 normal, 
 
 // Each filtered texel may cover more than one emitter. Where their
 // directions disagree, blend back to the original probe estimate.
-float gi_source_weight(uint depth, vec4 mean, vec3 offset, bool reject)
+float gi_source_weight(vec4 mean, vec3 offset)
 {
     float agreement = length(mean.xyz);
     if (agreement < 0.5 || mean.w <= 0.0) return 1.0;
@@ -66,14 +54,5 @@ float gi_source_weight(uint depth, vec4 mean, vec3 offset, bool reject)
     vec3 delta = target-offset;
     // Change in solid angle for a compact light, bounded at close range.
     float scale = min(1.5,radius*radius/max(dot(delta,delta),1e-5));
-    if (reject) scale *= gi_depth_visible(depth,mix(offset,target,0.5));
     return mix(1.0,scale,smoothstep(0.5,0.95,agreement));
-}
-
-vec4 gi_source_field(uint source, uint uv, vec2 f)
-{
-    uint at = source + 2u*uv;
-    vec4 a = mix(gi_source_sample(at),gi_source_sample(at+2u),f.x);
-    vec4 b = mix(gi_source_sample(at+36u),gi_source_sample(at+38u),f.x);
-    return mix(a,b,f.y);
 }

@@ -15,9 +15,9 @@ const uint GI_ACTOR_OCCLUSION = 22u;
 // Independent, omnidirectional source radiance for direct diffuse lighting.
 const uint GI_ACTOR_EMISSION = 28u;
 uint gi_actor_base(uint slot) { return gi_direct_base()+graph[1]+slot*29u; }
-// Two temporary arrays after the last proxy. Both bake formats share this scratch space.
-uint gi_centers() { return gi_actor_base(8u); }
-uint gi_glossy() { return gi_centers() + graph[1]; }
+// Relightable probes append outgoing patch radiance and filtered faces after the last proxy.
+uint gi_outgoing_base() { return gi_actor_base(8u); }
+uint gi_faces_base() { return gi_outgoing_base() + graph[1]; }
 vec3 gi_color(uint at) {
     return vec3(unpackHalf2x16(graph[at]),unpackHalf2x16(graph[at+1u]).x);
 }

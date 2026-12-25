@@ -90,68 +90,24 @@ It only needs Blender's bundled Python modules.
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python tests/reflection_probe_spec.py
 ```
 
-In the [relit Gallery](../examples/gallery/README.md#relight-the-boxes-as-the-sun-moves),
-compare the rough wall and polished floor with `drp.gi_probe_local` on and
-off. Inspect the specular view with **Z**. The box modes should keep the
-sky visible in both settings. The cube modes should be unchanged.
+In [Gallery](../examples/gallery/README.md#compare-reflections), switch between
+Standard, High and Ultra in **F1 → Surface GI**. With **Reflections** on
+**Auto**, check the effective bounce count and method in the footer. Press
+**H** to compare Off, Probes and Hybrid. Restore the feature to return to
+the project's choices.
 
-Gallery has no static emitters. Changing **Reflected emission** should
-leave it unchanged. With a static glowing mesh and an RPL3 bake, compare
-the same view at gains 0 and 1. Only the reflection of the glowing mesh
-should change. Check rough surfaces with the local blend enabled too.
+Check the [GI memory targets](../docs/GI_MEMORY.md) in the footer and
+the render script. Compare the same camera at different resolutions.
+Turning off reflections should release the atlas and both kinds of
+screen targets. The uploaded graph and probe buffers stay resident.
+Disable reflection baking and rebake to test the diffuse-only package.
 
-For RPL4 and RPL5 compare **Probe depth mode** 0 through 3 at the same camera.
-Mode 0 should match a bake without depth. Check that the floor under
-the Gallery bench stays visible in mode 2, especially across probe overlaps.
-In mode 3, use **6** for selective probes and **X** to add half-resolution
-SSR. Press **Z** to isolate reflections. The red ball should reflect in the
-polished floor while visible in **X**. Look away from the ball and check
-that the room reflection remains. Use **O** for the older hybrid with links.
-
-For polished probes, bake once with `--polished-side 32` and once with
-`--polished-side 32 --fit-eyes`. Keep the camera and lighting fixed. In
-the specular view, check the floor at grazing angles and the reflections
-of windows near the room corners. Compare the same file with and without
-`drp.gi_probe_atlas=0` to exercise both sampling paths.
-
-With RPL5, remove all registered actors and face away from all glossy
-surfaces. In mode 9, `half_ssr_bytes` should fall to zero, with the local
-probe reflection still active. Turn back and verify the screen trace
-returns. Repeat with `drp.gi_ssr_culling=0` to keep the targets allocated.
-
-Repeat mode 9 with `drp.gi_probe_depth=3` and `drp.gi_rough_resolution`
-set to `half`, `quarter` and `adaptive`. Compare the half setting to the legacy
-`drp.gi_half_rough=1` launch. Include adjacent 0.60 and 0.90 rough surfaces
-to exercise both sampling rates and inspect the join while panning.
-Check the floor reflection of a moving ball, thin edges around the bench
-and lamp brightness across overlapping probes. Resize to an odd viewport
-and verify the last column and row. With glossy receivers visible,
-`rough_resolution` should match the setting with unchanged `half_ssr_bytes`. A matte-only
-view should switch to `atlas_only` with zero screen bytes. Depth mode 2
-should return to the original shaders.
-
-For a polished RPL7 bake, check mode 9 at roughness 0.04, 0.08, 0.20
-and 0.42. Pan across a window reflection and watch the edges of a moving
-ball. The filter changes its sample count as the projected width changes.
-Look for sudden jumps in brightness or shape. Switch to mode 5 to isolate
-the probes. Inspect grazing reflections on uneven ground and check that
-open sky and face-on highlights remain visible. Use the same probe file,
-camera and sun for each comparison.
-
-With mode 9, depth mode 3 and the selection grid off, use a matte
-view with overlapping boxes and a nearby glowing mesh. Compare
-`gi.specular` at `drp.gi_roughness` values 0.839, 0.84, 0.841 and 1.
-Check for a brightness step at 0.84 and verify that moving closer
-to the lamp still changes the reflection. Repeat with
-`drp.gi_probe_emission=0` and with a probe file without emitters.
-Check that receivers outside all boxes get no probe light.
-
-Compare the half setting with `drp.gi_probe_selection=0` and `1`. Pan
-across a probe boundary and repeat with the glossy receivers out of view.
-Check `selection_cells` and the 131,088-byte increase in `buffer_bytes`.
-Then launch without a probe file and with `drp.gi_specular=0`. Toggle
-reflections on, off and back on. Check `diffuse_only` on surface receivers
-and verify the first toggle adds exactly 32 bytes per patch, once.
+Move a ball in front of the polished floor. The static box probes should
+stay stable while the camera turns. Hybrid should show the visible ball.
+Ultra should reduce its trail over the background. Move the ball out of
+view and check both the probe fallback and the transition at the screen
+edge. Use [Material Studio](../examples/materials/README.md) to check
+the transition from polished to rough materials and moving highlights.
 
 Check `drp.gi_updates=auto` against `always` in the same four-bounce pan.
 Keep camera-dependent reflections active. Repeat with a moving emitter,
@@ -169,7 +125,5 @@ once when motion stops. Switch to direct lighting and back to force
 a complete refresh.
 
 For the actor regression, turn off **Emissive bounce** and toggle
-**Moving object bounce** with the sphere near the floor. A small local
-change is expected. A saturated red wash across distant walls means the
-proxy may be normalizing its direct light with the packed center channel.
-Repeat in the link mode with **Baked directions** off to exercise that packing.
+**Object bounce** with the sphere near the floor. Look for a small local
+change. Check that the distant walls retain their original color.

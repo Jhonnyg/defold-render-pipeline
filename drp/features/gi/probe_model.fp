@@ -1,6 +1,4 @@
 #version 430
-#define GI_PROBE_RECEIVER
-#define GI_ADAPTIVE
 #define GI_MODEL
 #define GI_ALPHA PBR_ALPHA_OPAQUE
 #include "/drp/features/gi/receiver_inputs.glsl"

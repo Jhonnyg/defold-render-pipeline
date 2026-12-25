@@ -32,7 +32,7 @@ void main()
             // texels sample radiance instead, before area weighting.
             light_data[id] = value;
             if (gi_iteration.z > 0.0)
-                light_data[gi_centers()+id].rgb += reflected;
+                light_data[gi_outgoing_base()+id].rgb += reflected;
         }
     }
     gi_source_block(value);

@@ -30,10 +30,8 @@ function build_studio() {
         fi
         "$blender" -b --factory-startup --disable-autoexec --python-exit-code 1 \
             --python "$repo/tools/reflections/bake.py" -- "${probe_args[@]}"
-        # The bake action picks medium. Restore the profile used for the test.
-        printf '[drp]\ndefault_profile = ultra\n' > studio.settings
         java -Djava.awt.headless=true --enable-native-access=ALL-UNNAMED -jar "$bob" --platform arm64-macos \
-            --architectures arm64-macos --settings studio.settings --build-server http://127.0.0.1:1 build
+            --architectures arm64-macos --build-server http://127.0.0.1:1 build
     )
 }
 
@@ -54,19 +52,17 @@ case "${1:-}" in
         ;;
     off|probe|hybrid|layer)
         [[ -s "$project/build/default/game.projectc" ]] || { echo 'Run ./studio.sh build first.' >&2; exit 1; }
-        specular=1
-        mode=9
-        layers=0
+        profile=high
+        reflections=hybrid
         case "$1" in
-            off) specular=0 ;;
-            probe) mode=5 ;;
-            layer) layers=1 ;;
+            off) reflections=off ;;
+            probe) reflections=probes ;;
+            layer) profile=ultra ;;
         esac
         shift
         cd "$project/build/default"
         exec "${DMENGINE:?Set DMENGINE to a DRP-enabled Defold engine}" --graphics-adapter=metal \
-            --config=drp.gi_specular=$specular --config=drp.gi_reconstruction=$mode \
-            --config=drp.gi_ssr_layers=$layers "$@" "$PWD/game.projectc"
+            --config=drp.gi_profile="$profile" --config=drp.gi_reflections="$reflections" "$@" "$PWD/game.projectc"
         ;;
     *) echo 'Usage: ./studio.sh build|cycles|off|probe|hybrid|layer' >&2; exit 1 ;;
 esac

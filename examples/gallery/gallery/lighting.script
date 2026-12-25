@@ -16,18 +16,7 @@ local NEXT_VIEW = {
 	["gi.coverage"] = "none",
 }
 
-local REFLECTION_KEYS = {
-	[hash("levels")] = 0,
-	[hash("normal")] = 1,
-	[hash("lobes")] = 2,
-	[hash("local_cubes")] = 3,
-	[hash("room_boxes")] = 4,
-	[hash("local_boxes")] = 5,
-	[hash("room_cubes")] = 6,
-	[hash("screen")] = 7,
-	[hash("hybrid")] = 8,
-	[hash("half_ssr")] = 9,
-}
+local NEXT_REFLECTIONS = { auto = "off", off = "probes", probes = "hybrid", hybrid = "auto" }
 
 local GAIN_KEYS = {
 	[hash("J")] = { id = "gi.a", delta = -0.25 },
@@ -38,12 +27,6 @@ local GAIN_KEYS = {
 
 local function set_control(id, value)
 	msg.post("@render:", "drp_debug_command", { command = "set_control", id = id, value = value })
-end
-
-local function select_mode(mode)
-	set_control("gi.specular", true)
-	set_control("gi.reconstruction", mode)
-	msg.post("#controls", "reflection_mode", { mode = mode })
 end
 
 function init(self)
@@ -65,7 +48,8 @@ end
 function on_message(self, id, message)
 	if not self.has_gi then return end
 	if id == hash("compare_reflections") then
-		select_mode(message.mode)
+		self.pending["gi.reflections"] = true
+		msg.post("@render:", "drp_debug_command", { command = "controls" })
 	elseif id == hash("ball_mode") then
 		-- The tour sphere is hidden while the player launches balls.
 		if message.enabled then
@@ -100,11 +84,10 @@ function on_message(self, id, message)
 		elseif message.id == "gi.reflect" then
 			set_control("gi.reflect", not message.value)
 			set_control("gi.block", not message.value)
-		elseif message.id == "gi.roughness" then
-			-- Zero follows each material. The two overrides match the Cycles renders.
-			set_control(message.id, message.value == 0 and 0.60 or (message.value > 0.5 and 0.40 or 0))
-		elseif message.id == "gi.directions" or message.id == "gi.adaptive" or message.id == "gi.specular" or message.id == "gi.ramp" then
-			set_control(message.id, not message.value)
+		elseif message.id == "gi.reflections" then
+			local mode = NEXT_REFLECTIONS[message.value]
+			set_control(message.id, mode)
+			msg.post("#controls", "reflection_mode", { mode = mode })
 		else
 			set_control(message.id, message.value + delta)
 		end
@@ -149,28 +132,14 @@ function on_input(self, id, action)
 
 	-- Read current values on demand so keys also respect edits in the F1 panel.
 	local gain = GAIN_KEYS[id]
-	if REFLECTION_KEYS[id] ~= nil and action.pressed then
-		select_mode(REFLECTION_KEYS[id])
-		return
-	elseif id == hash("reflection_view") and action.pressed then
+	if id == hash("reflection_view") and action.pressed then
 		self.show_reflections = true
 		msg.post("@render:", "drp_debug_command", { command = "status" })
 		return
-	elseif id == hash("rays") and action.pressed then
-		self.pending["gi.directions"] = true
-	elseif id == hash("ramp") and action.pressed then
-		self.pending["gi.ramp"] = true
-	elseif id == hash("roughness") and action.pressed then
-		set_control("gi.ramp", false)
-		self.pending["gi.roughness"] = true
 	elseif id == hash("I") and action.pressed then
 		self.next_view = true
 		msg.post("@render:", "drp_debug_command", { command = "status" })
 		return
-	elseif id == hash("adaptive") and action.pressed then
-		self.pending["gi.adaptive"] = true
-	elseif id == hash("specular") and action.pressed then
-		self.pending["gi.specular"] = true
 	elseif id == hash("G") and action.pressed then
 		self.pending["gi.reflect"] = true
 	elseif gain and (action.pressed or action.repeated) then

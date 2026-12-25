@@ -12,12 +12,12 @@ function M.run()
 	local state = {
 		count = 0, data = { buffers = { [8] = 100 } }, gains = vector(1),
 		poses = {}, support = {}, emission = {}, bounces = 4, atlas = true,
-		temporal = true, multiscale = true, adaptive_filter = true, emission_bounce = true,
+		denoise = true, emission_bounce = true,
 	}
-	local eye, sky = vector(0, 0, 0, -1), vector(1)
+	local relight, sky = true, vector(1)
 	local filter, isolate = true, false
 	local function frame(expected, local_change)
-		local mode, reason, selective = updates.plan(cache, state, filter, isolate, eye, sky)
+		local mode, reason, selective = updates.plan(cache, state, filter, isolate, relight, sky)
 		assert(mode == expected, reason)
 		assert(selective == (expected ~= 0 or local_change == true), reason)
 	end
@@ -26,7 +26,6 @@ function M.run()
 		frame(1)
 	end
 	refresh()
-	eye.x = 2
 	frame(1)
 	-- In-place changes must invalidate even if the caller reuses the same vectors.
 	sky.y = 0.1
@@ -60,28 +59,14 @@ function M.run()
 	refresh()
 	state.data.buffers[8] = 101
 	refresh()
-	state.adaptive_filter = false
-	refresh()
 	isolate = true
 	refresh()
 	state.emission_bounce = false
 	refresh()
-	-- Never read the temporally blended result as the single-scale input.
-	state.multiscale = false
-	frame(0)
-	frame(2)
-	frame(2)
-	state.temporal = false
+	state.denoise = false
 	refresh()
 	filter = false
 	refresh()
-	for _, path in ipairs({1, 2}) do
-		eye.w = path
-		frame(0)
-		frame(0)
-		eye.w = -1
-		refresh()
-	end
 	state.waiting = 1
 	frame(0)
 	state.waiting = 0
@@ -92,7 +77,7 @@ function M.run()
 	refresh()
 	state.atlas = false
 	refresh()
-	eye.w, sky = 0, nil
+	relight, sky = false, nil
 	refresh()
 	_G.vmath = old
 	return true

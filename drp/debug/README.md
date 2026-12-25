@@ -44,6 +44,10 @@ already draws the game UI.
 
 ## Quality selection
 
+For GI, use **Surface GI → GI quality** to change bounce count and reflection
+quality independently of the renderer. The [GI profiles](../features/gi/README.md#choosing-a-gi-profile)
+share the same bake. The footer shows the active reflection method.
+
 The **Quality** selector switches between registered quality profiles, including
 project profiles registered in the renderer's Lua context. Its choices come
 from the renderer, so the GUI does not maintain its own list of tiers. The

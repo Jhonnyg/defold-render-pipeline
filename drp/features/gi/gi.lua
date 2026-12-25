@@ -4,13 +4,12 @@ local config = require("drp.internal.config")
 local native = require("drp.internal.native")
 local volume = require("drp.features.gi.volume")
 local reader = require("drp.features.gi.package")
-local screen = require("drp.features.gi.screen")
 local hybrid = require("drp.features.gi.hybrid")
 local atlas = require("drp.features.gi.atlas")
 local selection = require("drp.features.gi.selection")
 local transfer_updates = require("drp.features.gi.transfer_updates")
 local updates = require("drp.features.gi.probe_updates")
-local SSR, HYBRID, HALF = 7, 8, 9
+local quality = require("drp.features.gi.settings")
 local MAX_PROXIES = require("drp.features.gi.config").max_proxies
 
 local M = {
@@ -19,32 +18,12 @@ local M = {
 	requirements = { "compute_shaders", "storage_buffers", "clustered_resources", "float_render_targets" },
 }
 local SUN_SIZE, SPOT_SIZE = 2048, 1024
-local MAX_EDGE = 127 / 32
-local MAX_BOUNCES = 4
-
--- Independent of the renderer's quality level. Only opt-in projects use
--- these defaults. Probe resolution and placement belong to the bake.
-local profiles = {
-	standard = { bounces = 2, reconstruction = 5, layers = false },
-	high = { bounces = 4, reconstruction = HALF, layers = false },
-	ultra = { bounces = 4, reconstruction = HALF, layers = true },
-}
-
-local function gi_profile()
-	local name = config.string("drp.gi_profile", ""):lower()
-	return profiles[name], name
-end
-
-local function bounce_count(value)
-	return math.min(MAX_BOUNCES, math.max(1, math.floor((tonumber(value) or 1) + 0.5)))
-end
 local NO_EMISSION = vmath.vector4(0, 0, 0, 0)
 local state = {}
 
 function M.finalize()
 	atlas.release()
 	hybrid.release()
-	screen.release()
 	if state.data then reader.release(state.data) end
 	if state.sun then render.delete_render_target(state.sun) end
 	if state.spot then render.delete_render_target(state.spot) end
@@ -84,25 +63,24 @@ local function load(context, path)
 	assert(native.is_available(), "native storage buffers unavailable")
 	assert(graphics.TEXTURE_FORMAT_R32F, "GI needs a single-channel float render target")
 	local limits = caps.limits or {}
-	-- Five material textures, occlusion, two shadow maps and two screen-space reflection textures.
-	assert(not limits.max_textures_per_stage or limits.max_textures_per_stage >= 10,
-		"GI needs ten textures per shader stage")
+	-- Five material textures, occlusion, two shadow maps and the optional atlas.
+	local probe_path = config.string("drp.gi_probe_path", "")
+	local texture_count = probe_path == "" and 8 or 9
+	assert(not limits.max_textures_per_stage or limits.max_textures_per_stage >= texture_count,
+		"GI needs " .. texture_count .. " textures per shader stage")
 	for _, key in ipairs({ "max_texture_size_2d", "max_framebuffer_width", "max_framebuffer_height" }) do
 		assert(not limits[key] or limits[key] == 0 or limits[key] >= SUN_SIZE, "GI needs a 2048px shadow target")
 	end
-	local probe_path = config.string("drp.gi_probe_path", "")
-	local defer_scratch = not config.boolean("drp.gi_specular", false)
-	local profile, name = gi_profile()
-	state.profile = profile and name or "custom"
 	state.probe_half = config.boolean("drp.gi_probe_half", true)
-	local mode = config.string("drp.gi_updates", profile and "auto" or "always")
+	local mode = config.string("drp.gi_updates", "auto")
 	local cache = mode == "auto" or mode == "selective"
-	local ok, data = pcall(reader.load, path, limits, probe_path, defer_scratch,
+	local ok, data = pcall(reader.load, path, limits, probe_path,
 		config.boolean("drp.gi_probe_selection", false), cache, mode == "selective")
 	if not ok then
 		if probe_path == "" then error(data, 0) end
-		print("DRP reflection probes unavailable: " .. tostring(data))
-		data = reader.load(path, limits, nil, defer_scratch, false, cache, mode == "selective")
+		state.probe_error = tostring(data)
+		print("DRP reflection probes unavailable: " .. state.probe_error)
+		data = reader.load(path, limits, nil, false, cache, mode == "selective")
 	end
 	state.data = data
 	-- Positive tags identify legacy packages with no spatial table. DBR1
@@ -128,7 +106,6 @@ local function load(context, path)
 		end
 	end
 
-	state.spec_gain = tonumber(config.string("drp.gi_specular_gain", "16")) or 16
 	local function sky_setting(key, fallback)
 		local value = tonumber(config.string("drp.gi_reflection_sky_" .. key, ""))
 		return value and value >= 0 and value < math.huge and value or fallback
@@ -136,13 +113,6 @@ local function load(context, path)
 	state.probe_sky = vmath.vector4(sky_setting("red", 0), sky_setting("green", 0), sky_setting("blue", 0), 0)
 	state.probe_sky_gain = sky_setting("gain", 1)
 	state.probe_local = config.boolean("drp.gi_probe_local", true)
-	if profile then
-		state.ssr_layers = profile.layers
-		state.ssr_feather = profile.layers
-	else
-		state.ssr_layers = config.boolean("drp.gi_ssr_layers", false)
-		state.ssr_feather = config.boolean("drp.gi_ssr_feather", state.ssr_layers)
-	end
 	state.ssr_culling = config.boolean("drp.gi_ssr_culling", true)
 	-- Automatic transfer reuse also guards relight.cp. Submit the full probe
 	-- range because the CPU does not know which native lights changed.
@@ -154,10 +124,6 @@ local function load(context, path)
 	end
 	state.updates = updates.new(state.cache and "always" or config.string("drp.gi_probe_updates", "always"))
 	state.use_atlas = config.boolean("drp.gi_probe_atlas", true)
-	local legacy = config.boolean("drp.gi_half_rough", false) and "half" or "off"
-	local resolution = profile and "half" or config.string("drp.gi_rough_resolution", legacy)
-	state.rough_resolution = (resolution == "half" or resolution == "quarter" or resolution == "adaptive")
-		and resolution or "off"
 	state.sun = shadow_target("drp_gi_sun", SUN_SIZE)
 	state.spot = shadow_target("drp_gi_spot", SPOT_SIZE)
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
@@ -189,7 +155,7 @@ local function load(context, path)
 	-- Keep dispatch parameters separate even on engines that retain
 	-- constant buffers by reference until the command list executes.
 	state.iterations = {}
-	for i = 0, MAX_BOUNCES - 1 do state.iterations[i] = render.constant_buffer() end
+	for i = 0, quality.MAX_BOUNCES - 1 do state.iterations[i] = render.constant_buffer() end
 	state.iterations[0].gi_iteration = vmath.vector4(0, 0, 0, 0)
 	state.sun_options = shadow_options(0)
 	state.spot_options = shadow_options(1)
@@ -273,14 +239,12 @@ local function gain(value)
 end
 
 -- One scratch vector and one persistent history vector per receiver.
--- This buffer must survive upgrades of the reflection scratch buffer.
-local function prepare_denoise(settings)
+local function prepare_denoise()
 	local data = state.data
-	local active = state.ready and state.enabled and state.filter
-	state.multiscale = active and settings.gi_multiscale == true
-	state.temporal = active and settings.gi_temporal == true
+	local active = state.ready and state.enabled
+	state.denoise = active
 	state.previous_history, state.history = state.history, nil
-	if not (state.multiscale or state.temporal) then
+	if not active then
 		state.denoise_error = nil
 		return
 	end
@@ -296,58 +260,28 @@ local function prepare_denoise(settings)
 			print("DRP patch filtering unavailable: " .. state.denoise_error)
 		end
 	end
-	if state.denoise_error then state.multiscale, state.temporal = false, false end
+	if state.denoise_error then state.denoise = false end
 end
 
 function M.begin_frame(context)
 	local profile = context.profile and context.profile.settings or {}
 	local settings = profile.lighting or {}
 	local override = state.override or {}
-	state.enabled = settings.gi_enabled ~= false
-	state.surface = settings.gi_surface ~= false
-	state.edge_limit = settings.gi_edge_limit or 1
-	state.adaptive = state.surface and settings.gi_adaptive == true and state.edge_limit > 0
-		and state.data ~= nil and state.data.edge_hints
-	state.specular = state.surface and settings.gi_specular == true
-	if state.specular and state.data and state.data.deferred_scratch then
-		-- Allocate before binding any storage buffers. A failed upgrade
-		-- leaves the diffuse scene usable and avoids retrying every draw.
-		if not state.scratch_error then
-			local ok, reason = reader.enable_reflections(state.data)
-			if not ok then
-				state.scratch_error = reason
-				print("DRP reflection storage unavailable: " .. reason)
-			end
-		end
-		state.specular = not state.scratch_error
-	elseif not state.specular then
-		state.scratch_error = nil
-	end
-	state.reconstruction = math.floor((settings.gi_reconstruction or 0) + 0.5)
-	if (state.reconstruction == HALF or (state.reconstruction >= 3 and state.reconstruction < SSR))
-		and not (state.data and state.data.probes) then state.reconstruction = 1 end
-	state.roughness = settings.gi_roughness or 0
-	state.ramp = settings.gi_ramp == true
-	state.directions = settings.gi_directions ~= false and state.data ~= nil and state.data.directions == true
-	state.filter = state.surface and settings.gi_filter == true
-	state.adaptive_filter = settings.gi_adaptive_filter == true
-	state.bounces = state.enabled and bounce_count(settings.gi_bounces) or 1
+	quality.apply(state, settings)
 	state.emission_bounce = override.emission_bounce ~= false and settings.gi_emission_bounce ~= false
 	state.reflection = override.reflect ~= false and settings.gi_reflect ~= false
 	state.blocking = override.block ~= false and settings.gi_block ~= false
 	state.strength = gain(settings.gi_strength)
-	state.probe_emission = gain(override.probe_emission or settings.gi_probe_emission)
-	state.probe_depth = math.floor((settings.gi_probe_depth or 3) + 0.5)
+	state.probe_emission = gain(override.probe_emission)
 	state.gains = vmath.vector4(gain(override.base or settings.gi_base),
 		gain(override.a or settings.gi_a), gain(override.b or settings.gi_b), state.count or 0)
 	if state.cache and not state.pass then state.cache.valid = false end
 	state.pass, state.update_reason = nil, nil
 	state.ready = state.data and context.camera and profile.rendering and profile.rendering.path == "forward_plus"
-	prepare_denoise(settings)
+	prepare_denoise()
 	local view = context.debug and context.debug.view
 	state.atlas = false
-	if state.ready and context.viewport and state.use_atlas and state.specular and state.data.probe_depth and state.probe_depth == 3
-		and (state.reconstruction == 5 or state.reconstruction == HALF)
+	if state.ready and context.viewport and state.use_atlas and state.specular and state.data.probe_depth
 		and (not view or view == "none" or view == "gi.specular") then
 		state.atlas = atlas.prepare(state.data)
 	else
@@ -355,20 +289,16 @@ function M.begin_frame(context)
 	end
 	if state.updates and not state.atlas then updates.invalidate(state.updates) end
 	state.half = false
-	state.trace = false
-	state.rough = state.reconstruction == 5 and state.atlas and state.profile == "standard"
-	if state.reconstruction ~= SSR and state.reconstruction ~= HYBRID then screen.release() end
+	state.rough = state.atlas and not state.hybrid
 	if state.rough and state.probe_half and not state.volume_models then
 		state.half = hybrid.prepare(context, true, true)
-	elseif state.ready and state.specular and state.reconstruction == HALF and not state.volume_models
+	elseif state.ready and state.hybrid and not state.volume_models
 		and (not view or view == "none" or view == "gi.specular") then
-		-- Baked bounds cover static materials. Keep runtime overrides and
-		-- unclassified actors eligible for the polished screen trace.
-		state.trace = (state.ramp or state.roughness < 0.5) and
-			(state.ramp or state.roughness > 0 or state.count > 0 or (state.waiting or 0) > 0
-			or not state.ssr_culling or hybrid.visible(context.camera, state.data.glossy_bounds))
-		state.rough = state.rough_resolution ~= "off" and state.atlas
-		if state.trace then
+		-- Baked bounds cover static materials. Keep unclassified actors eligible.
+		local trace = state.count > 0 or (state.waiting or 0) > 0 or not state.ssr_culling
+			or hybrid.visible(context.camera, state.data.glossy_bounds)
+		state.rough = state.atlas
+		if trace then
 			state.half = hybrid.prepare(context, state.rough)
 		else
 			hybrid.release()
@@ -461,32 +391,25 @@ end
 
 local function denoise(data, isolate)
 	local groups = math.ceil(data.receivers / 64)
-	if state.multiscale then
-		state.wide.gi_denoise = vmath.vector4(2, 0, 0, 0)
-		state.wide.gi_poses = state.poses
-		dispatch("denoise", groups, 1, state.wide)
-	end
-	local mode = 0
-	if state.temporal then
-		-- History belongs to the graph, not the camera. Only reuse it
-		-- after a consecutive solve with the same lighting controls.
-		local h, g = state.previous_history, state.gains
-		local valid = h and h.isolate == isolate and h.bounces == state.bounces
-			and h.multiscale == state.multiscale and h.adaptive == state.adaptive_filter
-			and h.emission == state.emission_bounce and h.base == g.x and h.a == g.y and h.b == g.z
-		mode = valid and 2 or 1
-		state.history = { isolate = isolate, bounces = state.bounces, multiscale = state.multiscale,
-			adaptive = state.adaptive_filter, emission = state.emission_bounce, base = g.x, a = g.y, b = g.z }
-	end
-	state.resolve.gi_denoise = vmath.vector4(state.multiscale and 4 or 0, mode, state.count, 0)
+	state.wide.gi_denoise = vmath.vector4(2, 0, 0, 0)
+	state.wide.gi_poses = state.poses
+	dispatch("denoise", groups, 1, state.wide)
+
+	-- History belongs to the graph, so a camera move alone preserves it.
+	local h, g = state.previous_history, state.gains
+	local valid = h and h.isolate == isolate and h.bounces == state.bounces
+		and h.emission == state.emission_bounce and h.base == g.x and h.a == g.y and h.b == g.z
+	state.history = { isolate = isolate, bounces = state.bounces,
+		emission = state.emission_bounce, base = g.x, a = g.y, b = g.z }
+	state.resolve.gi_denoise = vmath.vector4(4, valid and 2 or 1, state.count, 0)
 	state.resolve.gi_poses = state.poses
 	dispatch("denoise", groups, 1, state.resolve)
 end
 
-local function solve(data, filter, pass, isolate, relight, eye)
+local function solve(data, filter, pass, isolate, refresh)
 	-- The diagnostic follows the normal transfer path, with just the
 	-- emissive sources active and the three fixed light groups muted.
-	state.compute.gi_eye = eye
+	state.compute.gi_refresh = vmath.vector4(refresh and 1 or 0, 0, 0, 0)
 	local gains = isolate and vmath.vector4(0, 0, 0, state.count) or state.gains
 	state.compute.gi_gains = gains
 	state.compute.gi_transfer = vmath.vector4(state.emitter_limit, isolate and 1 or 0,
@@ -495,9 +418,7 @@ local function solve(data, filter, pass, isolate, relight, eye)
 	state.compute.gi_emission = state.emission
 	if data.sites then volume.configure(state, pass) end
 	dispatch_lit(data.directional and "volume_sources" or "sources", math.ceil(data.n / 128))
-	local refresh = relight and state.updates.count > 0
-	-- Only the last gather needs view-dependent specular lobes. Rebuild
-	-- the probe atlas once, using the final outgoing surface radiance.
+	-- Relight the probe atlas once, using the final outgoing surface radiance.
 	for step = 0, state.bounces - 1 do
 		local params = state.iterations[step]
 		if state.selective or step > 0 then
@@ -523,8 +444,7 @@ local function solve(data, filter, pass, isolate, relight, eye)
 			params.gi_gains = gains
 			selection.gather(data, dispatch, params)
 		else
-			local shader = last and eye.w > 0 and "gather" or "diffuse"
-			dispatch(shader, math.min(32768, data.n), math.ceil(data.n / 32768))
+			dispatch("diffuse", math.min(32768, data.n), math.ceil(data.n / 32768))
 		end
 	end
 	-- The filter reuses the outgoing radiance needed for projection.
@@ -544,9 +464,8 @@ local function solve(data, filter, pass, isolate, relight, eye)
 		end
 	end
 	if filter then
-		state.compute.gi_filter_params = vmath.vector4(state.adaptive_filter and 1 or 0, 0, 0, 0)
 		dispatch("filter", math.ceil(data.receivers / 64))
-		if state.multiscale or state.temporal then denoise(data, isolate) end
+		if state.denoise then denoise(data, isolate) end
 	end
 	render.set_compute()
 end
@@ -565,47 +484,31 @@ function M.prepare_scene(context, pass)
 	local enabled = state.specular and (mode == 4 or (mode == 0 and view ~= "gi.direct"))
 	-- Half-resolution SSR replaces confident hits over the local box layout.
 	-- Keep the same probes on failure or when the screen pass is bypassed.
-	local method_id = state.reconstruction == HALF and 5 or state.reconstruction
 	if enabled and state.half and pass.constants.cluster_debug.x == 0 then
 		pass.gi_hybrid = hybrid
-		pass.gi_probe_half = state.reconstruction == 5
-		pass.gi_background = not pass.gi_probe_half and state.ssr_layers and hybrid.prepare_background()
-		pass.gi_feather = state.ssr_feather
-		pass.gi_rough_resolution = state.rough and state.rough_resolution or nil
+		pass.gi_probe_half = not state.hybrid
+		pass.gi_background = not pass.gi_probe_half and state.layers and hybrid.prepare_background()
+		pass.gi_feather = not pass.gi_probe_half and state.layers
+		pass.gi_rough = state.rough
 	end
-	local use_screen = enabled and method_id >= SSR and screen.prepare(context, pass)
-	if not use_screen and method_id >= SSR then method_id = 1 end
-	local probes = enabled and method_id >= 3 and method_id < SSR
-	local links = enabled and not probes and method_id ~= SSR
-	-- Hybrid uses the normal-aware three-level shader for missing reflections.
-	local reconstruction = method_id == HYBRID and 1 or method_id
 	local isolate = emission_view(context)
-	local eye = links and vmath.inv(context.camera.view).c3
-	local relight = probes and data.probe_texels
+	local relight = enabled and data.probe_texels ~= nil
 	local local_reflections = relight and data.probe_has_sky and state.probe_local
-		and (method_id == 4 or method_id == 5)
 	-- Local reflections read the same filtered incoming light in Scene and Specular.
-	local filter = state.filter and ((strength > 0 and (mode < 2 or isolate)) or links or local_reflections)
-	-- W < 0 selects per-patch outgoing radiance instead of patch centers.
+	local filter = (strength > 0 and (mode < 2 or isolate)) or local_reflections == true
 	local sky = prepare_probes(pass, relight, local_reflections)
 	local refresh = relight and state.updates.count > 0
-	local source = state.directions and 2 or 1
-	local compute_eye = eye and vmath.vector4(eye.x, eye.y, eye.z, source) or vmath.vector4(0, 0, 0, refresh and -1 or 0)
 	-- RPB1 selects a fixed lighting variant. Relightable probes use Z for emission gain.
 	local probe_gain = state.gains.x + state.gains.y + state.gains.z > 0 and 1 or 0
 	if relight then probe_gain = data.probe_emission and state.probe_emission or 0 end
-	local method = probes and reconstruction or (links and 1 or 0)
-	pass.constants.gi_gloss = vmath.vector4(method, state.spec_gain, probes and probe_gain or reconstruction,
-		state.ramp and -1 or state.roughness)
-	pass.constants.gi_vertex_gloss = vmath.vector4(links and source or 0, 0, reconstruction, 0)
-	pass.constants.gi_vertex_gains = state.gains
+	pass.constants.gi_gloss = vmath.vector4(enabled and 1 or 0, 1, probe_gain, 0)
 
 	-- The generated collection omits fixed lights. Keep their direct term
 	-- and both shadow maps even when the diffuse bounce is disabled.
 	if state.cache then
-		local reuse, reason, incremental = transfer_updates.plan(state.cache, state, filter, isolate, compute_eye, sky)
+		local reuse, reason, incremental = transfer_updates.plan(state.cache, state, filter, isolate, refresh, sky)
 		state.update_reason = reason
-		state.selective = state.selection_bytes and compute_eye.w <= 0
+		state.selective = state.selection_bytes ~= nil
 		if state.selective and not state.built then
 			selection.build(data, dispatch)
 			state.built = true
@@ -614,28 +517,25 @@ function M.prepare_scene(context, pass)
 		dispatch("update", 1)
 	end
 	pass.gi_proxy_view = context.camera.view
-	solve(data, filter, pass, isolate, relight, compute_eye)
-	pass.gi_adaptive = state.adaptive
-	-- The probe vertex layout also handles edge_limit == 0. Keep the
-	-- separate volume shaders and avoid binding any reflection samplers.
-	pass.gi_diffuse_only = not state.specular and not data.sites
-	pass.gi_probe_receiver = pass.gi_diffuse_only or (method_id >= 3 and method_id < SSR)
+	solve(data, filter, pass, isolate, refresh)
+	pass.gi_filtered = filter
+	pass.gi_diffuse_only = not state.specular
 	if state.atlas and relight then
 		if atlas.refresh(refresh, probe_gain) then pass.gi_atlas = atlas end
-		if not pass.gi_diffuse_only then atlas.attach(pass, state.rough and data.selection_offset) end
+		atlas.attach(pass, state.rough and data.selection_offset)
 		-- With no polished receivers, shading directly from the atlas
 		-- avoids a full-size scene capture just to downsample reflections.
-		pass.gi_atlas_only = state.rough and not pass.gi_hybrid and not pass.gi_diffuse_only
-	elseif pass.gi_probe_receiver and not pass.gi_diffuse_only then
-		pass.constants.gi_depth_options = vmath.vector4(data.probe_depth and state.probe_depth or 0, 0, 0, 0)
+		pass.gi_atlas_only = state.rough and not pass.gi_hybrid
+	elseif not pass.gi_diffuse_only then
+		pass.constants.gi_depth_options = vmath.vector4(data.probe_depth and 3 or 0, 0, 0, 0)
 		-- A valid texture must be bound even when the branch is disabled.
 		pass.textures[#pass.textures + 1] = {
 			sampler = "gi_atlas", target = state.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 		}
 	end
-	pass.constants.gi_lookup = vmath.vector4(state.lookup_tag, data.rows, state.adaptive and state.edge_limit or 0, state.count)
+	pass.constants.gi_lookup = vmath.vector4(state.lookup_tag, data.rows, state.adaptive and 1 or 0, state.count)
 	local reflect = state.reflection and not isolate
-	if pass.gi_rough_resolution then
+	if pass.gi_rough then
 		if state.count == 0 or (not reflect and not state.blocking) then
 			pass.gi_receiver_effect = "local"
 		elseif not reflect then
@@ -646,7 +546,7 @@ function M.prepare_scene(context, pass)
 	end
 	pass.constants.gi_motion = vmath.vector4(state.count, reflect and 1 or 0,
 		state.blocking and 1 or 0, state.emitter_limit)
-	pass.constants.gi_settings = vmath.vector4(strength, mode, state.surface and 1 or 0, filter and 1 or 0)
+	pass.constants.gi_settings = vmath.vector4(strength, mode, 1, filter and 1 or 0)
 	pass.textures[#pass.textures + 1] = {
 		sampler = "gi_shadow", target = state.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
@@ -657,78 +557,10 @@ function M.prepare_scene(context, pass)
 		pass.storage_buffers[#pass.storage_buffers + 1] = { handle = data.buffers[slot], set = 2, binding = slot }
 	end
 	pass.surface_gi = true
-	pass.constants.gi_screen = vmath.vector4(0)
-	if use_screen then
-		screen.attach(context, pass, method_id == HYBRID)
-	end
 	state.pass = pass
 end
 
-local function gain_control(id, label)
-	local key = "gi_" .. id
-	return {
-		id = id, type = "number", path = "lighting." .. key, diagnostic_key = id,
-		default = gain(config.string("drp." .. key, "1")), limits = { min = 0, max = 8 },
-		ui = { label = label, min = 0, max = 8, step = 0.1 },
-	}
-end
-
-function M.get_properties()
-	local profile = gi_profile()
-	local reconstruction = profile and profile.reconstruction
-		or math.max(0, math.min(HALF, tonumber(config.string("drp.gi_reconstruction", "0")) or 0))
-	return {
-		{ id = "enabled", type = "boolean", path = "lighting.gi_enabled", diagnostic_key = "enabled",
-			default = config.boolean("drp.gi_enabled", true), ui = { label = "Diffuse bounce" } },
-		{ id = "bounces", type = "number", path = "lighting.gi_bounces", diagnostic_key = "bounces",
-			default = profile and profile.bounces or bounce_count(config.string("drp.gi_bounces", "1")), limits = { min = 1, max = MAX_BOUNCES },
-			ui = { label = "Diffuse bounces", min = 1, max = MAX_BOUNCES, step = 1 } },
-		{ id = "surface", type = "boolean", path = "lighting.gi_surface", diagnostic_key = "surface",
-			default = config.boolean("drp.gi_surface", true), ui = { label = "Surface receivers" } },
-		{ id = "specular", type = "boolean", path = "lighting.gi_specular", diagnostic_key = "specular",
-			default = config.boolean("drp.gi_specular", false), ui = { label = "Rough reflections" } },
-		{ id = "directions", type = "boolean", path = "lighting.gi_directions", diagnostic_key = "directions",
-			default = config.boolean("drp.gi_directions", true), ui = { label = "Baked directions" } },
-		{ id = "reconstruction", type = "number", path = "lighting.gi_reconstruction", diagnostic_key = "reconstruction",
-			default = reconstruction,
-			limits = { min = 0, max = HALF },
-			ui = { label = "Reflection mode", min = 0, max = HALF, step = 1 } },
-		{ id = "roughness", type = "number", path = "lighting.gi_roughness", diagnostic_key = "roughness",
-			default = math.max(0, math.min(1, tonumber(config.string("drp.gi_roughness", "0")) or 0)),
-			limits = { min = 0, max = 1 },
-			ui = { label = "Roughness (0 = auto)", min = 0, max = 1, step = 0.01 } },
-		{ id = "ramp", type = "boolean", path = "lighting.gi_ramp", diagnostic_key = "ramp",
-			default = config.boolean("drp.gi_ramp", false), ui = { label = "Test roughness ramp" } },
-		{ id = "adaptive", type = "boolean", path = "lighting.gi_adaptive", diagnostic_key = "adaptive",
-			default = config.boolean("drp.gi_adaptive", profile ~= nil), ui = { label = "Adaptive receivers" } },
-		{ id = "edge_limit", type = "number", path = "lighting.gi_edge_limit", diagnostic_key = "edge_limit",
-			default = math.min(MAX_EDGE, gain(config.string("drp.gi_edge_limit", "1"))),
-			limits = { min = 0, max = MAX_EDGE },
-			ui = { label = "Max edge (cells)", min = 0, max = MAX_EDGE, step = 1/32 } },
-		{ id = "filter", type = "boolean", path = "lighting.gi_filter", diagnostic_key = "filter",
-			default = config.boolean("drp.gi_filter", profile ~= nil), ui = { label = "Smooth patches" } },
-		{ id = "adaptive_filter", type = "boolean", path = "lighting.gi_adaptive_filter", diagnostic_key = "adaptive_filter",
-			default = config.boolean("drp.gi_adaptive_filter", profile ~= nil), ui = { label = "Adaptive smoothing" } },
-		{ id = "multiscale", type = "boolean", path = "lighting.gi_multiscale", diagnostic_key = "multiscale",
-			default = config.boolean("drp.gi_multiscale", profile ~= nil), ui = { label = "Multi-scale smoothing" } },
-		{ id = "temporal", type = "boolean", path = "lighting.gi_temporal", diagnostic_key = "temporal",
-			default = config.boolean("drp.gi_temporal", profile ~= nil), ui = { label = "Patch history" } },
-		{ id = "emission_bounce", type = "boolean", path = "lighting.gi_emission_bounce", diagnostic_key = "emission_bounce",
-			default = config.boolean("drp.gi_emission_bounce", true), ui = { label = "Emissive bounce" } },
-		{ id = "reflect", type = "boolean", path = "lighting.gi_reflect", diagnostic_key = "reflect",
-			default = config.boolean("drp.gi_reflect", true), ui = { label = "Moving object bounce" } },
-		{ id = "block", type = "boolean", path = "lighting.gi_block", diagnostic_key = "block",
-			default = config.boolean("drp.gi_block", true), ui = { label = "Moving object occlusion" } },
-		gain_control("strength", "Bounce strength"),
-		gain_control("probe_emission", "Reflected emission"),
-		{ id = "probe_depth", type = "number", path = "lighting.gi_probe_depth", diagnostic_key = "probe_depth",
-			default = math.max(0, math.min(3, tonumber(config.string("drp.gi_probe_depth", "3")) or 0)),
-			limits = { min = 0, max = 3 }, ui = { label = "Probe depth mode", min = 0, max = 3, step = 1 } },
-		gain_control("base", "Sky and fixed"),
-		gain_control("a", "Group A"),
-		gain_control("b", "Group B"),
-	}
-end
+M.get_properties = quality.properties
 
 function M.get_debug_views()
 	return {
@@ -738,8 +570,8 @@ function M.get_debug_views()
 			description = "Moving emitters and the light they cast on the scene." },
 		{ id = "gi.emission", label = "Emissive bounce", kind = "scene",
 			description = "Only light from moving emitters reflected by the room, at 8x." },
-		{ id = "gi.specular", label = "Rough reflections", kind = "scene",
-			description = "Indirect specular before AO, displayed at 16x." },
+		{ id = "gi.specular", label = "Reflections", kind = "scene",
+			description = "Indirect specular before ambient occlusion." },
 		{ id = "gi.receivers", label = "GI receivers", kind = "scene",
 			description = "Green patches, yellow adaptive, blue fallback, red unbound." },
 		{ id = "gi.prebound", label = "GI lookup", kind = "scene",
@@ -758,39 +590,43 @@ end
 function M.get_diagnostics()
 	local data = state.data or {}
 	local proxies, waiting = state.count or 0, state.waiting or 0
-	local note = ("GI proxies %d/%d  |  %d models waiting"):format(proxies, MAX_PROXIES, waiting)
-	if state.specular then
-		local modes = { "Three levels", "Normal correction", "Eight lobes", "Local cubes",
-			"Room boxes", "Local boxes", "Room cubes", "SSR", "Hybrid", "Half SSR" }
-		local suffix = state.directions and " · rays" or " · centers"
-		if state.reconstruction == HALF then
-			suffix = state.pass and state.pass.gi_hybrid and " + probes" or " · probes only"
-		elseif state.reconstruction >= SSR then
-			suffix = screen.reason or ""
-		elseif state.reconstruction >= 3 then
-			suffix = data.probe_texels and " · relightable" or " · baked"
-		end
-		note = modes[state.reconstruction+1] .. suffix .. "  |  " .. note
-	end
+	local half_ssr = state.pass ~= nil and state.pass.gi_hybrid ~= nil and not state.pass.gi_probe_half
+	local reflections = state.specular and (half_ssr and "hybrid" or "probes") or "off"
+	local method = "Reflections " .. reflections
+	if state.probe_error then method = "Probe load failed"
+	elseif not data.probes then method = "No probes baked" end
+	-- Count resident payloads once, including retained storage when a view
+	-- bypasses shading. Depth attachments are estimated at 32 bits per pixel.
+	local shadows = (state.sun and 8*SUN_SIZE^2 or 0) + (state.spot and 8*SPOT_SIZE^2 or 0)
+	local mask = state.pass and state.pass.cluster_mask_bytes or 0
+	local ssr, probes, faces = hybrid.target_bytes(false), hybrid.target_bytes(true), atlas.bytes()
+	-- The shared proxy mask is already counted by clustered lighting.
+	local total = (data.bytes or 0) + shadows + ssr + probes + faces
+	local budget = quality.budget(state.profile)
+	local note = ("%d bounces / %s\n%d/%d objects  %.0f/%d MiB%s"):format(
+		state.enabled and state.bounces or 0, method, proxies, MAX_PROXIES,
+		total / 1048576, budget / 1048576, total > budget and " over" or "")
+	if waiting > 0 then note = note .. (" / %d waiting"):format(waiting) end
 	return {
-		reconstruction = state.reconstruction, directions = state.directions, debug_note = note, adaptive = state.adaptive, edge_limit = state.edge_limit, edge_hints = data.edge_hints,
+		debug_note = note, adaptive = state.adaptive, edge_hints = data.edge_hints,
+		total_bytes = total, budget_bytes = budget, budget_exceeded = total > budget,
+		shadow_bytes = shadows, probe_bytes = data.probe_bytes or 0, volume_bytes = data.volume_bytes or 0,
 		available = state.pass ~= nil, reason = state.reason,
-		specular = state.specular, ramp = state.ramp, roughness = state.roughness,
-		enabled = state.enabled, surface = state.surface, filter = state.filter, strength = state.strength,
-		adaptive_filter = state.adaptive_filter, multiscale = state.multiscale, temporal = state.temporal,
+		specular = state.specular,
+		enabled = state.enabled, filter = state.pass ~= nil and state.pass.gi_filtered == true, strength = state.strength,
+		multiscale = state.denoise, temporal = state.denoise,
 		denoise_error = state.denoise_error, denoise_bytes = data.buffers and data.buffers[12] and 32*data.receivers or 0,
 		base = state.gains and state.gains.x, a = state.gains and state.gains.y, b = state.gains and state.gains.z,
 		probe_emission = state.probe_emission,
 		ssr_layers = state.pass ~= nil and state.pass.gi_background == true,
 		ssr_feather = state.pass ~= nil and state.pass.gi_feather == true,
-		half_ssr = state.pass ~= nil and state.pass.gi_hybrid ~= nil and not state.pass.gi_probe_half,
-		half_rough = state.pass ~= nil and state.pass.gi_rough_resolution == "half",
-		rough_resolution = state.pass and state.pass.gi_rough_resolution or "off",
+		half_ssr = half_ssr,
+		half_rough = state.pass ~= nil and state.pass.gi_rough == true,
+		rough_resolution = state.pass and state.pass.gi_rough and "half" or "off",
 		atlas_only = state.pass ~= nil and state.pass.gi_atlas_only == true,
 		diffuse_only = state.pass ~= nil and state.pass.gi_diffuse_only == true,
-		reflection_storage_error = state.scratch_error,
 		selection_cells = data.selection_cells,
-		profile = state.profile,
+		profile = state.profile, reflections = reflections, probe_error = state.probe_error,
 		updates = state.selection_bytes and "selective" or state.cache and "auto" or "always",
 		update_reason = state.update_reason, selection_bytes = state.selection_bytes or 0,
 		selection_error = state.selection_error, threshold = state.threshold,
@@ -798,11 +634,11 @@ function M.get_diagnostics()
 		probe_updates = state.updates and state.updates.mode,
 		probes_refreshed = state.pass and state.updates.count or 0,
 		half_ssr_reason = hybrid.reason,
-		half_ssr_bytes = hybrid.target_bytes(false),
-		probe_pass_bytes = hybrid.target_bytes(true),
-		probe_atlas_bytes = atlas.bytes(),
-		probe_depth = data and data.probe_depth and state.probe_depth or 0,
-		proxy_mask_bytes = state.pass and state.pass.cluster_mask_bytes or 0,
+		half_ssr_bytes = ssr,
+		probe_pass_bytes = probes,
+		probe_atlas_bytes = faces,
+		probe_depth = data and data.probe_depth and 3 or 0,
+		proxy_mask_bytes = mask,
 		receiver_effect = state.pass and state.pass.gi_receiver_effect or "full",
 		proxies = proxies, proxy_limit = MAX_PROXIES, waiting = waiting,
 		bounces = state.bounces, emission_bounce = state.emission_bounce, reflect = state.reflection, block = state.blocking,

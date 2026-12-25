@@ -1,13 +1,16 @@
 out highp vec4 var_gi;
-#ifdef GI_ADAPTIVE
 out highp vec4 var_fixed;
-#else
-out highp vec3 var_fixed;
-#endif
 out highp vec3 var_world;
 #ifndef EDITOR
 #include "/drp/features/gi/graph.glsl"
-#include "/drp/features/gi/curve_inputs.glsl"
+layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data[]; };
+in highp vec2 texcoord1;
+#include "/drp/features/gi/lighting.glsl"
+flat out highp uint var_gi_anchor;
+// LightBuffer can remain bound in set 0 after compute or shadow passes.
+// Keep both receiver blocks above slots 0-2, even when the GI filter is skipped.
+out highp float var_curve;
+layout(std140, set=0, binding=3) uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
 #ifdef GI_VOLUME_MODEL
 layout(std140, set=0, binding=4) uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
 float volume_receive(vec3 p,vec3 n,vec4 options,vec3 skyColor,out vec3 indirect,out vec3 fixedLight,out vec3 fixtures);
@@ -19,11 +22,9 @@ vec3 volume_fixtures(vec3 p,vec3 n,vec3 lamps,vec4 gains);
 void gi_apply_hint(uint hint)
 {
     var_curve = hint == 127u ? 1.0 : 0.0;
-#ifdef GI_ADAPTIVE
     // Edge lengths use units of 1/32 patch cells.
     if (hint >= 128u && hint < 255u && float(255u - hint) <= gi_lookup.z * 32.0)
         var_fixed.w = 1.0;
-#endif
 }
 
 // DBR1 stores an exact 16-bit row and 8-bit reconstruction hint in U.
@@ -105,47 +106,19 @@ vec4 gi_receiver(uint row)
         if (id >= gi_receiver_count()) continue;
         float w=float(tap>>16u)/65535.0;
         light += w * light_data[transfer_receiver_base()+id];
-#ifndef GI_PROBE_RECEIVER
-        if (gi_vertex_gloss.x > 0.0) {
-            vec4 entry = light_data[gi_glossy()+id];
-            var_gloss += w*gi_decode_rgb(entry.x);
-            var_mid += w*gi_decode_rgb(entry.y);
-            var_broad += w*gi_decode_rgb(entry.z);
-        }
-#endif
         var_fixed.rgb += w * light_data[gi_direct_base()+id].rgb;
     }
     return light;
 }
-#include "/drp/features/gi/curve_vertex.glsl"
 #endif
 void main()
 {
     gltf_vertex_main();
     var_gi = vec4(0.0);
     var_fixed.rgb = vec3(0.0);
-#ifdef GI_ADAPTIVE
     var_fixed.w = 0.0;
-#endif
     var_world = vec3(0.0);
 #ifndef EDITOR
-#ifndef GI_PROBE_RECEIVER
-    var_gloss = vec3(0.0);
-    var_broad = vec3(0.0);
-    var_mid = vec3(0.0);
-    gi_curve0 = vec4(0.0);
-    gi_curve1 = vec4(0.0);
-    gi_curve2 = vec4(0.0);
-    gi_curve3 = vec4(0.0);
-    gi_curve4 = vec4(0.0);
-    gi_curve5 = vec4(0.0);
-    gi_curve6 = vec4(0.0);
-    gi_curve7 = vec4(0.0);
-    gi_curve8 = vec4(0.0);
-    gi_curve9 = vec4(0.0);
-    gi_curve10 = vec4(0.0);
-    gi_curve11 = vec4(0.0);
-#endif
     var_curve = 0.0;
 #ifdef PBR_SKINNED
     var_gi_anchor = GI_SKIN_HINT << 24u;
@@ -159,13 +132,7 @@ void main()
     else row = gi_find_row(var_world, transpose(mat3(mtx_view))*var_normal, bound);
     var_gi = gi_receiver(row);
     if (bound && var_gi_anchor != 0u) var_gi_anchor |= GI_PREBOUND;
-#ifndef GI_PROBE_RECEIVER
-    if (var_curve > 0.5 && gi_vertex_gloss.x > 0.0 && gi_vertex_gloss.z > 0.5)
-        gi_curve_links(row, gi_vertex_gloss.z > 1.5);
-#endif
-#ifdef GI_ADAPTIVE
     if (var_gi.a < 0.999) var_fixed.w = 0.0;
-#endif
     // A centered rigid model owns its proxy even when two spheres touch.
     if (row == 0u) {
         for (uint i = 0u; i < uint(gi_lookup.w); ++i) {

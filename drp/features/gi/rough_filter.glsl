@@ -5,8 +5,7 @@ uniform sampler2D gi_rough;
 // compatible neighbor use an exact lookup instead of borrowing light.
 vec4 gi_reconstruct_rough(vec2 uv, vec3 p, vec3 n, float r)
 {
-    bool coarse = r >= gi_rough_grid.w;
-    float stride = coarse ? 4.0 : 2.0;
+    const float stride = 2.0;
     vec2 coord = (uv/gi_screen.yz-0.5)/stride;
     vec2 base = floor(coord);
     vec2 f = fract(coord);
@@ -23,12 +22,6 @@ vec4 gi_reconstruct_rough(vec2 uv, vec3 p, vec3 n, float r)
         vec4 normal = textureLod(gi_normal,tap,0.0);
         float z = gi_view_depth_at(tap);
         if (normal.a < 0.55 || z <= 0.0) continue;
-        if (!coarse && gi_rough_grid.z > 0.0) {
-            // Invert the quadrant layout in rough.fp. Extra samples
-            // were omitted on the coarse side of a material boundary.
-            if (normal.a >= gi_rough_grid.w) continue;
-            cell = floor(cell*0.5)+mod(cell,2.0)*ceil(0.5*gi_rough_grid.xy);
-        }
         vec3 q = gi_view_point(tap,z);
         float tolerance = 0.008 + 2.0*z*gi_screen.z;
         weight *= 1.0-smoothstep(tolerance,2.0*tolerance,abs(dot(q-p,n)));

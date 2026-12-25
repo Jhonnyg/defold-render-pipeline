@@ -46,8 +46,6 @@ install_dependencies() {
 surface() {
     [[ -f "$bob" ]] || fail 'Set BOB to bob.jar or set DYNAMO_HOME.'
     [[ -f "$plugin" ]] || fail 'Run ./gallery.sh install before baking.'
-    LIGHTBAKER_SMOOTH_CURVES="${LIGHTBAKER_SMOOTH_CURVES:-1}" \
-    LIGHTBAKER_LINK_DIRECTIONS="${LIGHTBAKER_LINK_DIRECTIONS:-0}" \
     java --enable-native-access=ALL-UNNAMED -Djava.awt.headless=true -cp "$bob:$plugin" \
         com.defold.extension.pipeline.SurfaceGIBake "--$1" . /gallery/gallery.surfacegi
 }
@@ -61,12 +59,7 @@ build() {
     fi
     # Defold prefers an adjacent game.dmanifest over loose resources. Keep the
     # runnable files separate so a previous bundle cannot mask later edits.
-    if [[ "$mode" == run-relit ]]; then
-        [[ -s gallery/gallery.rpl && -s gallery/gallery.giz ]] || fail 'Run ./gallery.sh enable and ./gallery.sh relight first.'
-        run_bob --output "$1" --settings relight.settings build
-    else
-        run_bob --output "$1" build
-    fi
+    run_bob --output "$1" build
 }
 
 require_engine() {
@@ -77,24 +70,8 @@ case "$mode" in
     install) install_dependencies ;;
     serve) serve ;;
     inspect|enable|bake|check|restore) surface "$mode" ;;
-    probes)
-        tool=build/plugins/lightbaker/plugins/bin/arm64-macos/lightmap-bake
-        request=build/surfacegi/gallery/gallery.surfacegirequest
-        [[ -x "$tool" && -f "$request" ]] || fail 'Run ./gallery.sh enable before baking probes.'
-        surface check
-        "$tool" --bake-reflections "$request" --layout gallery/probes.txt --output gallery/gallery.rpb
-        ;;
-    relight)
-        blender=${BLENDER:-/Applications/Blender.app/Contents/MacOS/Blender}
-        [[ -x "$blender" ]] || fail 'Set BLENDER to your Blender executable.'
-        [[ -s gallery/gallery.giz ]] || fail 'Run ./gallery.sh enable before generating probe links.'
-        surface check
-        "$blender" --background --factory-startup --disable-autoexec --python-exit-code 1 \
-            --python ../../tools/reflections/bake.py -- gallery/gallery.gltf gallery/gallery.giz \
-            gallery/probes.txt gallery/gallery.rpl --material-aware --fit-eyes --cover-gaps 1
-        ;;
     build) build build/play ;;
-    run|run-relit)
+    run)
         require_engine
         build build/play
         exec "$engine" --graphics-adapter=metal "$@" "$PWD/build/play/game.projectc"
@@ -108,5 +85,5 @@ case "$mode" in
         run_bob --output build/standalone --binary-output "$PWD/build/prebuilt" --bundle-output "$PWD/dist" bundle
         codesign --verify --deep --strict "dist/DRP Gallery.app"
         ;;
-    *) fail "Usage: $0 install|serve|inspect|enable|bake|probes|relight|check|build|run|run-relit|bundle|restore" ;;
+    *) fail "Usage: $0 install|serve|inspect|enable|bake|check|build|run|bundle|restore" ;;
 esac

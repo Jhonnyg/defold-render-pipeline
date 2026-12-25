@@ -5,12 +5,14 @@ materials, ambient occlusion, HDR tone mapping and diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
-On this branch, [Gallery](examples/gallery/README.md#relight-the-boxes-as-the-sun-moves)
-also demonstrates up to four diffuse bounces and relightable reflection
-probes with half-resolution screen-space reflections. The download links
-below refer to the stable one-bounce release.
+On this branch, [Gallery](examples/gallery/README.md) demonstrates up to
+four diffuse bounces and relightable reflections. Start with **High** and
+**Auto**. Switch [GI quality](drp/features/gi/README.md#choosing-a-gi-profile)
+under **F1 → Surface GI** while playing. Use the matching development
+Lightbaker plugin and host to bake reflections. The [GPU memory guide](docs/GI_MEMORY.md)
+shows the cost of each GI profile in Gallery, Bistro and Amberwick.
 
-## Try Surface GI
+## Try the stable one-bounce release
 
 Download the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Cornell.zip)
 or [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.1.1/DRP-Gallery.zip).
@@ -26,10 +28,6 @@ For your own project, copy the [DRP 0.1.1 ZIP](https://github.com/Jhonnyg/defold
 and [Lightbaker 0.2.1 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.2.1/defold-lightbaker-0.2.1.zip)
 links into **Project → Dependencies**. Choose **Project → Fetch Libraries**
 and reopen the project. Follow the [collection setup guide](drp/features/gi/README.md).
-
-If you copied a custom render file from RC1, follow the
-[resource migration instructions](drp/features/gi/README.md#connect-a-collection)
-before building. Projects using the stock DRP renderer need no manifest edits.
 
 ## Library packaging
 

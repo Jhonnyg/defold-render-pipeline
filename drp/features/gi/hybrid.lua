@@ -183,12 +183,10 @@ function M.composite(context, pass)
 	if pass.constants.gi_settings.y == 4 then gain = pass.constants.gi_gloss.y end
 	constants.gi_screen = vmath.vector4(gain,1/width,1/height,camera.near)
 	constants.drp_ao_projection = camera.projection
-	local rough = pass.gi_rough_resolution
+	local rough = pass.gi_rough
 	constants.gi_trace_scale = vmath.vector4(rough and 1 or 0.5, pass.gi_background and 1 or 0, pass.gi_feather and 1 or 0, 0)
 	if rough then
-		-- Thresholds outside [0,1] select a uniform rate for every rough pixel.
-		local threshold = rough == "half" and 2 or (rough == "adaptive" and 0.80 or 0)
-		constants.gi_rough_grid = vmath.vector4(math.ceil(width/2), math.ceil(height/2), rough == "half" and 0 or 1, threshold)
+		constants.gi_rough_grid = vmath.vector4(math.ceil(width/2), math.ceil(height/2), 0, 0)
 		constants.gi_camera_world = vmath.inv(camera.view)
 		constants.gi_probe_sky = pass.constants.gi_probe_sky
 		constants.gi_gloss = pass.constants.gi_gloss

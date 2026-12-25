@@ -1,10 +1,8 @@
 #version 430
-#define GI_PROBE_RECEIVER
 #define GI_SKIP_BLOCK
 #define GI_ATLAS_ONLY
 #define GI_DEFER_ROUGH
 #define GI_HALF_SSR
-#define GI_ADAPTIVE
 #define GI_ALPHA PBR_ALPHA_OPAQUE
 #include "/drp/features/gi/receiver_inputs.glsl"
 #include "/drp/shaders/gltf_surface.glsl"

@@ -37,10 +37,10 @@ uint gi_polished_sky(uint first, uint texels, uint flags) {
     return first + ((flags & GI_WEIGHTED_HITS) != 0u ? 0u : texels*GI_PROBE_PAIRS);
 }
 uint gi_polished_light(uint count, bool emission) {
-    return gi_glossy() + count*GI_PROBE_TEXELS*(emission ? 2u : 1u);
+    return gi_faces_base() + count*GI_PROBE_TEXELS*(emission ? 2u : 1u);
 }
 uint gi_probe_base() {
-    return graph[3] != 0u ? graph[3]+64u*graph[1] : graph[31]+1u+43u*graph[1];
+    return graph[31]+1u+43u*graph[1];
 }
 
 // Project to a cube face with the same basis as the baker. One guard

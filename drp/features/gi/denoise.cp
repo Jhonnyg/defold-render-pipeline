@@ -89,27 +89,25 @@ bool near_proxy(uint id)
 
 void main()
 {
-    if (gi_reuse != 0u && (gi_denoise.x == 2.0 || gi_denoise.y == 0.0)) return;
+    if (gi_reuse != 0u && gi_denoise.x == 2.0) return;
     uint id = gl_GlobalInvocationID.x;
     if (id >= gi_receiver_count()) return;
     uint stride = uint(gi_denoise.x);
-    vec3 value = stride == 0u ? light_data[id].rgb : spatial(id,stride);
+    vec3 value = spatial(id,stride);
     if (stride == 2u) {
         memory_data[id] = vec4(value,1.0);
         return;
     }
 
-    if (gi_denoise.y > 0.0) {
-        uint index = gi_receiver_count()+id;
-        bool reject = near_proxy(id);
-        // Keep the rejection flag for one more frame when a proxy moves away.
-        if (!reject && gi_denoise.y > 1.0) {
-            vec4 previous = memory_data[index];
-            float change = contrast(previous.rgb,value);
-            float keep = previous.a * 0.56 * (1.0 - smoothstep(0.0004,0.0144,change));
-            value = mix(value,previous.rgb,keep);
-        }
-        memory_data[index] = vec4(value,reject ? 0.0 : 1.0);
+    uint index = gi_receiver_count()+id;
+    bool reject = near_proxy(id);
+    // Keep the rejection flag for one more frame when a proxy moves away.
+    if (!reject && gi_denoise.y > 1.0) {
+        vec4 previous = memory_data[index];
+        float change = contrast(previous.rgb,value);
+        float keep = previous.a * 0.56 * (1.0 - smoothstep(0.0004,0.0144,change));
+        value = mix(value,previous.rgb,keep);
     }
+    memory_data[index] = vec4(value,reject ? 0.0 : 1.0);
     light_data[id] = vec4(value,1.0);
 }

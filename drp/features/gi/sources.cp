@@ -10,7 +10,7 @@
 layout(std430, set=2, binding=7) readonly buffer TransferQuadrature { float samples_data[]; };
 layout(std430, set=2, binding=8) buffer TransferLight { vec4 light_data[]; };
 layout(std140,set=0,binding=0) uniform GiSources {
-    vec4 gi_eye;
+    vec4 gi_refresh; // X requests outgoing patch radiance for probe relighting.
     vec4 gi_gains;
     vec4 gi_transfer; // Last emitting slot (one-based), isolate emission, enable emitter bounce, diffuse bounces.
     vec4 gi_poses[16];

@@ -34,7 +34,6 @@ void main()
         vec3 radiance = vec3(0.0);
         vec3 reflectance = vec3(0.0);
         vec3 direct = vec3(0.0);
-        vec3 center = vec3(0.0);
 #ifdef GI_DIRECTIONAL_SKY
         vec3 skySum = vec3(0.0);
         uint patchStart = volume_patch(id);
@@ -42,7 +41,6 @@ void main()
         for (uint k=0u;k<8u;++k) {
             uint q = offset + 13u*k;
             vec3 p = read_sample(q);
-            center += p;
             vec3 g = read_sample(q+3u);
             vec3 n = read_sample(q+6u);
             vec3 irradiance = vec3(0.0);
@@ -81,12 +79,10 @@ void main()
 #ifdef GI_DIRECTIONAL_SKY
         direct += skySum;
 #endif
-        if (gi_eye.w > 0.0) {
-            light_data[gi_centers()+id] = vec4(center/8.0, 1.0);
-        } else if (gi_eye.w < 0.0) {
+        if (gi_refresh.x > 0.0) {
             // Before area weighting. A ray sees radiance, not integrated power.
             vec3 outgoing = radiance/8.0 + gi_mix(id,2u,gi_gains.xyz);
-            light_data[gi_centers()+id] = vec4(outgoing, 1.0);
+            light_data[gi_outgoing_base()+id] = vec4(outgoing, 1.0);
         }
         value = vec4(radiance * (samples_data[offset+12u]/8.0),0.0);
         light_data[id] = value;

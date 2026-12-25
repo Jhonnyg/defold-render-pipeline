@@ -34,10 +34,9 @@ end
 -- Return zero to force all passes, or a candidate mode for update.cp.
 -- The flag is reset on every unsupported frame, including the first frame
 -- after returning to a cacheable path. Never expose overwritten scratch.
-function M.plan(cache, state, filter, isolate, eye, sky)
+function M.plan(cache, state, filter, isolate, refresh, sky)
 	local reason
-	if eye.w > 0 then reason = "view-dependent links"
-	elseif state.data.sites then reason = "volume"
+	if state.data.sites then reason = "volume"
 	elseif (state.waiting or 0) > 0 then reason = "untracked actors"
 	else
 		for i = 1, state.count do
@@ -53,21 +52,17 @@ function M.plan(cache, state, filter, isolate, eye, sky)
 	local gains = vector(cache, "gains", state.gains)
 	local reflected = sky and vector(cache, "sky", sky)
 	local dirty = not cache.valid or gains or reflected or cache.storage ~= state.data.buffers[8]
-		or cache.filter ~= filter or cache.adaptive ~= state.adaptive_filter
-		or cache.multiscale ~= state.multiscale or cache.temporal ~= state.temporal
+		or cache.filter ~= filter
+		or cache.denoise ~= state.denoise
 		or cache.bounces ~= state.bounces or cache.inject ~= state.emission_bounce
-		or cache.isolate ~= isolate or cache.relight ~= eye.w or cache.atlas ~= state.atlas
+		or cache.isolate ~= isolate or cache.relight ~= refresh or cache.atlas ~= state.atlas
 	cache.valid, cache.storage = true, state.data.buffers[8]
-	cache.filter, cache.adaptive = filter, state.adaptive_filter
-	cache.multiscale, cache.temporal = state.multiscale, state.temporal
+	cache.filter = filter
+	cache.denoise = state.denoise
 	cache.bounces, cache.inject = state.bounces, state.emission_bounce
-	cache.isolate, cache.relight, cache.atlas = isolate, eye.w, state.atlas
+	cache.isolate, cache.relight, cache.atlas = isolate, refresh, state.atlas
 	if dirty then return 0, "inputs", false end
 	if moved then return 0, "actors", true end
-	-- With multiscale filtering the intermediate spatial result remains
-	-- available in memory_data. Otherwise replay the first filter so history
-	-- never feeds its blended output back as a new spatial input.
-	if filter and state.temporal and not state.multiscale then return 2, "check lights", true end
 	return 1, "check lights", true
 end
 
