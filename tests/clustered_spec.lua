@@ -98,6 +98,7 @@ function M.run()
 				iteration = options.constants.gi_iteration,
 				sky = options.constants.gi_probe_sky,
 				range = options.constants.gi_probe_range,
+				proxy_grid = options.constants.gi_proxy_grid,
 				actors = selected_compute == "drp_gi_actors" and options.constants or nil,
 				gains = options.constants.gi_gains }
 		end,
@@ -383,7 +384,7 @@ function M.run()
 	local reader = require("drp.features.gi.package")
 	local load = reader.load
 	local targets, materials, fail_spot = {}, {}, false
-	local gi_settings, gi_motion, shadow_scale, lookup, gloss, probe_sky, probe_depth, atlas_params
+	local gi_settings, gi_motion, proxy_culling, shadow_scale, lookup, gloss, probe_sky, probe_depth, atlas_params
 	local hints, binding_tag = true, 0
 	local ui_draws = {}
 	local reflection_draws, fail_hit = {}, false
@@ -502,6 +503,7 @@ function M.run()
 			gloss = options.constants.gi_gloss
 			probe_sky = options.constants.gi_probe_sky
 			probe_depth = options.constants.gi_depth_options
+			if options.constants.cluster_z_params then proxy_culling = options.constants.cluster_z_params.z end
 			gi_settings, gi_motion = options.constants.gi_settings, options.constants.gi_motion
 		end
 	end
@@ -703,7 +705,7 @@ function M.run()
 	assert(table.concat(half_draws,",") == "drp_gi_hybrid_trace,drp_gi_hybrid_blur,drp_gi_hybrid_resolve")
 	assert(materials.drp_gi_hybrid_opaque and materials.drp_gi_hybrid_mask)
 	assert(materials.drp_gi_hybrid_model and materials.drp_gi_hybrid_skinned)
-	assert(not materials.drp_gi_rough_opaque and not materials.drp_gi_atlas_opaque)
+	assert(not materials.drp_gi_rough_local_opaque and not materials.drp_gi_rough_opaque and not materials.drp_gi_atlas_opaque)
 	assert(gloss.x == 5 and calls[#calls-3].name == "drp_gi_relight")
 	assert(pipeline.get_feature_diagnostics("gi").half_ssr)
 	assert(materials.drp_gi_probe_atlas and probe_depth.y == 1/(4*7*18))
@@ -831,12 +833,24 @@ function M.run()
 	assert(gloss.x == 0 and gi_settings.y == 0)
 
 	-- Each proxy gathers six directions before the patch filter reuses its inputs.
-	local function submit(actors, count, waiting)
+	local function submit(actors, count, waiting, fallback)
 		pipeline.on_message("gi_proxies", { actors = actors, waiting = waiting })
-		frame()
-		assert(pipeline.get_feature_diagnostics("gi").proxies == count and gi_motion.x == count)
+		local grid = frame()
+		local info = pipeline.get_feature_diagnostics("gi")
+		assert(info.proxies == count and gi_motion.x == count)
 		local i = #calls
 		assert(calls[i].name == "drp_gi_filter")
+		if count > 0 and not fallback then
+			local mask = calls[i-1]
+			local xy = grid.grid_x * grid.grid_y
+			assert(mask.name == "drp_gi_proxy_clusters" and mask.x == math.ceil(xy / 64) and mask.y == grid.grid_z)
+			assert(mask.proxy_grid.w == count and info.proxy_mask_bytes == 4 * xy * grid.grid_z)
+			assert(proxy_culling == 1)
+			i = i-1
+		else
+			assert(info.proxy_mask_bytes == 0 and proxy_culling == 0)
+			assert(calls[i-1].name ~= "drp_gi_proxy_clusters")
+		end
 		if count == 0 then
 			assert(calls[i-1].name == "drp_gi_diffuse")
 			return
@@ -851,32 +865,37 @@ function M.run()
 	local ball = { sphere = vmath.vector4(2, 1, 0, 0.5), albedo = vmath.vector4(1, 0, 0, 1), owner = 42 }
 	local limb = { sphere = ball.sphere, albedo = ball.albedo, owner = 7, skinned = true, reach = 2, weight = 0.5 }
 	pipeline.on_message("gi_lighting", { reflect = false })
+	-- A failed optional allocation must preserve the original eight-slot path.
+	local resize = drp_native.resize_storage_buffer
+	drp_native.resize_storage_buffer = function() return false end
+	submit({ball}, 1, nil, true)
+	drp_native.resize_storage_buffer = resize
 	local pose = submit({ball}, 1)
 	assert(gi_motion.y == 0 and gi_motion.z == 1)
 	assert(pose.gi_poses[2].w == 42 and pose.gi_support[1].z == 1 and ball.albedo.w == 1)
 	-- Direct emitter light remains active when its propagated light is off.
 	-- The isolated pass must mute fixed groups and the other live lights.
-	assert(gi_motion.w == 0 and calls[#calls-5].transfer.x == 0)
+	assert(gi_motion.w == 0 and calls[#calls-6].transfer.x == 0)
 	local lamp = { sphere = ball.sphere, albedo = limb.albedo, emission = vmath.vector4(6, .2, 0, 0),
 		owner = 7, weight = .5 }
 	pose = submit({ball,lamp}, 2)
-	local transfer = calls[#calls-5].transfer
+	local transfer = calls[#calls-6].transfer
 	assert(transfer.x == 2 and transfer.y == 0 and transfer.z == 1 and gi_motion.w == 2)
 	assert(pose.gi_emission[1].w == 0 and pose.gi_emission[2].x == 3 and pose.gi_emission[2].y == .1)
 	assert(pipeline.set_feature_property("gi.emission_bounce", false))
 	pipeline.on_message("drp_debug_command", {command="set", view="gi.emitters"})
 	pose = submit({lamp}, 1)
-	transfer = calls[#calls-5].transfer
+	transfer = calls[#calls-6].transfer
 	assert(transfer.x == 1 and transfer.y == 1 and transfer.z == 0 and gi_settings.y == 6)
-	assert(pose.gi_emission[1].x == 3 and calls[#calls-3].gains.y == 0)
+	assert(pose.gi_emission[1].x == 3 and calls[#calls-4].gains.y == 0)
 	assert(pipeline.set_feature_property("gi.emission_bounce", true))
 	pipeline.on_message("drp_debug_command", {command="set", view="gi.emission"})
 	pose = submit({lamp}, 1)
-	assert(gi_settings.y == 5 and gi_motion.y == 0 and calls[#calls-5].transfer.z == 1)
-	assert(calls[#calls-3].gains.x == 0 and calls[#calls-3].gains.z == 0)
+	assert(gi_settings.y == 5 and gi_motion.y == 0 and calls[#calls-6].transfer.z == 1)
+	assert(calls[#calls-4].gains.x == 0 and calls[#calls-4].gains.z == 0)
 	pipeline.on_message("drp_debug_command", {command="reset"})
 	pose = submit({ball}, 1)
-	assert(calls[#calls-5].transfer.x == 0 and pose.gi_emission[1].w == 0 and gi_settings.y == 0)
+	assert(calls[#calls-6].transfer.x == 0 and pose.gi_emission[1].w == 0 and gi_settings.y == 0)
 	assert(submit({{sphere=ball.sphere, albedo=ball.albedo, emission=vmath.vector4(-1,0,0,0)}},1).gi_poses[2].w == 42)
 	-- Reject the entire update including an otherwise valid first entry.
 	assert(submit({limb, {}}, 1).gi_poses[2].w == 42)
@@ -933,10 +952,34 @@ function M.run()
 	for _, call in ipairs(calls) do assert(call.name ~= "drp_gi_relight") end
 	assert(info.half_rough and info.rough_resolution == "half" and info.half_ssr and not info.atlas_only)
 	assert(info.half_ssr_bytes == 24*width*height+16*pixels)
-	assert(materials.drp_gi_rough_opaque and materials.drp_gi_rough_mask)
+	assert(materials.drp_gi_rough_local_opaque and materials.drp_gi_rough_local_mask)
 	assert(materials.drp_gi_rough_model and materials.drp_gi_rough_skinned)
 	assert(table.concat(half_draws,",") == "drp_gi_hybrid_trace,drp_gi_hybrid_blur,drp_gi_rough,drp_gi_rough_resolve")
 	assert(not bound.gi_hits and not bound.gi_rough and not targets.drp_gi_half_rough)
+	-- Only static capture materials specialize. Rebuild the masks on
+	-- resize even if the actor has not moved, and clear the flag on reuse.
+	pipeline.on_message("gi_proxies", { actors = {ball} })
+	for _, case in ipairs({
+		{ true, false, "bounce" }, { false, true, "block" },
+		{ false, false, "local" }, { true, true, "full" },
+	}) do
+		materials = {}
+		pipeline.on_message("gi_lighting", { reflect = case[1], block = case[2] })
+		local grid = frame()
+		local gi = pipeline.get_feature_diagnostics("gi")
+		local prefix = "drp_gi_rough_" .. (case[3] == "full" and "" or case[3] .. "_")
+		assert(gi.receiver_effect == case[3] and materials[prefix.."opaque"] and materials[prefix.."mask"])
+		assert(materials.drp_gi_rough_model and materials.drp_gi_rough_skinned)
+		local active = case[1] or case[2]
+		assert(proxy_culling == (active and 1 or 0))
+		assert(gi.proxy_mask_bytes == (active and 4*grid.grid_x*grid.grid_y*grid.grid_z or 0))
+		if case[3] == "bounce" then width = width + 128 end
+		if case[3] == "block" then width = width - 128 end
+	end
+	pipeline.on_message("gi_proxies", { actors = {} })
+	pipeline.on_message("gi_lighting", {})
+	frame()
+	assert(proxy_culling == 0)
 	materials = {}
 	-- A cached relight can still require a new atlas when the
 	-- polished emitter gain changes. Unchanged frames reuse it.
@@ -1083,7 +1126,7 @@ function M.run()
 			assert(info.half_rough)
 			if name == "standard" then
 				assert(info.probe_pass_bytes == 20*width*height+8*math.ceil(width/2)*math.ceil(height/2))
-				assert(materials.drp_gi_half_probe_opaque and materials.drp_gi_half_probe_mask)
+				assert(materials.drp_gi_half_probe_local_opaque and materials.drp_gi_half_probe_local_mask)
 				assert(materials.drp_gi_half_probe_model and materials.drp_gi_half_probe_skinned)
 				assert(table.concat(half_draws,",") == "drp_gi_rough,drp_gi_rough_resolve")
 				assert(not targets.drp_gi_half_blur and not bound.gi_z and not bound.gi_hits)

@@ -424,6 +424,7 @@ function M.configure_scene(context, pass)
 	-- the full grid saves another geometry pass with per-fragment atomics.
 	if state.ready then
 		pass.skip_cluster_depth = true
+		pass.request_cluster_masks = state.count > 0 and (state.reflection or state.blocking)
 		if emission_view(context) then pass.clear = state.emission_clear end
 	end
 end
@@ -533,6 +534,14 @@ local function solve(data, filter, pass, isolate, relight, eye)
 		state.compute.gi_support = state.support
 		dispatch("compact", math.ceil(data.n / 128))
 		dispatch_lit("actors", state.count, 6)
+		if pass.cluster_mask_bytes then
+			local grid = pass.constants.cluster_grid
+			state.compute.gi_proxy_grid = vmath.vector4(grid.x, grid.y, grid.z, state.count)
+			state.compute.gi_proxy_view = pass.gi_proxy_view
+			dispatch("proxy_clusters", math.ceil(grid.x * grid.y / 64), grid.z)
+			local z = pass.constants.cluster_z_params
+			pass.constants.cluster_z_params = vmath.vector4(z.x, z.y, 1, z.w)
+		end
 	end
 	if filter then
 		state.compute.gi_filter_params = vmath.vector4(state.adaptive_filter and 1 or 0, 0, 0, 0)
@@ -604,6 +613,7 @@ function M.prepare_scene(context, pass)
 		state.compute.gi_update = vmath.vector4(reuse, state.selective and incremental and 1 or 0, 0, 0)
 		dispatch("update", 1)
 	end
+	pass.gi_proxy_view = context.camera.view
 	solve(data, filter, pass, isolate, relight, compute_eye)
 	pass.gi_adaptive = state.adaptive
 	-- The probe vertex layout also handles edge_limit == 0. Keep the
@@ -624,7 +634,17 @@ function M.prepare_scene(context, pass)
 		}
 	end
 	pass.constants.gi_lookup = vmath.vector4(state.lookup_tag, data.rows, state.adaptive and state.edge_limit or 0, state.count)
-	pass.constants.gi_motion = vmath.vector4(state.count, state.reflection and not isolate and 1 or 0,
+	local reflect = state.reflection and not isolate
+	if pass.gi_rough_resolution then
+		if state.count == 0 or (not reflect and not state.blocking) then
+			pass.gi_receiver_effect = "local"
+		elseif not reflect then
+			pass.gi_receiver_effect = "block"
+		elseif not state.blocking then
+			pass.gi_receiver_effect = "bounce"
+		end
+	end
+	pass.constants.gi_motion = vmath.vector4(state.count, reflect and 1 or 0,
 		state.blocking and 1 or 0, state.emitter_limit)
 	pass.constants.gi_settings = vmath.vector4(strength, mode, state.surface and 1 or 0, filter and 1 or 0)
 	pass.textures[#pass.textures + 1] = {
@@ -782,6 +802,8 @@ function M.get_diagnostics()
 		probe_pass_bytes = hybrid.target_bytes(true),
 		probe_atlas_bytes = atlas.bytes(),
 		probe_depth = data and data.probe_depth and state.probe_depth or 0,
+		proxy_mask_bytes = state.pass and state.pass.cluster_mask_bytes or 0,
+		receiver_effect = state.pass and state.pass.gi_receiver_effect or "full",
 		proxies = proxies, proxy_limit = MAX_PROXIES, waiting = waiting,
 		bounces = state.bounces, emission_bounce = state.emission_bounce, reflect = state.reflection, block = state.blocking,
 		volume_reason = state.volume_reason, volume_sites = data.sites, volume_directional = data.directional,

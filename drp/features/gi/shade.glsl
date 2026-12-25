@@ -95,7 +95,7 @@ void main()
             fixedLight = mix(fixedLight, var_fixed.rgb, vertexWeight);
         }
         if (gi_motion.x > 0.0)
-            gi_dynamic(var_world,worldN,incoming,fixedLight,anchor);
+            gi_dynamic(var_world,worldN,surface.position,incoming,fixedLight,anchor);
         // The isolated solve muted the fixed groups. Remove the live sun,
         // clustered lights and ambient before adding emitter light once.
         if (gi_settings.y == 6.0) lighting = pbr_create_lighting();

@@ -54,10 +54,22 @@ def probe_variants(material, name, family):
         yield GI / f"{stem}.material", probe_material(material, name, family, variant)
         if family != "skinned":
             yield GI / f"{stem}.fp", probe_shader(f"{name}.fp", variant=variant)
+        # Only the two half-rate capture layouts need these specializations.
+        # Conventional and skinned models retain the full ownership gather.
+        if family in ("opaque", "mask") and variant in ("rough", "half_probe"):
+            for effect in ("bounce", "block", "local"):
+                specialized = f"{variant}_{effect}_{family}"
+                base = probe_material(material, name, family, variant)
+                yield GI / f"{specialized}.material", base.replace(stem, specialized)
+                yield GI / f"{specialized}.fp", probe_shader(f"{name}.fp", variant=variant, effect=effect)
 
 
-def probe_shader(source, skinned=False, variant="probe"):
+def probe_shader(source, skinned=False, variant="probe", effect="full"):
     defines = "#define GI_PROBE_RECEIVER\n"
+    if effect in ("block", "local"):
+        defines += "#define GI_SKIP_BOUNCE\n"
+    if effect in ("bounce", "local"):
+        defines += "#define GI_SKIP_BLOCK\n"
     if variant == "diffuse":
         defines += "#define GI_DIFFUSE_ONLY\n"
     if variant in ("atlas", "rough", "half_probe"):

@@ -109,6 +109,9 @@ end
 
 -- All receiver types in the capture must agree on the attachment layout.
 local function probe_material(pass, family)
+	if pass.gi_receiver_effect and (family == "opaque" or family == "mask") then
+		family = pass.gi_receiver_effect .. "_" .. family
+	end
 	if pass.gi_probe_half then return "drp_gi_half_probe_" .. family end
 	if pass.gi_rough_resolution then return "drp_gi_rough_" .. family end
 	if pass.gi_hybrid then return "drp_gi_hybrid_" .. family end

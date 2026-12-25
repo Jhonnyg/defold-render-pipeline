@@ -720,6 +720,24 @@ occlusion. Both default to 1. In a script, send
 to isolate occlusion. This also resets any omitted light group overrides.
 Direct shadows and light received by the moving model remain active.
 
+With clustered lighting, static surfaces skip spheres beyond the baked
+contact range. Each camera cluster stores a list of nearby spheres in one
+32-bit word. An empty list skips the loop. If every active sphere overlaps
+the cluster, the shader visits them in order without decoding indices.
+Otherwise it visits only the listed spheres. Both paths apply the same
+distance, facing and visibility checks.
+
+The extra storage takes no slots from the light list. DRP allocates it on
+first use and keeps it until resize or shutdown. If allocation fails,
+receivers check all active spheres. Moving models always search all spheres
+for their own lighting.
+
+In Standard, High and Ultra, the opaque and masked capture shaders skip
+disabled effects. The GI diagnostics report the size of the active lists in
+`proxy_mask_bytes` and the selected capture variant in `receiver_effect`.
+The `local` variant keeps lighting on the moving model and direct emission
+on static surfaces when both switches are off.
+
 When comparing moving objects, change these settings in the GI panel
 or in the project file. In Defold builds that match command-line keys by
 prefix, `--config=drp.gi_reflect=1` also overrides the project's
