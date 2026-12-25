@@ -1,4 +1,5 @@
 #version 430
+#extension GL_EXT_samplerless_texture_functions : enable
 
 // One workgroup owns a whole lighting tile, independent of the tile edge length.
 // GTAO stores positive view depth in R32F. Its zero clear value denotes sky.

@@ -18,7 +18,9 @@ uniform fs_drp_cluster_depth
 
 layout(std430, set = 2, binding = 1) buffer ClusterDepthRangesBuffer
 {
-    uvec2 cluster_depth_ranges[];
+    // WGSL atomics require scalar elements. This is the same pair of
+    // adjacent uints per tile that reset and assignment access as uvec2.
+    uint cluster_depth_ranges[];
 };
 
 void drp_record_cluster_depth()
@@ -36,8 +38,8 @@ void drp_record_cluster_depth()
     // Positive IEEE-754 floats retain numeric ordering when represented as
     // uints, allowing portable integer atomics in a fragment shader.
     uint depth = floatBitsToUint(max(-var_position.z, 0.000001));
-    atomicMin(cluster_depth_ranges[tile_index].x, depth);
-    atomicMax(cluster_depth_ranges[tile_index].y, depth);
+    atomicMin(cluster_depth_ranges[tile_index * 2u], depth);
+    atomicMax(cluster_depth_ranges[tile_index * 2u + 1u], depth);
 }
 
 #endif

@@ -1,4 +1,5 @@
 #version 430
+#extension GL_EXT_samplerless_texture_functions : enable
 #include "/drp/shaders/clustered_config.glsl"
 #define MAX_LIGHT_COUNT DRP_CLUSTER_LIGHT_CAPACITY
 #include "/builtins/materials/lighting.glsl"

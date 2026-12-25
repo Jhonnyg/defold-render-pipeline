@@ -1,6 +1,7 @@
 #version 430
 #include "/drp/features/gi/graph.glsl"
 #include "/drp/features/gi/lighting.glsl"
+#define GI_ACTIVE_WRITE
 #include "/drp/features/gi/active.glsl"
 layout(std140,set=0,binding=0) uniform CompactSettings {
     vec4 gi_poses[16];

@@ -62,17 +62,17 @@ void main()
         uint anchor = var_gi_anchor & GI_ANCHOR_MASK;
         // The planar stencil changes abruptly where a smooth mesh crosses
         // projection axes. Prefer its continuous mesh weights on those faces.
-        float vertexWeight = var_curve;
+        float vertexWeight = var_world.w;
         // Interpolate across mixed triangles. Keep the patch lookup until
         // the vertex result is fully supported, including on shared edges.
         vertexWeight = max(vertexWeight,var_fixed.w);
         if (vertexWeight < 0.999) {
-            reconstructed = gi_surface(var_world,worldN,incoming,fixedLight,anchor);
+            reconstructed = gi_surface(var_world.xyz,worldN,incoming,fixedLight,anchor);
             incoming = mix(incoming, var_gi.rgb, vertexWeight);
             fixedLight = mix(fixedLight, var_fixed.rgb, vertexWeight);
         }
         if (gi_motion.x > 0.0)
-            gi_dynamic(var_world,worldN,surface.position,incoming,fixedLight,anchor);
+            gi_dynamic(var_world.xyz,worldN,surface.position,incoming,fixedLight,anchor);
         // The isolated solve muted the fixed groups. Remove the live sun,
         // clustered lights and ambient before adding emitter light once.
         if (gi_settings.y == 6.0) lighting = pbr_create_lighting();
@@ -92,7 +92,7 @@ void main()
             } else
 #endif
             {
-                reflection = gi_probe_reflection(var_world,surface.worldNormal,surface.worldView,r,gi_gloss,incoming);
+                reflection = gi_probe_reflection(var_world.xyz,surface.worldNormal,surface.worldView,r,gi_gloss,incoming);
 #if defined(GI_HALF_SSR) && !defined(GI_PROBE_HALF)
                 // Resolve polished pixels after blending unshaded radiance.
                 if (r < 0.5) lighting.indirect.specular = vec3(0.0);

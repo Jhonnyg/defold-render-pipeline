@@ -1,3 +1,5 @@
+// Bob splits textures and samplers for WGSL. Keep integer texel loads exact.
+#extension GL_EXT_samplerless_texture_functions : enable
 in vec2 var_texcoord0;
 out vec4 out_fragColor;
 #include "/drp/features/gi/hybrid_packing.glsl"

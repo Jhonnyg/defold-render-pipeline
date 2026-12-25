@@ -12,7 +12,7 @@ void main()
     if (gi_reuse != 0u) return;
     uint site = gl_WorkGroupID.x + gl_WorkGroupID.y * 32768u;
     if (site >= graph[1]) return;
-    vec3 result = gi_diffuse_gather(site);
+    vec3 result = gi_diffuse_gather(site, true);
     if (gl_LocalInvocationID.x == 0u)
         light_data[transfer_receiver_base()+site] = vec4(result, 1.0);
 }

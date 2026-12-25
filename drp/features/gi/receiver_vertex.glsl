@@ -1,6 +1,7 @@
 out highp vec4 var_gi;
 out highp vec4 var_fixed;
-out highp vec3 var_world;
+// xyz is world position. The curve weight shares w to fit WebGPU varying limits.
+out highp vec4 var_world;
 #ifndef EDITOR
 #include "/drp/features/gi/graph.glsl"
 layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data[]; };
@@ -9,7 +10,6 @@ in highp vec2 texcoord1;
 flat out highp uint var_gi_anchor;
 // LightBuffer can remain bound in set 0 after compute or shadow passes.
 // Keep both receiver blocks above slots 0-2, even when the GI filter is skipped.
-out highp float var_curve;
 layout(std140, set=0, binding=3) uniform GiTransform { highp mat4 gi_world; vec4 gi_lookup; };
 #ifdef GI_VOLUME_MODEL
 layout(std140, set=0, binding=4) uniform GiVolumeReceiver { vec4 gi_volume_options; vec4 volume_sky; };
@@ -21,7 +21,7 @@ vec3 volume_fixtures(vec3 p,vec3 n,vec3 lamps,vec4 gains);
 
 void gi_apply_hint(uint hint)
 {
-    var_curve = hint == 127u ? 1.0 : 0.0;
+    var_world.w = hint == 127u ? 1.0 : 0.0;
     // Edge lengths use units of 1/32 patch cells.
     if (hint >= 128u && hint < 255u && float(255u - hint) <= gi_lookup.z * 32.0)
         var_fixed.w = 1.0;
@@ -115,21 +115,19 @@ void main()
 {
     gltf_vertex_main();
     var_gi = vec4(0.0);
-    var_fixed.rgb = vec3(0.0);
-    var_fixed.w = 0.0;
-    var_world = vec3(0.0);
+    var_fixed = vec4(0.0);
+    var_world = vec4(0.0);
 #ifndef EDITOR
-    var_curve = 0.0;
 #ifdef PBR_SKINNED
     var_gi_anchor = GI_SKIN_HINT << 24u;
-    var_world = transpose(mat3(mtx_view)) * (var_position.xyz - mtx_view[3].xyz);
+    var_world.xyz = transpose(mat3(mtx_view)) * (var_position.xyz - mtx_view[3].xyz);
 #else
     var_gi_anchor = 0u;
-    var_world = (gi_world * vec4(position.xyz,1.0)).xyz;
+    var_world.xyz = (gi_world * vec4(position.xyz,1.0)).xyz;
     bool bound = gi_lookup.x > 0.0;
     uint row;
     if (bound) row = gi_prebound_row();
-    else row = gi_find_row(var_world, transpose(mat3(mtx_view))*var_normal, bound);
+    else row = gi_find_row(var_world.xyz, transpose(mat3(mtx_view))*var_normal, bound);
     var_gi = gi_receiver(row);
     if (bound && var_gi_anchor != 0u) var_gi_anchor |= GI_PREBOUND;
     if (var_gi.a < 0.999) var_fixed.w = 0.0;

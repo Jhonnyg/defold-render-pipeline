@@ -1,6 +1,5 @@
 // Use the projected cell axes and neighbour ordering stored by Lightbaker.
 flat in highp uint var_gi_anchor;
-in highp float var_curve;
 #ifndef GI_DIFFUSE_ONLY
 #include "/drp/features/gi/gloss.glsl"
 #endif

@@ -1,4 +1,5 @@
 #version 430
+#extension GL_EXT_samplerless_texture_functions : enable
 #include "/drp/features/gi/hybrid_packing.glsl"
 in vec2 var_texcoord0;
 out vec4 out_fragColor;

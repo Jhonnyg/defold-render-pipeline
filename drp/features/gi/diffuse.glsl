@@ -2,11 +2,12 @@
 // fixed lighting term as the view-dependent gather.
 shared vec3 partial[32];
 
-vec3 gi_diffuse_gather(uint site)
+vec3 gi_diffuse_gather(uint site, bool gather)
 {
     uint lane = gl_LocalInvocationID.x;
     vec3 sum = vec3(0.0);
-    for (uint k = lane; k < 128u; k += 32u) {
+    uint linkCount = gather ? 128u : 0u;
+    for (uint k = lane; k < linkCount; k += 32u) {
         uint index = site * 128u + k;
         uint link = graph[graph[6]+index];
         uint high = bitfieldExtract(graph[graph[11] + index/8u], int(index%8u)*4, 4);
@@ -20,5 +21,5 @@ vec3 gi_diffuse_gather(uint site)
         if (lane < stride) partial[lane] += partial[lane+stride];
         barrier();
     }
-    return partial[0] + gi_mix(site, 1u, gi_gains.xyz);
+    return gather ? partial[0] + gi_mix(site, 1u, gi_gains.xyz) : vec3(0);
 }

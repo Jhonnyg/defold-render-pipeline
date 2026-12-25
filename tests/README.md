@@ -75,6 +75,12 @@ the bake and the gather program. The compatibility build must start with
 the source lights and omit compute programs, GI materials and the bake.
 The test leaves the working project untouched.
 
+The same test builds Gallery's WebGPU shaders locally. It checks the
+compute programs and the fragment input limit for GI receivers. A browser
+run is still needed to verify pipeline creation, buffer bindings and the
+rendered image. Use a WebGPU engine with the DRP native extension linked
+in and confirm the startup log reports `ADAPTER_FAMILY_WEBGPU`.
+
 See the [six-scene Surface GI results](../docs/GI_VALIDATION.md) for the
 Metal configuration, performance measurements and remaining limitations.
 

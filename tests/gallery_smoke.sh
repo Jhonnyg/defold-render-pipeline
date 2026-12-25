@@ -43,6 +43,43 @@ fi
 
 ./gallery.sh bundle
 test -s "dist/DRP Gallery.app/Contents/Resources/game.arcd"
+
+# Request WGSL without an app manifest, which would also request a remote
+# engine build. The scratch project only needs Bob's local shader tools.
+mkdir webgpu
+cat > webgpu/ext.manifest <<'EOF'
+name: "webgpu"
+platforms:
+  wasm-web:
+    context:
+      excludeSymbols: [GraphicsAdapterOpenGL]
+      symbols: [GraphicsAdapterWebGPU]
+EOF
+java -Djava.awt.headless=true -jar "${BOB:-${DYNAMO_HOME:-}/share/java/bob.jar}" \
+    --variant debug --platform wasm-web --architectures wasm-web \
+    --build-server http://127.0.0.1:1 --output build/webgpu build
+mv webgpu "$scratch/"
+python3 - <<'PY'
+import re
+from pathlib import Path
+
+root = Path("build/webgpu")
+for name in ("actors", "diffuse", "selective"):
+    assert b"@compute" in (root / f"drp/features/gi/{name}.spc").read_bytes(), name
+
+# Tint can emit valid WGSL that fails pipeline creation. Chrome counts
+# front_facing against the same 16-input limit as the user varyings.
+receivers = 0
+for shader in root.rglob("*.spc"):
+    for args in re.findall(rb"@fragment\s+fn\s+\w+\((.*?)\)\s*->", shader.read_bytes(), re.S):
+        if b"var_gi_anchor" in args:
+            receivers += 1
+            count = args.count(b"@location") + args.count(b"@builtin(front_facing)")
+            assert count <= 16, f"{shader} needs {count} fragment inputs"
+assert receivers, "No WGSL GI receivers found"
+print(f"Gallery WebGPU shader checks passed for {receivers} receiver programs.")
+PY
+
 ./gallery.sh restore
 cmp "$scratch/original.project" game.project
 ./gallery.sh build

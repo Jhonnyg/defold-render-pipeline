@@ -1,5 +1,6 @@
 #version 430
 #include "/drp/features/gi/graph.glsl"
+#define GI_ACTIVE_WRITE
 #include "/drp/features/gi/active.glsl"
 layout(std430, set=2, binding=8) buffer TransferLight { vec4 light_data[]; };
 layout(std140,set=0,binding=0) uniform GiGroups { vec4 gi_iteration; };
