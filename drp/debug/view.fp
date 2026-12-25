@@ -5,8 +5,8 @@ out vec4 out_fragColor;
 uniform sampler2D drp_debug_texture;
 uniform fs_debug_uniforms
 {
-    // x: 0 = AO, 1 = depth, 6 = HDR, 7 = exposure meter, 8 = EV history.
-    // y: camera far plane for depth normalization. z/w: reserved.
+    // x: 0 = AO, 1 = depth, 6 = HDR, 7/8 = exposure, 9/10 = DoF radii/tiles.
+    // y: camera far plane or maximum blur radius. zw: source dimensions.
     vec4 drp_debug_settings;
 };
 
@@ -39,6 +39,18 @@ void main()
     discard;
 #else
     vec3 data = texture(drp_debug_texture, var_texcoord0).rgb;
+    if (drp_debug_settings.x > 8.5)
+    {
+        if (drp_debug_settings.x > 9.5)
+        {
+            ivec2 size = textureSize(drp_debug_texture, 0);
+            data = texelFetch(drp_debug_texture, min(ivec2(var_texcoord0 * vec2(size)), size - 1), 0).rgb;
+        }
+        vec2 amount = sqrt(clamp(data.rg / max(drp_debug_settings.y, 0.001), 0.0, 1.0));
+        vec3 color = amount.x * vec3(1.0, 0.33, 0.04) + amount.y * vec3(0.06, 0.57, 1.0);
+        out_fragColor = vec4(color, 1.0);
+        return;
+    }
     if (drp_debug_settings.x > 7.5)
     {
         out_fragColor = vec4(exposureScale(data, var_texcoord0), 1.0);

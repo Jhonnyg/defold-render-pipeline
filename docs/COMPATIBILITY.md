@@ -46,9 +46,9 @@ Automatic selection between both shader families within a single portable
 bundle requires engine support for deferred or optional shader resources. It is
 not provided by this project-only export.
 
-The compatibility renderer supports HDR, auto exposure, bloom, grading, film
-effects and GTAO without compute shaders or SSBOs. All default to off in the
-low profile.
+The compatibility renderer supports HDR, auto exposure, depth of field, bloom,
+grading, film effects and GTAO without compute shaders or SSBOs. All default
+to off in the low profile.
 With a native fullscreen bridge and floating-point targets, enable HDR and
 GTAO independently through runtime overrides. [Bloom](../drp/features/bloom/README.md),
 [auto exposure](../drp/features/exposure/README.md), [color grading](../drp/features/grading/README.md)
@@ -57,3 +57,7 @@ Auto exposure uses three fragment samplers. Grading uses four and accepts
 horizontal 2D LUT strips. Vignette, grain and dithering run in the selected
 HDR shader without additional samplers. Opaque/masked PBR materials declare
 six texture slots including AO.
+
+[Depth of field](../drp/features/dof/README.md) needs a perspective camera,
+sampleable HDR depth and five fragment samplers. If the device cannot supply
+a depth texture, HDR keeps its ordinary depth buffer and skips the blur.

@@ -105,3 +105,36 @@ Automatic exposure and color grading start off.
 **F1** opens the Film controls. The shortcuts preserve slider adjustments
 and leave bloom unchanged. Helios retains **1** / **2** for bloom.
 Press **H** to toggle the hints or start with `--config=film_demo.hide_hud=1`.
+
+## Depth of field
+
+The close-up uses Helios at 14% scale. A camera moves sideways and pans
+back toward the core. The dark foreground frame and small colored lights
+on the rear panels make it easy to see how highlights spread on either
+side of the focus plane.
+
+```sh
+java -jar "$BOB" --settings examples/post_effects/dof.settings resolve build
+```
+
+| Key | Action |
+| --- | --- |
+| **1** / **2** | Turn depth of field off / on while keeping bloom unchanged. |
+| **3** / **4** / **5** | Focus on the front frame (0.47 m), core (0.78 m) or rear lights (1.18 m). Each stops the automatic focus pull. |
+| **6** | Start or pause a repeating focus pull between the three marks. |
+| **Space** | Pause or resume the camera movement independently. |
+| **R** | Stop both movements and return to the initial composition and core focus. |
+| **F1** / **H** | Toggle the lens controls / keyboard hints. |
+
+Press **R**, then **5** to compare the shape of the lights with **4**.
+In the **DoF** panel, raise the aperture f-number to bring more of the
+shot into focus. Pause the automatic pull before adjusting focus by hand.
+
+For a repeatable still, pass `--config=dof_demo.motion=0` and
+`--config=dof_demo.hide_hud=1`. Set `--config=drp.dof_focus_distance=1.18`
+to start with the lights in focus. For a moving test, enable
+`--config=dof_demo.rack_focus=1`. The camera repeats every 12 seconds
+and the focus pull repeats every 16 seconds.
+
+Use `--settings examples/sponza/dof.settings` for a free-camera comparison
+in Sponza. Use the DoF panel there. The focus shortcuts belong to Helios.

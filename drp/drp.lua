@@ -79,6 +79,21 @@ local quality = require("drp.internal.quality")
 ---@field passes integer Additional fullscreen draws this frame.
 ---@field target_bytes integer Estimated meter and history allocation in bytes.
 
+---@class drp.DoFDiagnostics
+---@field enabled boolean Whether the profile requests depth of field.
+---@field available boolean Whether this frame produced a depth-of-field result.
+---@field reason string|nil Why depth of field is inactive.
+---@field focus_distance number Focus distance in metres.
+---@field aperture number Lens f-number.
+---@field sensor_width number Sensor width in millimetres.
+---@field focal_length number|nil Focal length derived from the projection, in millimetres.
+---@field max_blur_radius number Maximum blur radius in pixels at 1080p.
+---@field foreground boolean Whether surfaces in front of the focus plane can blur.
+---@field background boolean Whether surfaces behind the focus plane can blur.
+---@field passes integer Additional fullscreen draws this frame.
+---@field target_bytes integer Estimated temporary target bytes.
+---@field debug_note string|nil Lens and memory summary shown in the overlay.
+
 ---@class drp.GradingDiagnostics
 ---@field enabled boolean Whether the profile requests color grading.
 ---@field available boolean Whether grading contributed to this frame's HDR draw.
@@ -255,8 +270,8 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"`, `"grading"`, `"film"` or `"gtao"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---@param name string Feature name, such as `"clustered"`, `"hdr"`, `"exposure"`, `"dof"`, `"grading"`, `"film"` or `"gtao"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)

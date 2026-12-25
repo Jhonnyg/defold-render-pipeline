@@ -7,6 +7,13 @@ in linear space. A fullscreen pass applies exposure (`2^EV`), the POC's
 ACES-style fitted curve, and the piecewise sRGB transfer function once.
 
 This is HDR scene rendering with SDR presentation, not HDR10 display output.
+
+[Depth of field](../dof/README.md) blurs linear color after exposure metering
+and before bloom. Enabling `post.dof` requests a nearest-filtered depth
+texture. If sampling is unsupported or allocation fails, HDR falls back to
+ordinary depth. Transparent surfaces blend without writing depth, so their
+blur follows the surface behind them.
+
 [Bloom](../bloom/README.md) can supply an optional glow texture. The composite
 adds it to linear scene color before the same exposure and tone mapping.
 [Auto exposure](../exposure/README.md) can supply an automatic EV correction.

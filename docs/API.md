@@ -201,7 +201,7 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"bloom"`,
+supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"dof"`, `"bloom"`,
 `"grading"`, `"film"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
@@ -311,6 +311,23 @@ resets the meter. For a cut using the same camera, send
 `msg.post("@render:", "drp_reset_exposure")` from a game script.
 See [auto exposure](../drp/features/exposure/README.md) for metering,
 diagnostics, debug views and fallback behavior.
+
+## Depth of field
+
+Use a perspective camera with HDR active. The switch is `post.dof` and the
+lens settings live under `dof`. Focus distance is in metres.
+
+```lua
+assert(drp.set_runtime_overrides({
+    post = { dof = true },
+    dof = { focus_distance = 3, aperture = 2.8, sensor_width = 36 },
+}))
+```
+
+After the next frame, `drp.get_feature_diagnostics("dof")` reports the
+derived `focal_length` in millimetres, `passes` and `target_bytes`.
+If `available` is false, check `reason`. See
+[depth of field](../drp/features/dof/README.md).
 
 ## Bloom
 

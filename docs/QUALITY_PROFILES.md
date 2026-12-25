@@ -143,6 +143,15 @@ with HDR active. Use `exposure.min_ev` and `exposure.max_ev` to constrain the
 automatic correction. `rendering.hdr_exposure` then adds compensation.
 See [metering and adaptation](../drp/features/exposure/README.md).
 
+## Depth of field settings
+
+Depth of field defaults to off in every profile. Enable `post.dof` with HDR
+active, or set `dof_enabled = 1` under `[drp]` in `game.project`.
+By default the lens focuses at 3 m with a 36 mm sensor width and f/2.8
+aperture. `dof.max_blur_radius` defaults to 24 pixels at 1080p and scales
+with viewport height up to 64 pixels. `dof.foreground` and `dof.background`
+both default to true. See [depth of field](../drp/features/dof/README.md).
+
 ## Bloom settings
 
 Bloom defaults to off for every profile. Set `bloom.enabled = true` with

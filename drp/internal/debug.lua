@@ -6,7 +6,8 @@ local utils = require("drp.internal.utils")
 local M = {}
 -- Modes 2–5 belong to the AA edge, weight and motion visualizations.
 local texture_modes = { visibility = 0, depth = 1, hdr = 6,
-	["exposure.meter"] = 7, ["exposure.history"] = 8 }
+	["exposure.meter"] = 7, ["exposure.history"] = 8,
+	["dof.coc"] = 9, ["dof.tiles"] = 10 }
 
 local state = {
 	view = "none",

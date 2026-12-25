@@ -1,0 +1,20 @@
+[bootstrap]
+main_collection = /examples/sponza/sponza.collectionc
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[drp]
+default_profile = medium
+dof_enabled = 1
+dof_focus_distance = 1.5
+dof_aperture = 1.0
+dof_sensor_width = 36
+dof_max_blur_radius = 24
+dof_foreground = 1
+dof_background = 1
+
+[drp_debug]
+start_feature = dof

@@ -91,17 +91,27 @@ local function configure(context)
 		release_target()
 		return
 	end
+	local caps = context.capabilities or {}
+	local supported = (caps.features or {}).sampleable_depth
+	local request_depth = (settings.post or {}).dof == true and render.TEXTURE_BIT ~= nil
+		and supported ~= false and (not caps.strict or supported == true)
 	if context.transition then state.failure = nil end
-	if state.failure and state.failure.width == width and state.failure.height == height then
+	if state.failure and state.failure.width == width and state.failure.height == height
+		and state.depth_requested == request_depth then
 		state.reason = state.failure.reason
 		return
 	end
-	if state.target and state.width == width and state.height == height then
+	-- Keep an ordinary depth fallback until the request or viewport changes.
+	-- Disabling DoF after a failed request can reuse that same attachment.
+	if state.target and state.width == width and state.height == height
+		and (state.depth_requested == request_depth or state.sampleable_depth == request_depth) then
+		state.depth_requested = request_depth
 		state.available = true
 		return
 	end
 	release_target()
-	local ok, target = pcall(render.render_target, "drp_hdr_scene", {
+	state.depth_requested = request_depth
+	local attachments = {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
 			format = graphics.TEXTURE_FORMAT_RGBA16F,
 			width = width, height = height,
@@ -115,7 +125,21 @@ local function configure(context)
 			format = graphics.TEXTURE_FORMAT_DEPTH,
 			width = width, height = height,
 		},
-	})
+	}
+	local depth = attachments[graphics.BUFFER_TYPE_DEPTH_BIT]
+	if request_depth then
+		depth.flags = render.TEXTURE_BIT
+		depth.min_filter = graphics.TEXTURE_FILTER_NEAREST
+		depth.mag_filter = graphics.TEXTURE_FILTER_NEAREST
+		depth.u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
+		depth.v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
+	end
+	local ok, target = pcall(render.render_target, "drp_hdr_scene", attachments)
+	if request_depth and (not ok or not target) then
+		-- Depth sampling is optional. Preserve HDR for all other effects.
+		depth.flags = nil
+		ok, target = pcall(render.render_target, "drp_hdr_scene", attachments)
+	end
 	if not ok or not target then
 		state.reason = "HDR target allocation failed: " .. tostring(target)
 		state.failure = { width = width, height = height, reason = state.reason }
@@ -123,6 +147,7 @@ local function configure(context)
 	end
 	state.failure = nil
 	state.target = target
+	state.sampleable_depth = depth.flags ~= nil
 	state.width, state.height = width, height
 	state.available = true
 end
@@ -152,6 +177,7 @@ function M.begin_frame(context, outputs)
 			state.available = false
 		elseif outputs then
 			outputs.linear_target = state.target
+			outputs.sampleable_depth = state.sampleable_depth
 		end
 	end
 end

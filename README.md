@@ -1,7 +1,7 @@
 # Defold Render Pipeline
 
 Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping, bloom, color grading, film effects
+materials, ambient occlusion, HDR tone mapping, depth of field, bloom, color grading, film effects
 and one-bounce diffuse global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
@@ -91,8 +91,9 @@ cluster-capable device, switching to `low` uses conventional glTF
 material overrides for the same scene. These profiles also enable HDR scene
 rendering and tone mapping automatically when using `/drp/drp.render`; no HDR
 game object is required. They also enable screen-space ambient occlusion with
-depth-aware filtering. Low defaults to LDR with AO off. Shadows,
-depth of field and temporal settings still describe future rendering intent.
+depth-aware filtering. Low defaults to LDR with AO off. Depth of field is
+opt-in on every profile. Shadow quality and temporal settings still describe
+future rendering intent.
 See [HDR setup and controls](drp/features/hdr/README.md) and
 [GTAO setup and controls](drp/features/gtao/README.md).
 
@@ -144,6 +145,12 @@ with `--settings examples/post_effects/exposure.settings`. Press **3** for
 manual exposure, **4** for auto, and **Space** to change the lighting and
 hold it. The Sponza preset is `--settings examples/sponza/exposure.settings`.
 
+Try [depth of field](drp/features/dof/README.md) with
+`--settings examples/post_effects/dof.settings`. Press **3**, **4** or **5**
+to focus on the foreground frame, the Helios core or the rear lamps. Press
+**6** for an automatic focus pull and **Space** to pause camera motion.
+For a free camera, use `--settings examples/sponza/dof.settings`.
+
 Try [color grading and LUTs](drp/features/grading/README.md) with
 `--settings examples/post_effects/grading.settings` or
 `--settings examples/sponza/grading.settings`. Press **3** to clear the
@@ -161,12 +168,13 @@ three. Each effect is optional and uses the existing HDR presentation pass.
 The Sponza and clustered examples include a shared debug panel: **F1** shows or
 hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
 and **F4** restores normal rendering. Views include filtered AO, raw AO, scene
-depth, clustered-light occupancy, exposure metering and adaptation, bloom
+depth, clustered-light occupancy, exposure metering and adaptation, focus
+and blur layers, bloom
 highlights and the reconstructed glow.
 AO views show visibility directly: white is unoccluded, dark is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, exposure, bloom, grading, film
+checkboxes, sliders, and choices for AO, HDR, exposure, DoF, bloom, grading, film
 effects and clustered lighting. Control
 edits update runtime overrides; per-control and per-feature resets restore the
 profile's settings without clearing unrelated overrides.
@@ -251,7 +259,7 @@ engine glTF-based clustered shading, transparent ordering, and runtime
 compatibility overrides are active. Automatically assigning a clustered
 material from imported material metadata still needs an editor/build-pipeline
 integration. HDR scene rendering supports manual or automatic exposure,
-bloom, color grading, ACES-style tone mapping, display LUTs, vignette, film
+depth of field, bloom, color grading, ACES-style tone mapping, display LUTs, vignette, film
 grain and 8-bit output dithering. GTAO supplies a linear-depth prepass,
 analytic horizon integration, spatial filtering and indirect-light visibility,
 independently of HDR and shadows. Surface GI provides shadows for

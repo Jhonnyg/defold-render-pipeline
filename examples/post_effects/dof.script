@@ -1,0 +1,72 @@
+local config = require("drp.internal.config")
+
+-- Focus marks in metres, measured along the camera's forward axis.
+local NEAR, CORE, FAR = 0.47, 0.78, 1.18
+local marks = { CORE, FAR, CORE, NEAR }
+local keys = { [hash("EXAMPLE_3")] = NEAR, [hash("EXAMPLE_4")] = CORE, [hash("EXAMPLE_5")] = FAR }
+local YAW, PITCH = 0.445, -0.03
+
+local function control(name, value)
+	msg.post("@render:", "drp_debug_command", { command = "set_control", id = "dof." .. name, value = value })
+end
+
+local function move(self)
+	-- A small lateral dolly with a counter-pan holds the sculpture in frame.
+	local offset = 0.044 * math.sin(self.time * math.pi / 6)
+	go.set_position(self.origin + self.right * offset)
+	go.set_rotation(vmath.quat_rotation_y(YAW + math.atan(offset / CORE)) * vmath.quat_rotation_x(PITCH))
+end
+
+local function focus(self, distance)
+	local value = math.floor(distance * 1000 + 0.5) / 1000
+	if self.mark ~= value then
+		control("focus_distance", value)
+		self.mark = value
+	end
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.origin = go.get_position()
+	self.right = vmath.vector3(math.cos(YAW), 0, -math.sin(YAW))
+	self.time, self.rack_time = 0, 0
+	self.moving = config.boolean("dof_demo.motion", true)
+	self.racking = config.boolean("dof_demo.rack_focus", false)
+	move(self)
+end
+
+function update(self, dt)
+	if self.moving then
+		self.time = (self.time + dt) % 12
+		move(self)
+	end
+	if self.racking then
+		-- Hold each mark, then interpolate in diopters for a smooth focus pull.
+		self.rack_time = (self.rack_time + dt) % (4 * #marks)
+		local index = math.floor(self.rack_time / 4) + 1
+		local t = math.max(0, (self.rack_time % 4 - 1.5) / 2.5)
+		t = t * t * (3 - 2 * t)
+		focus(self, 1 / ((1 - t) / marks[index] + t / marks[index % #marks + 1]))
+	end
+end
+
+function on_input(self, id, action)
+	if not action.pressed then return end
+	if id == hash("EXAMPLE_1") or id == hash("EXAMPLE_2") then
+		control("enabled", id == hash("EXAMPLE_2"))
+	elseif keys[id] then
+		self.racking, self.mark = false, nil
+		focus(self, keys[id])
+	elseif id == hash("EXAMPLE_6") then
+		self.racking, self.mark = not self.racking, nil
+	elseif id == hash("EXAMPLE_SPACE") then
+		self.moving = not self.moving
+	elseif id == hash("EXAMPLE_R") then
+		self.moving, self.racking = false, false
+		self.time, self.rack_time, self.mark = 0, 0, nil
+		move(self)
+		focus(self, CORE)
+	elseif id == hash("EXAMPLE_H") then
+		msg.post("#hud", "toggle")
+	end
+end

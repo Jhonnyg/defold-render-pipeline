@@ -22,8 +22,9 @@ points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
 features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
-occupancy, Exposure meter, Exposure adaptation, Bloom highlights and Bloom
-glow. Longer lists have page buttons.
+occupancy, Exposure meter, Exposure adaptation, Focus / CoC, DoF tiles,
+Near bokeh, Far bokeh, Bloom highlights and Bloom glow. Longer lists have
+page buttons.
 F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
@@ -69,7 +70,7 @@ can be open at a time.
 
 Tabs are generated from the renderer's included features and their property
 schemas. The default preset provides **AO**, **Clustered**, **HDR**,
-**Exposure**, **Bloom**, **Grading** and **Film**. A custom pipeline shows
+**Exposure**, **DoF**, **Bloom**, **Grading** and **Film**. A custom pipeline shows
 its own set. Select a tab to edit that feature while the scene is running.
 Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
@@ -80,6 +81,12 @@ exposes tile size, depth slices, and lights per cluster.
 darkening half-lives. **HDR → Exposure** adds compensation when auto exposure
 is active. The **Exposure adaptation** view plots the current automatic EV in
 cyan and the target in amber. The center line is zero, with one tick per stop.
+
+**DoF** controls focus distance, aperture, sensor width and blur radius.
+With HDR and DoF enabled, select **Focus / CoC** and move **Focus (m)**
+until the subject appears black. Press **F4** to judge the result. A lower
+f-number increases blur. Toggle **Foreground** and **Background** separately
+to check silhouettes.
 
 **Grading** keeps the enable switch and both strength sliders visible.
 Choose **Basic** for temperature, tint, contrast and saturation or **Filter**
@@ -202,6 +209,10 @@ msg.post("@render:", "drp_debug_command", {
 | `gtao.raw` | AO visibility before filtering. |
 | `gtao.depth` | Logarithmic scene depth used by AO. |
 | `clustered.occupancy` | Cluster occupancy and overflow heatmap. |
+| `dof.coc` | Circle of confusion. Foreground is orange, background is blue and in-focus areas are black. |
+| `dof.tiles` | Blur bounds after dilation. Black tiles skip the blur gather. |
+| `dof.near` | Foreground blur weighted by coverage. |
+| `dof.far` | Background blur before compositing. |
 
 The renderer replies to the sender with `drp_debug_status`, including the selected `view`, `label`,
 `available`, `reason`, and `description`. Views can also report `width` and `height`.

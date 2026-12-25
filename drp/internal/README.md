@@ -17,7 +17,8 @@ transparent draws for both lighting paths.
 2. Snapshot the selected debug view into `context.debug`, then call every
    feature's `begin_frame(context, outputs)`. HDR publishes
    `outputs.linear_target` when its target and presentation are ready.
-   Later features may use it to decide which resources to reserve. Submit
+   `outputs.sampleable_depth` indicates whether features can sample that
+   target's `graphics.BUFFER_TYPE_DEPTH_BIT` attachment. Submit
    all native fullscreen entries here, before any draw builds the render list.
 3. Call `render_before_scene(context)` for passes that produce scene inputs
    using their own targets.
@@ -37,9 +38,10 @@ transparent draws for both lighting paths.
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
 9. Call `resolve_scene(context, pass)` for work that consumes the completed
-   scene. Register a full-resolution color resolve before effects that read
-   its output. Auto exposure and bloom each sample `pass.resolved_color`
-   when present, otherwise the original scene target. Grading then prepares
+   scene. Register a full-resolution color resolve before auto exposure so
+   it meters the sharp image. DoF reads `pass.resolved_color` or `pass.target`
+   and samples depth from `pass.target`. It replaces `pass.resolved_color`
+   with its full-resolution result for bloom and HDR. Grading then prepares
    the composite constants and validates its optional lookup texture. Film
    supplies the vignette, grain and dither settings for presentation.
 10. Call `render_after_scene(context, pass)`. HDR presents once if its target
@@ -128,8 +130,9 @@ The controller borrows targets only after feature/scene rendering. It does not
 cache handles, allocate copies, enable features, or alter quality overrides.
 Features must reject previous-frame data after camera loss, disable, or failed
 passes. HDR texture views use a fixed zero-EV tone map. The `exposure.meter`
-and `exposure.history` modes show log luminance and the EV scale. Other textures
-display their diagnostic values directly.
+and `exposure.history` modes show log luminance and the EV scale. The
+`dof.coc` and `dof.tiles` modes use `far` for the maximum blur radius in pixels.
+Other textures display their diagnostic values directly.
 Scene visualizations use `context.debug.bypass_post` to request neutral post
 processing; features need not know which other feature owns that view.
 
