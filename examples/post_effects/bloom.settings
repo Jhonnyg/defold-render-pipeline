@@ -1,5 +1,5 @@
 [bootstrap]
-main_collection = /examples/post_effects/bloom.collectionc
+main_collection = /bloom.collectionc
 render = /drp/clustered.renderc
 
 [display]

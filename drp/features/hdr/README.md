@@ -59,7 +59,7 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
 
 ## Integration and fallback
 
-- The HDR module owns target allocation, presentation, and cleanup. Its
+- The graph allocates and releases the shared scene target. HDR presents it. Its
   `configure_scene` hook supplies the target and linear-output requirement to
   the pipeline's scene pass. The shared scene renderer selects the target and
   passes `drp_output_settings` to materials. HDR's `render_after_scene` hook
@@ -119,7 +119,7 @@ production GLSL math and checks exposure, highlight preservation, finite output,
 monotonicity, and the sRGB boundary. The clustered integration test verifies
 that HDR scene draws receive linear-output constants before the final resolve.
 
-GPU smoke checks: run the cube or Sponza example, compare HDR off/on and EV
--2/0/+2, toggle the heatmap, switch quality, resize, and move the camera. Check
-cutout coverage and transparent objects over bright backgrounds. The initial
+In Gallery, compare HDR off/on and EV -2/0/+2, toggle the heatmap, switch
+quality, resize and move the camera. Use a scene with masked and transparent
+materials to check their coverage over bright backgrounds. The initial
 port was exercised on the Metal SSBO engine; other backends still need live QA.

@@ -1,9 +1,0 @@
-name: "sponza_grading"
-collection_instances {
-  id: "atrium"
-  collection: "/examples/sponza/sponza.collection"
-}
-instances {
-  id: "grading"
-  prototype: "/examples/post_effects/grading.go"
-}

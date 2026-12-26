@@ -1,5 +1,5 @@
 [bootstrap]
-main_collection = /examples/post_effects/film.collectionc
+main_collection = /film.collectionc
 render = /drp/clustered.renderc
 
 [display]

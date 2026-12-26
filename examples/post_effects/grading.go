@@ -1,8 +1,8 @@
 components {
   id: "controls"
-  component: "/examples/post_effects/grading.script"
+  component: "/grading.script"
 }
 components {
   id: "hud"
-  component: "/examples/post_effects/grading.gui"
+  component: "/grading.gui"
 }

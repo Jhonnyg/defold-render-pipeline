@@ -152,7 +152,7 @@ function M.run()
 	local dof = require("drp.features.dof.dof")
 	local bloom = require("drp.features.bloom.bloom")
 	resources.reset()
-	assert(features.configure({ hdr, exposure, dof, bloom }))
+	assert(features.configure({ bloom, dof, exposure, hdr }))
 	local settings = features.apply_defaults({ rendering = { hdr = true } })
 	local limits = { max_samplers_per_stage = 5, max_textures_per_stage = 5 }
 	local support = { float_render_targets = true, sampleable_depth = true }
@@ -233,7 +233,12 @@ function M.run()
 		local composite = draws[last].inputs
 		assert(composite.dof_depth == scene and composite.dof_near == debug_targets["dof.near"])
 		assert(composite.dof_far == debug_targets["dof.far"] and composite.dof_far ~= composite.dof_near)
-		check_field(seen, composite.dof_near, -1, source, scene, coc, tiles)
+		-- The near gather consumes its entire pyramid before the far prefilter.
+		local before_far = {}
+		for i = first, first + 6 do before_far[draws[i].target] = draws[i] end
+		for i = first + 3, first + 5 do assert(draws[i].target == draws[i + 4].target) end
+		assert(count == 9)
+		check_field(before_far, composite.dof_near, -1, source, scene, coc, tiles)
 		check_field(seen, composite.dof_far, 1, source, scene, coc, tiles)
 		local field = seen[composite.dof_near].constants.dof_field
 		assert(field.y == seen[composite.dof_far].constants.dof_field.y)

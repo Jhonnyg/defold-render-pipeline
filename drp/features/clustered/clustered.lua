@@ -276,6 +276,22 @@ local function sync_lights(context)
 	return true
 end
 
+-- Optional packed proxy lists occupy a second word per cluster after all
+-- overflow counts. Grow on demand so other renderers keep their allocation.
+local function reserve_masks()
+	local size = state.grid_x * state.grid_y * state.grid_z * 4
+	local old = state.buffer_sizes.cluster_overflow
+	if old < 2 * size then
+		-- The existing bounds buffer already fits eight words per cluster.
+		local ok, resized = pcall(native.resize_storage_buffer, state.buffers.cluster_overflow,
+			2 * size, native.BUFFER_USAGE_DYNAMIC_DRAW)
+		if not ok or not resized then return nil end
+		state.buffer_sizes.cluster_overflow = 2 * size
+		state.total_buffer_bytes = state.total_buffer_bytes + 2 * size - old
+	end
+	return size
+end
+
 local function bind_cluster_buffers()
 	for _, descriptor in ipairs(BUFFER_DESCRIPTORS) do
 		native.bind_storage_buffer(state.buffers[descriptor.name], STORAGE_SET, descriptor.binding)
@@ -399,10 +415,9 @@ local function render_depth_ranges(constants, transparent_only)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	if not transparent_only then
 		render.enable_material("drp_cluster_depth_opaque")
-		render.draw(state.opaque, {
-			constants = constants,
-			sort_order = render.SORT_FRONT_TO_BACK,
-		})
+		local opaque = { constants = constants, sort_order = render.SORT_FRONT_TO_BACK }
+		render.draw(state.opaque, opaque)
+		render.draw(state.moving, opaque)
 		render.disable_material()
 
 		render.enable_material("drp_cluster_depth_mask")
@@ -450,6 +465,7 @@ function M.initialize(context)
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.moving = render.predicate({ "drp_cluster_moving" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
 end
@@ -498,6 +514,9 @@ function M.prepare_scene(context, pass)
 		return
 	end
 
+	if pass.request_cluster_masks and state.grid_x * state.grid_y <= 65535 * 64 then
+		pass.cluster_mask_bytes = reserve_masks()
+	end
 	local ok, uploaded, reason = pcall(sync_lights, context)
 	if not ok or not uploaded then
 		-- Never read stale records. Keep ordinary engine lighting usable.
@@ -660,6 +679,14 @@ end
 
 function M.finalize()
 	reset_allocations()
+end
+
+function M.build(graph)
+	graph:hook("begin_frame")
+	graph:hook("prepare_scene", {
+		observes = { "scene.linear_depth" }, optional = { "gi.proxies", "scene.projection" },
+		writes = { "scene.lighting" },
+	})
 end
 
 return M

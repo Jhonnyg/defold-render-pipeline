@@ -1,4 +1,4 @@
-script: "/examples/post_effects/grading.gui_script"
+script: "/grading.gui_script"
 fonts {
   name: "default"
   font: "/builtins/fonts/default.font"

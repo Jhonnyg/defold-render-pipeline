@@ -19,6 +19,10 @@ test ! -f gallery/gallery.giz
 ./gallery.sh enable
 ./gallery.sh check
 test -s gallery/gallery.giz
+test -s gallery/gallery_gi/reflections.rpl
+grep -qx 'gi_profile = high' game.project
+grep -qx 'gi_reflections = auto' game.project
+grep -qx 'gi_group_labels = Sky,Skylight,Art lights' game.project
 cp gallery/gallery.giz "$scratch/original.giz"
 
 # Dim the print lamp. A fresh check must reject the old graph.
@@ -39,6 +43,43 @@ fi
 
 ./gallery.sh bundle
 test -s "dist/DRP Gallery.app/Contents/Resources/game.arcd"
+
+# Request WGSL without an app manifest, which would also request a remote
+# engine build. The scratch project only needs Bob's local shader tools.
+mkdir webgpu
+cat > webgpu/ext.manifest <<'EOF'
+name: "webgpu"
+platforms:
+  wasm-web:
+    context:
+      excludeSymbols: [GraphicsAdapterOpenGL]
+      symbols: [GraphicsAdapterWebGPU]
+EOF
+java -Djava.awt.headless=true -jar "${BOB:-${DYNAMO_HOME:-}/share/java/bob.jar}" \
+    --variant debug --platform wasm-web --architectures wasm-web \
+    --build-server http://127.0.0.1:1 --output build/webgpu build
+mv webgpu "$scratch/"
+python3 - <<'PY'
+import re
+from pathlib import Path
+
+root = Path("build/webgpu")
+for name in ("actors", "diffuse", "selective"):
+    assert b"@compute" in (root / f"drp/features/gi/{name}.spc").read_bytes(), name
+
+# Tint can emit valid WGSL that fails pipeline creation. Chrome counts
+# front_facing against the same 16-input limit as the user varyings.
+receivers = 0
+for shader in root.rglob("*.spc"):
+    for args in re.findall(rb"@fragment\s+fn\s+\w+\((.*?)\)\s*->", shader.read_bytes(), re.S):
+        if b"var_gi_anchor" in args:
+            receivers += 1
+            count = args.count(b"@location") + args.count(b"@builtin(front_facing)")
+            assert count <= 16, f"{shader} needs {count} fragment inputs"
+assert receivers, "No WGSL GI receivers found"
+print(f"Gallery WebGPU shader checks passed for {receivers} receiver programs.")
+PY
+
 ./gallery.sh restore
 cmp "$scratch/original.project" game.project
 ./gallery.sh build
@@ -72,14 +113,21 @@ def graph(project):
 
 enabled = graph(".")
 portable = graph(sys.argv[1])
-for path in ("/gallery/gallery.giz", "/drp/features/gi/gather.computec"):
+for path in ("/gallery/gallery.giz", "/gallery/gallery_gi/reflections.rpl", "/drp/features/gi/relight.computec",
+             "/drp/features/gi/update.computec",
+             "/drp/features/gi/diffuse.computec", "/drp/features/gi/invert.computec", "/drp/features/gi/changed.computec",
+             "/drp/features/gi/scatter.computec", "/drp/features/gi/selective.computec"):
     if path not in enabled["outputs"]:
         sys.exit(f"Missing resource in the Gallery GI bundle: {path}")
+for path in ("/drp/features/gi/gather.computec", "/drp/features/gi/adaptive_opaque.materialc",
+             "/drp/features/gi/screen.luac"):
+    if path in enabled["outputs"]:
+        sys.exit(f"Retired reflection resource in the Gallery GI bundle: {path}")
 for path in ("/gallery/gallery.collectionc", "/drp/compatibility.renderc"):
     if path not in portable["bootstrap"]:
         sys.exit(f"Expected the compatibility bundle to start with {path}")
 for path in portable["outputs"]:
-    if path.endswith((".computec", ".giz")) or (
+    if path.endswith((".computec", ".giz", ".rpl")) or (
         path.startswith("/drp/features/gi/") and not path.endswith(".luac")
     ):
         sys.exit(f"Unexpected resource in the Gallery compatibility bundle: {path}")

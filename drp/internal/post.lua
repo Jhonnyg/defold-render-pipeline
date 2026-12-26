@@ -1,10 +1,10 @@
--- Transient, sampled color targets. A lease is valid until the next frame,
--- including debug draws. Persistent history belongs to the feature that owns it.
+-- Full-frame leases are pinned through debug draws. Scratch leases with
+-- explicit lifetimes can share storage after the last scheduled reader.
 local M = {}
 local targets, serial = {}, 0
 
 function M.begin_frame()
-	for _, entry in ipairs(targets) do entry.used = false end
+	for _, entry in ipairs(targets) do entry.leases = 0 end
 end
 
 -- Persistent targets use the same sampling configuration but are owned and
@@ -21,24 +21,25 @@ function M.create_color(name, width, height, format)
 	return { target = target, width = width, height = height, format = format }
 end
 
-function M.acquire(width, height, format)
+function M.acquire(width, height, format, lifetime)
 	for _, entry in ipairs(targets) do
-		if not entry.used and entry.width == width and entry.height == height and entry.format == format then
-			entry.used = true
-			return entry
+		local reuse = entry.leases > 0 and lifetime and entry.last and entry.last < lifetime.first
+		if (entry.leases == 0 or reuse) and entry.width == width and entry.height == height and entry.format == format then
+			entry.leases, entry.last = entry.leases + 1, lifetime and lifetime.last
+			return entry, nil, reuse
 		end
 	end
 	serial = serial + 1
 	local entry, err = M.create_color("drp_post_" .. serial, width, height, format)
 	if not entry then return nil, err end
-	entry.used = true
+	entry.leases, entry.last = 1, lifetime and lifetime.last
 	targets[#targets + 1] = entry
 	return entry
 end
 
 -- Cancel only during preparation, before any commands reference this target.
 function M.cancel(entry)
-	entry.used = false
+	entry.leases = entry.leases - 1
 end
 
 -- Trim once all features have reserved their targets. A resize, quality change
@@ -47,7 +48,7 @@ function M.trim()
 	local unbound = false
 	for index = #targets, 1, -1 do
 		local entry = targets[index]
-		if not entry.used then
+		if entry.leases == 0 then
 			if not unbound then
 				render.set_render_target(render.RENDER_TARGET_DEFAULT)
 				unbound = true

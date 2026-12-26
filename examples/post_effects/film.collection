@@ -1,9 +1,9 @@
 name: "helios_film"
 collection_instances {
   id: "gallery"
-  collection: "/examples/post_effects/bloom.collection"
+  collection: "/bloom.collection"
 }
 instances {
   id: "film"
-  prototype: "/examples/post_effects/film.go"
+  prototype: "/film.go"
 }

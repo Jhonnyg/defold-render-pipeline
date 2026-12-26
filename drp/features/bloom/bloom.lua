@@ -196,4 +196,13 @@ function M.finalize()
 	state = { levels = 0, bytes = 0 }
 end
 
+function M.build(graph)
+	graph:hook("begin_frame", { optional = { "hdr.target" } })
+	if graph:setting("bloom", "enabled") then
+		graph:hook("resolve_scene", {
+			reads = { "scene.color" }, optional = { "scene.resolved", "scene.lens" }, writes = { "post.bloom" },
+		})
+	end
+end
+
 return M

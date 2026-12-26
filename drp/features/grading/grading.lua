@@ -142,4 +142,13 @@ function M.finalize()
 	state = {}
 end
 
+function M.build(graph)
+	graph:hook("begin_frame", { optional = { "hdr.target" } })
+	if graph:setting("grading", "enabled") then
+		graph:hook("resolve_scene", {
+			reads = { "scene.color" }, optional = { "post.exposure" }, writes = { "post.grading" },
+		})
+	end
+end
+
 return M

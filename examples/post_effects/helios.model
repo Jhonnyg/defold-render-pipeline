@@ -1,4 +1,4 @@
-mesh: "/examples/post_effects/helios.glb"
+mesh: "/helios.glb"
 materials {
   name: "Graphite"
   material: "/drp/materials/clustered_opaque.material"

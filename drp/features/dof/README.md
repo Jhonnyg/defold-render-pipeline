@@ -74,8 +74,8 @@ radius = w × f² / (2 × sensorWidth × N × (s − f)) × (1 − s / z)
    coverage over the background. Preserve the sharp scene in focus.
 
 In a custom pipeline, use the seven `drp_dof_*` material resources from
-the stock renderer. Register `drp.features.dof.dof` after HDR, any temporal
-resolve and exposure metering, and before bloom. It reads the current
+the stock renderer. Register `drp.features.dof.dof`. The graph schedules the lens
+after exposure metering and before bloom. It reads the current
 scene resolve or HDR color and publishes a new linear `pass.resolved_color`.
 The original target stays intact. The UI is drawn after presentation.
 
@@ -89,10 +89,11 @@ The original target stays intact. The UI is drawn after presentation.
 | `dof.far` | Filtered background and estimated fill under foreground objects. |
 
 This implementation uses 12 draws, five fragment samplers at peak and
-about 38.2 MiB of pooled RGBA16F targets at 1920 × 1080, excluding the HDR
+about 33.0 MiB of pooled RGBA16F targets at 1920 × 1080, excluding the HDR
 scene and depth attachment. Each active gather uses 91 taps at the default
 1080p cap. Above a 40-pixel effective cap it adds rings, up to 217 taps
-at 64 pixels. Turning off one field keeps the same target layout.
+at 64 pixels. The two gathers reuse the same three temporary mip levels.
+Turning off one field keeps the same target layout.
 
 Check `drp.get_feature_diagnostics("dof")` for availability, the reason
 for bypass, focal length in mm, controls, pass count and target bytes.

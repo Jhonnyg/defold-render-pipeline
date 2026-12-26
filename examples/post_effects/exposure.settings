@@ -1,5 +1,5 @@
 [bootstrap]
-main_collection = /examples/post_effects/exposure.collectionc
+main_collection = /exposure.collectionc
 render = /drp/clustered.renderc
 
 [display]

@@ -5,13 +5,14 @@ markers. The scene uses stock glTF materials with
 `KHR_materials_emissive_strength`, seven point lights and one ambient light.
 The lights illuminate the floor and sculpture independently of bloom.
 
-Build from the project root using the same platform and native extension
-options as your other DRP builds.
+From this directory, link the current branch of DRP once with `ln -s ../../drp drp`
+(or copy the `drp` directory here). Open this example’s `game.project` in
+Defold, or build with Bob from this directory.
 
 ## HDR bloom
 
 ```sh
-java -jar "$BOB" --settings examples/post_effects/bloom.settings resolve build
+java -jar "$BOB" --settings bloom.settings resolve build
 ```
 
 Press **1** to disable bloom and **2** to enable it. Watch the orange ring
@@ -28,7 +29,7 @@ wide and narrow emitters. Keep HDR enabled. For a clean comparison, press
 Use the exposure preset to compare adaptation with fixed manual exposure.
 
 ```sh
-java -jar "$BOB" --settings examples/post_effects/exposure.settings resolve build
+java -jar "$BOB" --settings exposure.settings resolve build
 ```
 
 With the same gallery and fixed camera, a warm floodlight switches on and
@@ -55,26 +56,18 @@ For screenshots, `--config=helios.hide_hud=1` hides the key hints and
 `--config=helios.cycle_seconds=0` holds the initial dim lighting. A positive
 value sets the duration of each lighting state in seconds.
 
-For a moving-camera test, build with `--settings examples/sponza/exposure.settings`
-and look between the bright courtyard and the shaded arches. Use the debug
-panel to compare exposure modes in Sponza. The keyboard shortcuts above
-belong to Helios.
-
 ## Color grading
 
-Choose Helios for a fixed composition or Sponza to move through a textured
-scene. Both presets start with the Amber look, bloom enabled and automatic
+Start with the Amber look, bloom enabled and automatic
 exposure off.
 
 ```sh
-java -jar "$BOB" --settings examples/post_effects/grading.settings resolve build
-java -jar "$BOB" --settings examples/sponza/grading.settings resolve build
+java -jar "$BOB" --settings grading.settings resolve build
 ```
 
 Press **3** to clear the lookup table (LUT), **4** for Amber, **5** for Cyan
 or **6** for Identity. With neutral grading controls, **3** and **6** should
-look nearly identical. Compare the sphere and the orange ring in Helios or
-the stonework and fabrics in Sponza. Press **F1** to adjust grading and LUT
+look nearly identical. Compare the sphere and the orange ring in Helios. Press **F1** to adjust grading and LUT
 strength, or **H** to hide the hints. Helios retains **1** / **2** for bloom.
 
 To start with a specific LUT, pass `--config=grading_demo.look=cyan` to the
@@ -83,12 +76,10 @@ engine. The choices are `none`, `amber`, `cyan` and `identity`. Add
 
 ## Film effects
 
-Choose the fixed Helios camera to inspect the edges of the frame or move
-around Sponza to see grain on different surfaces.
+Choose the fixed Helios camera to inspect the edges of the frame.
 
 ```sh
-java -jar "$BOB" --settings examples/post_effects/film.settings resolve build
-java -jar "$BOB" --settings examples/sponza/film.settings resolve build
+java -jar "$BOB" --settings film.settings resolve build
 ```
 
 Both scenes start with vignette, film grain, dithering and bloom enabled.
@@ -114,7 +105,7 @@ on the rear panels make it easy to see how highlights spread on either
 side of the focus plane.
 
 ```sh
-java -jar "$BOB" --settings examples/post_effects/dof.settings resolve build
+java -jar "$BOB" --settings dof.settings resolve build
 ```
 
 | Key | Action |
@@ -135,6 +126,3 @@ For a repeatable still, pass `--config=dof_demo.motion=0` and
 to start with the lights in focus. For a moving test, enable
 `--config=dof_demo.rack_focus=1`. The camera repeats every 12 seconds
 and the focus pull repeats every 16 seconds.
-
-Use `--settings examples/sponza/dof.settings` for a free-camera comparison
-in Sponza. Use the DoF panel there. The focus shortcuts belong to Helios.

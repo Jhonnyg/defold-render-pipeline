@@ -2,9 +2,9 @@ local drp = require("drp.drp")
 local config = require("drp.internal.config")
 
 -- Texture properties keep the LUTs loaded while the demo is running.
-go.property("amber", resource.texture("/examples/post_effects/luts/amber.png"))
-go.property("cyan", resource.texture("/examples/post_effects/luts/cyan.png"))
-go.property("identity", resource.texture("/examples/post_effects/luts/identity.png"))
+go.property("amber", resource.texture("/luts/amber.png"))
+go.property("cyan", resource.texture("/luts/cyan.png"))
+go.property("identity", resource.texture("/luts/identity.png"))
 
 local looks = {
 	[hash("EXAMPLE_3")] = "none",

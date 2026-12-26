@@ -1,0 +1,45 @@
+[bootstrap]
+main_collection = /bloom.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[drp]
+default_profile = medium
+bloom_enabled = 1
+bloom_quality = high
+bloom_intensity = 0.15
+bloom_threshold = 1.0
+bloom_soft_knee = 0.5
+bloom_radius = 0.7
+
+[drp_debug]
+start_feature = bloom
+start_hidden = 1
+
+[project]
+title = DRP Helios
+
+[shader]
+exclude_gles_sm100 = 1
+
+[light]
+max_count = 64
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[script]
+shared_state = 1
+
+[render]
+clear_color_red = 0.015
+clear_color_green = 0.02
+clear_color_blue = 0.03
+clear_color_alpha = 1.0

@@ -3,8 +3,7 @@
 Enable **Exposure → Auto exposure** with HDR active. The camera meters the
 scene, compensates for its brightness, and eases toward the new exposure as
 the lighting changes. Auto exposure defaults to off in every profile.
-Try the [Helios lighting cycle](../../../examples/post_effects/README.md#automatic-exposure)
-or build Sponza with `--settings examples/sponza/exposure.settings`.
+Try the [Helios lighting cycle](../../../examples/post_effects/README.md#automatic-exposure).
 
 ## Controls
 
@@ -76,8 +75,7 @@ EV values stay on the GPU and can be inspected in the adaptation view.
 
 ## Rendering
 
-Register `drp.features.exposure.exposure` after HDR and any scene color
-resolve, before bloom. Custom renderers need `drp_exposure_meter`,
+Register `drp.features.exposure.exposure`. Custom renderers need `drp_exposure_meter`,
 `drp_exposure_reduce`, `drp_exposure_adapt` and `drp_exposure_composite`
 from the bundled renderers. The feature needs filterable RGBA16F targets
 and three fragment samplers. If setup fails, normal HDR presentation and

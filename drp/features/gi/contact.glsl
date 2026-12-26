@@ -5,6 +5,13 @@ float gi_tap(uint base, uvec2 uv, float limit, float radius, float extent) {
     float depth=float((graph[base+i/4u]>>((i%4u)*8u))&255u)*(extent/255.0);
     return smoothstep(limit-radius,limit,depth);
 }
+// Projected solid angle divided by pi for a sphere above the receiving
+// plane. Clamp at contact and fade out before the baked depth range ends.
+float gi_disk_weight(float cosine, float radius2, float distance2, float extent) {
+    return min(1.0,radius2/distance2)*max(0.0,cosine)
+        *(1.0-smoothstep(.64,1.0,distance2/(extent*extent)));
+}
+
 float gi_contact(uint site, vec3 p, vec3 n, vec4 obj) {
     vec3 d=obj.xyz-p;
     float ds=dot(d,d), z=dot(d,n);

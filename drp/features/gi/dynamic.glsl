@@ -7,6 +7,7 @@ vec3 gi_lobes(uint base,vec3 d) {
            w.z*light_data[base+offsets.z].rgb;
 }
 
+#ifndef GI_SKIP_BOUNCE
 // A point close to a sphere sees a small cap. Interpolating the lit
 // side across the terminator lights the underside right at contact.
 // Reconstruct the signed incident gradient from opposite lobe pairs.
@@ -44,6 +45,8 @@ vec3 gi_spot_bounce(uint base,vec3 d,vec3 n,float s) {
     return light_data[base+GI_ACTOR_SPOT+1u].rgb*cosine;
 }
 
+#endif
+
 // Follow the nearest registered body on an unbound mesh. Multiple spheres
 // can share one owner, e.g. joints in a single animated character.
 float gi_owner(vec3 p) {
@@ -70,17 +73,38 @@ float gi_owner(vec3 p) {
     return owner;
 }
 
-void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anchor) {
+void gi_dynamic(vec3 p, vec3 n, vec3 viewPosition, inout vec3 indirect, inout vec3 direct, uint anchor) {
     float owner=var_gi.a<.5 ? gi_owner(p) : 0.0;
-    if(owner==0.0 && anchor==0u)return;
+    // Only proxies need the local light gather. A static surface still
+    // receives direct emission through the transfer data with both effects off.
+    if(owner==0.0 && (anchor==0u || (gi_motion.y==0.0 && gi_motion.z==0.0)))return;
+    uint activeCount=uint(gi_motion.x);
+    uint count=activeCount, slots=0u;
+#ifndef GI_MODEL
+    // Ownership support can extend beyond the contact radius. Only prune
+    // the static receiver loop. The fallback covers missing mask storage.
+    if(owner==0.0 && cluster_z_params.z>0.5) {
+        uvec3 grid=uvec3(cluster_grid.xyz);
+        slots=cluster_overflow[grid.x*grid.y*grid.z+drp_cluster_index(viewPosition)];
+        count=slots&15u;
+        if(count==0u)return;
+    }
+#endif
     float extent=uintBitsToFloat(graph[graph[31]]);
     float total=0.0, support=0.0;
+    vec3 emitted=vec3(0);
     vec3 localDirect=vec3(0), localBounce=vec3(0), reflected=vec3(0), blocked=vec3(0);
-    for(uint i=0u;i<uint(gi_motion.x);++i) {
+    // A full list contains every slot in order, just like the unclustered
+    // fallback. Only partial lists need to decode the packed indices.
+    for(uint k=0u;k<count;++k) {
+        uint i=count==activeCount ? k : ((slots>>(4u+3u*k))&7u);
         uint base=gi_actor_base(i);
         vec4 obj=light_data[base];
         vec3 v=obj.xyz-p;
         float ds=dot(v,v), r2=obj.w*obj.w;
+        // Static receivers have no ownership contribution. Reject the
+        // zero-weight half-space and range before sampling depth or lobes.
+        if(owner==0.0 && (ds>=extent*extent || dot(n,v)<=0.0))continue;
         // Inverse squared reach, fade, ownership distance scale, owner.
         vec4 settings=light_data[base+1u];
         if(owner==settings.w) {
@@ -92,23 +116,35 @@ void gi_dynamic(vec3 p, vec3 n, inout vec3 indirect, inout vec3 direct, uint anc
         }
         if(ds>=extent*extent || ds<1e-8)continue;
         vec3 d=v*inversesqrt(ds);
-        float w=min(1.0,r2/ds)*max(0.0,dot(n,d))*(1.0-smoothstep(.64,1.0,ds/(extent*extent)));
+        float w=gi_disk_weight(dot(n,d),r2,ds,extent);
         if(w<=0.0)continue;
-        if(owner==0.0)w*=gi_contact(anchor-1u,p,n,obj);
+        if(owner==0.0) {
+            w*=gi_contact(anchor-1u,p,n,obj);
+            if(w<=0.0)continue;
+        }
+        // Static receivers already have direct emission in the patch
+        // buffer. Only other moving objects need an analytic first hit.
+        if(owner!=0.0 && i<uint(gi_motion.w))
+            emitted+=w*light_data[base+GI_ACTOR_EMISSION].rgb;
+#ifndef GI_SKIP_BOUNCE
         float s=min(1.0,obj.w*inversesqrt(ds));
         // At normal incidence the facing cap contributes more than its rim.
         // Blend angular size and alignment to limit spill on raised proxies.
         float capRadius=sqrt(s*max(s,dot(n,d)));
         reflected+=settings.y*w*(gi_reflected(base+8u,-d,capRadius)+gi_spot_bounce(base,-d,n,s));
+        total+=settings.y*w;
+#endif
+#ifndef GI_SKIP_BLOCK
         // An axial lobe describes the blocked light best near the normal.
         // w + (1-w)*w*bias stays bounded even at full contact.
         float alignment=smoothstep(.2,.75,dot(n,d));
         blocked+=settings.y*w*(vec3(1.0)+(1.0-w)*alignment*gi_lobes(base+GI_ACTOR_OCCLUSION,n));
-        total+=settings.y*w;
+#endif
     }
     if(support>0.0) {
         indirect=localBounce/support;
         direct=localDirect/support;
     }
+    direct+=emitted;
     indirect=indirect*(1.0-gi_motion.z*min(blocked,vec3(1)))+gi_motion.y*reflected/max(1.0,total);
 }

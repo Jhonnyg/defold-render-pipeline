@@ -1,12 +1,12 @@
 name: "exposure"
 collection_instances {
   id: "gallery"
-  collection: "/examples/post_effects/bloom.collection"
+  collection: "/bloom.collection"
 }
 embedded_instances {
   id: "flood"
-  data: "components { id: \"light\" component: \"/examples/post_effects/flood.point_light\" }\n"
-  "components { id: \"controls\" component: \"/examples/post_effects/exposure.script\" }\n"
-  "components { id: \"hud\" component: \"/examples/post_effects/exposure.gui\" }\n"
+  data: "components { id: \"light\" component: \"/flood.point_light\" }\n"
+  "components { id: \"controls\" component: \"/exposure.script\" }\n"
+  "components { id: \"hud\" component: \"/exposure.gui\" }\n"
   position { x: 0.75 y: 3.8 z: 4.0 }
 }

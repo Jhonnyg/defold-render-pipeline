@@ -2,7 +2,7 @@
 
 Use the **Grading** tab in the F1 panel to adjust the scene with live controls,
 a color lookup table (LUT), or both. Grading needs HDR and defaults to off.
-The [Helios and Sponza presets](../../../examples/post_effects/README.md#color-grading)
+The [Helios preset](../../../examples/post_effects/README.md#color-grading)
 include an identity strip and two example looks.
 
 ## Start with the controls
@@ -114,6 +114,6 @@ Insufficient samplers or failed material submission preserve the previous
 HDR, bloom and exposure path.
 
 For a custom renderer, include `drp_grading_composite` from the stock renderer
-and register `drp.features.grading.grading` after HDR, exposure and bloom.
+and register `drp.features.grading.grading`.
 `drp.get_feature_diagnostics("grading")` reports effective controls,
 `available`, `reason`, `lut_size` (cube edge length) and `lut_reason`.

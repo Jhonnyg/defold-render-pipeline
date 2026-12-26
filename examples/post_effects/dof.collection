@@ -1,63 +1,63 @@
 name: "dof"
 embedded_instances {
   id: "helios"
-  data: "components { id: \"helios\" component: \"/examples/post_effects/helios.model\" }\n"
+  data: "components { id: \"helios\" component: \"/helios.model\" }\n"
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "rig"
-  data: "components { id: \"rig\" component: \"/examples/post_effects/dof_rig.model\" }\n"
+  data: "components { id: \"rig\" component: \"/dof_rig.model\" }\n"
 }
 embedded_instances {
   id: "ambient"
-  data: "components { id: \"light\" component: \"/examples/post_effects/ambient.ambient_light\" }\n"
+  data: "components { id: \"light\" component: \"/ambient.ambient_light\" }\n"
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "key"
-  data: "components { id: \"light\" component: \"/examples/post_effects/key.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/key.point_light\" }\n"
   position { x: -0.238 y: 0.644 z: 0.301 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "left"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { x: -0.2548 y: 0.266 z: -0.14 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "right"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { x: 0.2548 y: 0.266 z: -0.14 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "halo"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { x: 0 y: 0.5558 z: -0.2394 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "west"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { x: -0.476 y: 0.266 z: 0.245 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "east"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { x: 0.476 y: 0.266 z: 0.245 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "base"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { x: 0 y: 0.0672 z: 0.0574 }
   scale3 { x: 0.14 y: 0.14 z: 0.14 }
 }
 embedded_instances {
   id: "camera"
-  data: "embedded_components {\n  id: \"camera\"\n  type: \"camera\"\n  data: \"aspect_ratio: 1.777778\\nfov: 0.54\\nnear_z: 0.03\\nfar_z: 8.0\\nauto_aspect_ratio: 1\\n\"\n}\ncomponents { id: \"controls\" component: \"/examples/post_effects/dof.script\" }\ncomponents { id: \"hud\" component: \"/examples/post_effects/dof.gui\" }\n"
+  data: "embedded_components {\n  id: \"camera\"\n  type: \"camera\"\n  data: \"aspect_ratio: 1.777778\\nfov: 0.54\\nnear_z: 0.03\\nfar_z: 8.0\\nauto_aspect_ratio: 1\\n\"\n}\ncomponents { id: \"controls\" component: \"/dof.script\" }\ncomponents { id: \"hud\" component: \"/dof.gui\" }\n"
   position { x: 0.4984 y: 0.336 z: 0.7714 }
 }
 collection_instances {

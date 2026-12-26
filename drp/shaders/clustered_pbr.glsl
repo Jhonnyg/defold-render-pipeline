@@ -49,9 +49,9 @@ PBRLightContribution drp_evaluate_clustered_lighting(MaterialInfo material, PBRS
         drp_sample_cluster_light(light_index, surface.position, var_view, light.direction, light.radiance);
 #ifdef DRP_SURFACE_GI
         if (int(light_index) == spot)
-            light.radiance *= gi_spot_visibility(var_world, transpose(mat3(var_view))*var_normal, spot);
+            light.radiance *= gi_spot_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, spot);
         if (int(light_index) == sun)
-            light.radiance *= gi_visibility(var_world, transpose(mat3(var_view))*var_normal, sun);
+            light.radiance *= gi_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, sun);
 #endif
         pbr_add_light_contribution(total, pbr_evaluate_light(material, surface, light));
     }

@@ -2,8 +2,7 @@
 
 Bloom spreads light from bright parts of the scene into neighboring pixels.
 It defaults to off. Try the [Helios gallery](../../../examples/post_effects/README.md)
-with **1** and **2** to toggle it, or build Sponza with
-`--settings examples/sponza/bloom.settings`.
+with **1** and **2** to toggle it.
 
 ## Enable it
 
@@ -90,7 +89,7 @@ existing HDR scene. Dimensions round up. The pyramid stops early at 1 × 1.
 
 ## Custom renderers
 
-Register `drp.features.bloom.bloom` after HDR and any scene color resolve.
+Register `drp.features.bloom.bloom`.
 Include `drp_bloom_down`, `drp_bloom_up` and `drp_bloom_composite` from the
 bundled renderers alongside `drp_hdr_tonemap`. The effect needs two fragment
 samplers and filterable RGBA16F targets. It uses the existing native fullscreen

@@ -1,6 +1,6 @@
 # Vignette, film grain and dithering
 
-Open **F1 → Film** in the [Helios or Sponza example](../../../examples/post_effects/README.md#film-effects).
+Open **F1 → Film** in the [Helios example](../../../examples/post_effects/README.md#film-effects).
 Use **3** to turn all three effects off, **4** for vignette, **5** for grain,
 **6** for dithering and **R** to combine them. The examples exaggerate the
 vignette and grain to make comparisons easier.
@@ -65,8 +65,7 @@ earlier in a source image or LUT.
 Film adds shader arithmetic to that draw, with no extra render targets,
 texture reads or draw calls. One-pixel grain uses one procedural sample.
 Larger sizes blend four samples. Both stock presets register
-`drp.features.film.film` last. Custom feature lists should put it after HDR
-and any exposure, bloom and grading features.
+`drp.features.film.film`. The graph supplies its settings to presentation.
 
 `drp.get_feature_diagnostics("film")` reports the effective settings,
 `available` and `reason`. Turning HDR off, losing the scene camera or

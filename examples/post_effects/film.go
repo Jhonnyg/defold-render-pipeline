@@ -1,8 +1,8 @@
 components {
   id: "controls"
-  component: "/examples/post_effects/film.script"
+  component: "/film.script"
 }
 components {
   id: "hud"
-  component: "/examples/post_effects/film.gui"
+  component: "/film.gui"
 }

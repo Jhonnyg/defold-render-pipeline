@@ -1,6 +1,6 @@
-local resources = require("drp.internal.resources")
-local native = require("drp.internal.native")
 local post = require("drp.internal.post")
+local targets = require("drp.internal.scene_targets")
+local native = require("drp.internal.native")
 
 local M = { name = "hdr", label = "HDR", requirements = { "float_render_targets" } }
 
@@ -12,17 +12,6 @@ local state = {
 	height = 0,
 	exposure = 0,
 }
-
-local function release_target()
-	if state.target then
-		render.set_render_target(render.RENDER_TARGET_DEFAULT)
-		render.delete_render_target(state.target)
-		state.target = nil
-	end
-	state.available = false
-	state.width = 0
-	state.height = 0
-end
 
 local function finite(value, fallback)
 	if type(value) ~= "number" or value ~= value or math.abs(value) == math.huge then
@@ -78,7 +67,7 @@ local function unavailable_reason(context, width, height)
 	end
 end
 
-local function configure(context)
+local function configure(context, outputs)
 	local settings = context.profile and context.profile.settings or {}
 	local rendering = settings.rendering or {}
 	state.enabled = rendering.hdr == true
@@ -86,76 +75,30 @@ local function configure(context)
 	local viewport = context.viewport or {}
 	local width, height = viewport.width or 0, viewport.height or 0
 	state.reason = unavailable_reason(context, width, height)
-	if state.reason then
-		state.failure = nil
-		release_target()
+	state.available, state.target = false, nil
+	state.width, state.height = 0, 0
+	if state.reason then return end
+	local target, sampled, err = targets.acquire(context, true, outputs.required["scene.depth"])
+	if not target then
+		state.reason = "HDR " .. err
 		return
 	end
-	local caps = context.capabilities or {}
-	local supported = (caps.features or {}).sampleable_depth
-	local request_depth = (settings.post or {}).dof == true and render.TEXTURE_BIT ~= nil
-		and supported ~= false and (not caps.strict or supported == true)
-	if context.transition then state.failure = nil end
-	if state.failure and state.failure.width == width and state.failure.height == height
-		and state.depth_requested == request_depth then
-		state.reason = state.failure.reason
-		return
-	end
-	-- Keep an ordinary depth fallback until the request or viewport changes.
-	-- Disabling DoF after a failed request can reuse that same attachment.
-	if state.target and state.width == width and state.height == height
-		and (state.depth_requested == request_depth or state.sampleable_depth == request_depth) then
-		state.depth_requested = request_depth
-		state.available = true
-		return
-	end
-	release_target()
-	state.depth_requested = request_depth
-	local attachments = {
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
-			format = graphics.TEXTURE_FORMAT_RGBA16F,
-			width = width, height = height,
-			min_filter = graphics.TEXTURE_FILTER_LINEAR,
-			mag_filter = graphics.TEXTURE_FILTER_LINEAR,
-			u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
-			v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
-			flags = render.TEXTURE_BIT,
-		},
-		[graphics.BUFFER_TYPE_DEPTH_BIT] = {
-			format = graphics.TEXTURE_FORMAT_DEPTH,
-			width = width, height = height,
-		},
-	}
-	local depth = attachments[graphics.BUFFER_TYPE_DEPTH_BIT]
-	if request_depth then
-		depth.flags = render.TEXTURE_BIT
-		depth.min_filter = graphics.TEXTURE_FILTER_NEAREST
-		depth.mag_filter = graphics.TEXTURE_FILTER_NEAREST
-		depth.u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
-		depth.v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE
-	end
-	local ok, target = pcall(render.render_target, "drp_hdr_scene", attachments)
-	if request_depth and (not ok or not target) then
-		-- Depth sampling is optional. Preserve HDR for all other effects.
-		depth.flags = nil
-		ok, target = pcall(render.render_target, "drp_hdr_scene", attachments)
-	end
-	if not ok or not target then
-		state.reason = "HDR target allocation failed: " .. tostring(target)
-		state.failure = { width = width, height = height, reason = state.reason }
-		return
-	end
-	state.failure = nil
-	state.target = target
-	state.sampleable_depth = depth.flags ~= nil
+	state.target, state.sampleable_depth = target, sampled
 	state.width, state.height = width, height
 	state.available = true
 end
 
+function M.build(graph)
+	graph:hook("begin_frame", { writes = { "hdr.target" } })
+	graph:hook("configure_scene", { reads = { "hdr.target" }, writes = { "scene.target" } })
+	graph:hook("render_after_scene", {
+		reads = { "scene.color" }, optional = {
+			"scene.resolved", "scene.lens", "post.exposure", "post.bloom", "post.grading", "post.film",
+		}, writes = { "display.color" },
+	})
+end
+
 function M.initialize()
-	assert(resources.declare("hdr.scene", {
-		type = "render_target", owner = "hdr", color = "rgba16f", depth = true,
-	}))
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 	if state.render_available then
 		state.predicate = render.predicate({ "drp_hdr_tonemap" })
@@ -167,7 +110,7 @@ end
 
 function M.begin_frame(context, outputs)
 	state.presented_pass = nil
-	configure(context)
+	configure(context, outputs)
 	if state.available then
 		-- Render entries expire every frame, even when the target is reused.
 		-- Ensure the resolve can draw before any scene pass selects linear HDR.
@@ -175,7 +118,8 @@ function M.begin_frame(context, outputs)
 		if not submitted then
 			state.reason = "HDR fullscreen submission failed: " .. tostring(err)
 			state.available = false
-		elseif outputs then
+		else
+			outputs["hdr.target"] = state.target
 			outputs.linear_target = state.target
 			outputs.sampleable_depth = state.sampleable_depth
 		end
@@ -268,13 +212,12 @@ function M.get_diagnostics()
 end
 
 function M.finalize()
-	release_target()
+	state.available, state.target = false, nil
+	state.width, state.height = 0, 0
 	state.enabled = false
 	state.presented_pass = nil
 	state.render_available = false
-	state.failure = nil
-	state.predicate, state.constants = nil, nil
-	state.zero, state.no_noise = nil, nil
+	state.predicate, state.constants, state.zero, state.no_noise = nil, nil, nil, nil
 end
 
 return M

@@ -199,4 +199,13 @@ function M.finalize()
 	state = {}
 end
 
+function M.build(graph)
+	graph:hook("begin_frame", { optional = { "hdr.target" } })
+	if graph:setting("exposure", "enabled") then
+		graph:hook("resolve_scene", {
+			reads = { "scene.color" }, optional = { "scene.resolved" }, writes = { "post.exposure" },
+		})
+	end
+end
+
 return M

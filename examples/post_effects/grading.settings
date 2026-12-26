@@ -1,5 +1,5 @@
 [bootstrap]
-main_collection = /examples/post_effects/grading.collectionc
+main_collection = /grading.collectionc
 render = /drp/clustered.renderc
 
 [display]

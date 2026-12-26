@@ -1,7 +1,7 @@
 name: "bloom"
 embedded_instances {
   id: "helios"
-  data: "components { id: \"helios\" component: \"/examples/post_effects/helios.model\" }\n"
+  data: "components { id: \"helios\" component: \"/helios.model\" }\n"
 }
 embedded_instances {
   id: "camera"
@@ -10,46 +10,46 @@ embedded_instances {
   "  type: \"camera\"\n"
   "  data: \"aspect_ratio: 1.777778\\nfov: 0.745\\nnear_z: 0.1\\nfar_z: 40.0\\nauto_aspect_ratio: 1\\n\"\n"
   "}\n"
-  "components { id: \"controls\" component: \"/examples/post_effects/controls.script\" }\n"
+  "components { id: \"controls\" component: \"/controls.script\" }\n"
   position { y: 1.53 z: 8.35 }
 }
 embedded_instances {
   id: "ambient"
-  data: "components { id: \"light\" component: \"/examples/post_effects/ambient.ambient_light\" }\n"
+  data: "components { id: \"light\" component: \"/ambient.ambient_light\" }\n"
 }
 embedded_instances {
   id: "key"
-  data: "components { id: \"light\" component: \"/examples/post_effects/key.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/key.point_light\" }\n"
   position { x: -1.7 y: 4.6 z: 2.15 }
 }
 embedded_instances {
   id: "left"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { x: -1.82 y: 1.9 z: -1.0 }
 }
 embedded_instances {
   id: "right"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { x: 1.82 y: 1.9 z: -1.0 }
 }
 embedded_instances {
   id: "halo"
-  data: "components { id: \"light\" component: \"/examples/post_effects/gold.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/gold.point_light\" }\n"
   position { y: 3.97 z: -1.71 }
 }
 embedded_instances {
   id: "west"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { x: -3.4 y: 1.9 z: 1.75 }
 }
 embedded_instances {
   id: "east"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { x: 3.4 y: 1.9 z: 1.75 }
 }
 embedded_instances {
   id: "base"
-  data: "components { id: \"light\" component: \"/examples/post_effects/blue.point_light\" }\n"
+  data: "components { id: \"light\" component: \"/blue.point_light\" }\n"
   position { y: 0.48 z: 0.41 }
 }
 collection_instances {

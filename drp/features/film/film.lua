@@ -118,4 +118,14 @@ function M.finalize()
 	state = {}
 end
 
+function M.build(graph)
+	graph:hook("begin_frame", { optional = { "hdr.target" } })
+	if graph:setting("film", "vignette_enabled") or graph:setting("film", "grain_enabled")
+		or graph:setting("film", "dither_enabled") then
+		graph:hook("resolve_scene", {
+			reads = { "scene.color" }, writes = { "post.film" },
+		})
+	end
+end
+
 return M

@@ -1,14 +1,9 @@
 # Scene rendering and feature stages
 
 `pipeline.lua` schedules feature work around the shared scene renderer in
-`scene.lua`. Feature modules own their GPU resources and preparation passes;
-they do not import one another or own the complete scene draw sequence.
-
-The clustered feature supplies depth ranges, light assignment, shader constants
-and buffer bindings. HDR supplies a scene target and linear-output requirement,
-then presents the completed scene. `scene.lua` owns camera/viewport setup,
-clearing, material selection, shared bindings and the opaque, masked, model and
-transparent draws for both lighting paths.
+`scene.lua`. The [render graph](../../docs/RENDER_GRAPH.md) schedules
+feature passes and owns shared frame targets. The renderer owns the camera,
+clear, bindings and opaque, masked, model and transparent draws.
 
 ## Frame stages
 
@@ -37,36 +32,28 @@ transparent draws for both lighting paths.
 8. Draw the scene using its constants and bindings. Restore depth writes for
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
-9. Call `resolve_scene(context, pass)` for work that consumes the completed
-   scene. Register a full-resolution color resolve before auto exposure so
-   it meters the sharp image. DoF reads `pass.resolved_color` or `pass.target`
-   and samples depth from `pass.target`. It replaces `pass.resolved_color`
-   with its full-resolution result for bloom and HDR. Grading then prepares
-   the composite constants and validates its optional lookup texture. Film
-   supplies the vignette, grain and dither settings for presentation.
-10. Call `render_after_scene(context, pass)`. HDR presents once if its target
-    was selected and the scene was rendered. HDR writes film constants on
-    each draw, using neutral values when `pass.film` is absent.
-11. Query and present the selected debug source directly on the backbuffer,
+9. Run `resolve_scene` on completed scene inputs, then `render_after_scene(context, pass)`. HDR presents only if its target was
+   selected and the scene was rendered, once per pass.
+10. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
-Hooks are optional. Registration order in `features.lua` orders features within
-each stage. The existing initialize, profile-change, resize, message and finalize
-hooks remain; finalization runs features in reverse registration order.
+The graph schedules render hooks by stage and dependency. Setup, resize,
+profile and message callbacks keep registration order. Finalization runs in reverse.
 
 ## Temporary post-processing targets
 
 Use `drp.internal.post.acquire(width, height, format)` in `begin_frame` for
 sampled, linear-filtered color targets. It returns a record containing
-`target`, dimensions and format, or `nil, reason`. Each reservation is exclusive
+`target`, dimensions and format, or `nil, reason`. By default, each reservation is exclusive
 until the next frame, including debug presentation. Reserve both sides of a
 ping-pong operation independently. Supply every pixel before sampling.
 
 If preparation fails, call `post.cancel(entry)` on each unused reservation
 before returning. DRP reuses matching sizes and formats across features and
 frames, then deletes unclaimed targets after all preparation hooks finish.
-This keeps old sizes from accumulating on resize or quality changes. Persistent
-history and targets with depth stay under feature ownership. For persistent
+This keeps old sizes from accumulating on resize or quality changes. Scratch targets can pass
+a graph lifetime as the fourth argument to reuse storage once the final reader
+finishes. Keep debug and history textures alive. The graph owns scene attachments. For persistent
 color, `post.create_color(name, width, height, format)` returns a target record
 outside the pool. Delete its `target` explicitly when releasing history.
 
@@ -96,7 +83,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `display_target` | `nil` | Optional destination for the display conversion. Defaults to the window. |
 | `display_ready` | `nil` | HDR marks this true once it has drawn the display conversion. |
 
-There is one scene-output owner. Features use distinct constant/sampler names
+The graph manages the shared scene target. Features use distinct constant/sampler names
 and descriptor slots. A feature that is unavailable leaves the default target
 or lighting path selected, omits its resource bindings and supplies neutral
 constants when its shader interface requires them. Thus missing optional

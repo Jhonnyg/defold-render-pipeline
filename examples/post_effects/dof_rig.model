@@ -1,4 +1,4 @@
-mesh: "/examples/post_effects/dof_rig.glb"
+mesh: "/dof_rig.glb"
 materials {
   name: "Graphite"
   material: "/drp/materials/clustered_opaque.material"

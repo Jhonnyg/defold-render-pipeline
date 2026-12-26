@@ -123,7 +123,9 @@ function M.begin_frame(context, outputs)
 	state.failure = nil
 	for _, entry in ipairs(layout) do
 		local w, h = math.ceil(width / entry[2]), math.ceil(height / entry[2])
-		local target, reason = post.acquire(w, h, graphics.TEXTURE_FORMAT_RGBA16F)
+		local name = entry[1]
+		local lifetime = name:match("%d$") and outputs.lifetimes["dof." .. name] or nil
+		local target, reason, reused = post.acquire(w, h, graphics.TEXTURE_FORMAT_RGBA16F, lifetime)
 		if not target then
 			for key, t in pairs(state.targets) do
 				post.cancel(t)
@@ -134,7 +136,7 @@ function M.begin_frame(context, outputs)
 			return
 		end
 		state.targets[entry[1]] = target
-		state.bytes = state.bytes + w * h * 8
+		if not reused then state.bytes = state.bytes + w * h * 8 end
 	end
 	state.source = outputs.linear_target
 end
@@ -159,35 +161,64 @@ local function draw(stage, dest, inputs, field)
 	state.passes = index
 end
 
-local function blur(t, layer, direction, source)
-	-- Fix the tap count for a given viewport and radius limit. A focus
-	-- pull must never cross a discrete per-pixel quality threshold.
-	local rings = math.max(5, math.ceil(state.radius / 8))
-	local field = vmath.vector4(direction, rings, 1 + 3 * rings * (rings + 1), 0)
-	local half, quarter, eighth = t[layer .. "1"], t[layer .. "2"], t[layer .. "3"]
-	draw("prefilter", half, { dof_source = source, dof_depth = state.source }, field)
-	draw("down", quarter, { dof_source = half.target })
-	draw("down", eighth, { dof_source = quarter.target })
-	draw("gather", t[layer], {
-		dof_half = half.target, dof_quarter = quarter.target, dof_eighth = eighth.target,
-		dof_coc = t.coc.target, dof_tiles = t.dilate.target,
-	}, field)
-end
+function M.build(graph)
+	graph:hook("begin_frame", { optional = { "hdr.target" } })
+	if not graph:setting("post", "dof") then return end
 
-function M.resolve_scene(context, pass)
-	if not state.source or not pass.rendered or pass.target ~= state.source or state.produced then return end
-	local source, t = pass.resolved_color or pass.target, state.targets
-	post.fullscreen()
-	draw("coc", t.coc, { dof_depth = state.source })
-	draw("tiles", t.tiles, { dof_coc = t.coc.target })
-	draw("dilate", t.dilate, { dof_tiles = t.tiles.target })
-	blur(t, "near", -1, source)
-	blur(t, "far", 1, source)
-	draw("composite", t.result, {
-		dof_source = source, dof_depth = state.source, dof_near = t.near.target, dof_far = t.far.target,
-	})
-	pass.resolved_color = t.result.target
-	state.produced = context.frame
+	local function stage(name, reads, execute, optional)
+		graph:pass({
+			name = "dof." .. name, stage = "resolve_scene", reads = reads, optional = optional,
+			writes = { name == "composite" and "scene.lens" or "dof." .. name },
+			keep = name == "composite",
+			execute = function(context, pass, frame)
+				if not state.source or not pass.rendered or pass.target ~= state.source or state.produced then return end
+				execute(state.targets, pass.resolved_color or pass.target, pass, context, frame)
+			end,
+		})
+	end
+
+	-- Meter sharp, temporally resolved color before the lens changes it.
+	stage("coc", { "scene.depth" }, function(t)
+		post.fullscreen()
+		draw("coc", t.coc, { dof_depth = state.source })
+	end, { "scene.resolved", "post.exposure" })
+	stage("tiles", { "dof.coc" }, function(t)
+		draw("tiles", t.tiles, { dof_coc = t.coc.target })
+	end)
+	stage("dilate", { "dof.tiles" }, function(t)
+		draw("dilate", t.dilate, { dof_tiles = t.tiles.target })
+	end)
+
+	local function field(layer, direction)
+		local a, b, c = layer .. "1", layer .. "2", layer .. "3"
+		stage(a, { "scene.color", "scene.depth", "dof.dilate" }, function(t, source)
+			-- A focus pull must never cross a discrete per-pixel quality threshold.
+			local rings = math.max(5, math.ceil(state.radius / 8))
+			state[layer] = vmath.vector4(direction, rings, 1 + 3 * rings * (rings + 1), 0)
+			draw("prefilter", t[a], { dof_source = source, dof_depth = state.source }, state[layer])
+		end, { "scene.resolved" })
+		stage(b, { "dof." .. a }, function(t)
+			draw("down", t[b], { dof_source = t[a].target })
+		end)
+		stage(c, { "dof." .. b }, function(t)
+			draw("down", t[c], { dof_source = t[b].target })
+		end)
+		stage(layer, { "dof." .. a, "dof." .. b, "dof." .. c, "dof.coc", "dof.dilate" }, function(t)
+			draw("gather", t[layer], {
+				dof_half = t[a].target, dof_quarter = t[b].target, dof_eighth = t[c].target,
+				dof_coc = t.coc.target, dof_tiles = t.dilate.target,
+			}, state[layer])
+		end)
+	end
+	field("near", -1)
+	field("far", 1)
+	stage("composite", { "scene.color", "scene.depth", "dof.near", "dof.far" }, function(t, source, pass, context)
+		draw("composite", t.result, {
+			dof_source = source, dof_depth = state.source, dof_near = t.near.target, dof_far = t.far.target,
+		})
+		pass.resolved_color = t.result.target
+		state.produced = context.frame
+	end, { "scene.resolved" })
 end
 
 function M.get_debug_views()
