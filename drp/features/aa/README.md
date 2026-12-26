@@ -52,7 +52,7 @@ Quality changes reuse the existing render targets.
 
 ## Integration
 
-For custom presets, register `drp.features.aa.aa` after HDR and keep the three
+For custom presets, register `drp.features.aa.aa` and keep the three
 `drp_smaa_*` material resources in your renderer. The feature runs after
 transparent draws and before debug views and the GUI. HDR tone maps once into
 the AA color target. With LDR the scene writes directly to it.

@@ -15,3 +15,24 @@ lights { component: "/skylight#light" mode: SURFACE_LIGHT_STATIC group: 1 }
 lights { component: "/print_light#light" mode: SURFACE_LIGHT_STATIC group: 2 }
 lights { component: "/plinth_light#light" mode: SURFACE_LIGHT_STATIC group: 2 }
 lights { component: "/sun#light" mode: SURFACE_LIGHT_DYNAMIC }
+bake_reflections: true
+reflection_probes {
+  name: "Entrance" mask: 1 x: 0 y: 1.65 z: 2.9
+  min_x: -4.2 min_y: 0 min_z: 0.23 max_x: 4.2 max_y: 4.45 max_z: 5.8
+  custom_influence: true left: -5 right: 5 near_z: -0.6 far_z: 6.5 fade_x: 0.5 fade_z: 1.2
+}
+reflection_probes {
+  name: "Entrance west" mask: 2 x: -2.1 y: 1.65 z: 2.9
+  min_x: -4.2 min_y: 0 min_z: 0.23 max_x: 4.2 max_y: 4.45 max_z: 5.8
+  custom_influence: true left: -5 right: 1.4 near_z: -0.6 far_z: 6.5 fade_x: 2.8 fade_z: 1.2
+}
+reflection_probes {
+  name: "Entrance east" mask: 2 x: 2.1 y: 1.65 z: 2.9
+  min_x: -4.2 min_y: 0 min_z: 0.23 max_x: 4.2 max_y: 4.45 max_z: 5.8
+  custom_influence: true left: -1.4 right: 5 near_z: -0.6 far_z: 6.5 fade_x: 2.8 fade_z: 1.2
+}
+reflection_probes {
+  name: "Back gallery" mask: 3 x: 0 y: 1.65 z: -2.9
+  min_x: -4.2 min_y: 0 min_z: -5.8 max_x: 4.2 max_y: 4.45 max_z: -0.23
+  custom_influence: true left: -5 right: 5 near_z: -6.5 far_z: 0.6 fade_x: 0.5 fade_z: 1.2
+}

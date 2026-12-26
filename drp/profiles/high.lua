@@ -9,7 +9,6 @@ return {
 		lighting = {
 			cluster_tile_size = 64,
 			cluster_z_slices = 24,
-			-- First clustered iteration consumes the engine-owned 64-light UBO.
 			max_lights_per_cluster = clustered.max_lights_per_cluster,
 		},
 		shadows = {

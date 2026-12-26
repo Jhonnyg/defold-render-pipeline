@@ -6,17 +6,12 @@ High enabled. The controls are drawn after AA.
 
 ## Run
 
-Open the repository's `game.project` in Defold and fetch the project libraries.
-Set **Bootstrap → Main Collection** to `/examples/antialiasing/aa.collection`
-and build with the stock DRP renderer. Rebuild the native extension if the HUD
-says **AA UNAVAILABLE** after upgrading.
-
-For a separate build without changing the project's startup scene, run Bob
-from the repository root with this example's settings file. Use the same
-platform and engine options as your regular DRP build.
+From this directory, link the current branch of DRP once with `ln -s ../../drp drp`
+(or copy the `drp` directory here). Open this example’s `game.project` in
+Defold, or build with Bob from this directory.
 
 ```sh
-java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
+java -jar "$BOB" --settings aa.settings resolve build
 ```
 
 | Key | Action |
@@ -35,5 +30,5 @@ near tower. Press **Space** and watch the railings, then pause and use **4**
 and **5** to inspect the last selected preset. Return with **2** or **3**.
 
 The bridge isolates geometry edges. To see the same AA modes on textured
-surfaces with 4× anisotropic filtering, try the [Sponza demo](../../drp/features/textures/README.md#try-it-in-sponza).
+surfaces with 4× anisotropic filtering, try the [filtering presets](../../drp/features/textures/README.md#try-the-profiles).
 See [AA settings and integration](../../drp/features/aa/README.md) for your own renderer.

@@ -1,0 +1,11 @@
+format_version: 1
+collection: "/studio/rack.collection"
+include_component_paths: "/rack#model"
+spacing: 0.14
+transfer_rays: 512
+fixed_rays: 512
+contact_range: 6
+sky_red: 0.79
+sky_green: 0.84
+sky_blue: 0.94
+base_name: "Sky"

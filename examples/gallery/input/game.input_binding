@@ -52,6 +52,8 @@ key_trigger { input: KEY_N action: "N" }
 key_trigger { input: KEY_M action: "M" }
 key_trigger { input: KEY_I action: "I" }
 key_trigger { input: KEY_G action: "G" }
+key_trigger { input: KEY_L action: "emission_bounce" }
+key_trigger { input: KEY_Y action: "isolate_emission" }
 key_trigger { input: KEY_LEFT action: "left" }
 key_trigger { input: KEY_RIGHT action: "right" }
 key_trigger {
@@ -70,4 +72,8 @@ key_trigger {
   input: KEY_F4
   action: "drp_debug_reset"
 }
-key_trigger { input: KEY_T action: "adaptive" }
+key_trigger { input: KEY_H action: "compare_reflections" }
+key_trigger { input: KEY_LSHIFT action: "sun_left_shift" }
+key_trigger { input: KEY_RSHIFT action: "sun_right_shift" }
+key_trigger { input: KEY_0 action: "reset_sun" }
+key_trigger { input: KEY_Z action: "reflection_view" }

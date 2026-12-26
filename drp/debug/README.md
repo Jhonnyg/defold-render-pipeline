@@ -1,7 +1,7 @@
 # Render debug overlay
 
 This optional collection provides the same debug controls in any scene using the
-DRP renderer. Sponza and the clustered-renderer example already include it.
+DRP renderer. Gallery and Cornell already include it.
 
 | Key | Action |
 | --- | --- |
@@ -46,6 +46,10 @@ stays visible when you hide the panel. Leave it off if your own renderer
 already draws the game UI.
 
 ## Quality selection
+
+For GI, use **Surface GI → GI quality** to change bounce count and reflection
+quality independently of the renderer. The [GI profiles](../features/gi/README.md#choosing-a-gi-profile)
+share the same bake. The footer shows the active reflection method.
 
 The **Quality** selector switches between registered quality profiles, including
 project profiles registered in the renderer's Lua context. Its choices come
@@ -160,9 +164,9 @@ pointer_middle = middle_click
 ```
 
 Replace these names with actions defined in your project's input binding.
-This repository's examples use Vantage's `VANTAGE_MOUSE_1`, `VANTAGE_MOUSE_2`,
-and `VANTAGE_MOUSE_3` actions through the same remapping mechanism; Vantage and
-the example-only `/input/game.input_binding` are not needed by the overlay.
+Gallery and Cornell map the primary pointer to `touch`. Gallery also maps
+the secondary pointer to `VANTAGE_MOUSE_1` so the camera stays still while
+you interact with the panel. The overlay works without Vantage.
 Without configuration, pointer actions default to `drp_debug_pointer`,
 `drp_debug_pointer_secondary`, and `drp_debug_pointer_middle`. The optional
 `toggle`, `next`, `previous`, and `reset` keys override the corresponding

@@ -1,6 +1,7 @@
 #version 430
 #include "/drp/features/gi/graph.glsl"
 #include "/drp/features/gi/lighting.glsl"
+#define GI_ACTIVE_WRITE
 #include "/drp/features/gi/active.glsl"
 layout(std140,set=0,binding=0) uniform CompactSettings {
     vec4 gi_poses[16];
@@ -25,8 +26,12 @@ bool gi_reachable(uint id) {
 
 layout(local_size_x=128) in;
 void main(){
+    if (gi_reuse != 0u) return;
     uint id=gl_GlobalInvocationID.x;
     if(id>=graph[1])return;
+    // A split parent still shades the mesh. Its children already supply
+    // the same area to moving objects, so count only their outgoing light.
+    if(graph[30]==2u && (graph[surface_record(id)+3u] & 0x01000000u)!=0u) return;
     if(!gi_reachable(id))return;
     vec3 incoming=light_data[id].xyz+gi_mix(id,2u,gi_gains.xyz)+gi_mix(id,0u,gi_gains.xyz);
     // A shadowed patch can still provide long-range light to a proxy.

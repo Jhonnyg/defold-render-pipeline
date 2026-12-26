@@ -48,14 +48,20 @@ class RendererVariants(unittest.TestCase):
                 material = (ROOT / renderer[name].lstrip("/")).read_text()
                 self.assertIn(f'tags: "{name}"', material)
                 self.assertIn(f'fragment_program: "/drp/features/aa/{stage}.fp"', material)
-        for family in ("opaque", "mask", "model"):
-            for prefix in ("", "adaptive_"):
-                name = prefix + family
-                material = (ROOT / surface["drp_gi_" + name].lstrip("/")).read_text()
-                vertex = "adaptive" if prefix else "receiver"
+        self.assertNotIn("drp_gi_gather", full)
+        for family in ("opaque", "mask", "model", "skinned"):
+            self.assertNotIn("drp_gi_adaptive_" + family, full)
+            for variant in ("diffuse", "probe", "atlas", "hybrid", "rough", "half_probe"):
+                name = f"drp_gi_{variant}_{family}"
+                material = (ROOT / surface[name].lstrip("/")).read_text()
+                vertex = "probe_skinned" if family == "skinned" else "probe"
+                fragment = "model" if family == "skinned" else family
                 self.assertIn(f'/gi/{vertex}.vp"', material)
-                self.assertIn(f'/gi/{name}.fp"', material)
-                self.assertEqual('name: "cluster_grid"' in material, family != "model")
+                self.assertIn(f'/gi/{variant}_{fragment}.fp"', material)
+                self.assertEqual('name: "cluster_grid"' in material, fragment != "model")
+                self.assertEqual('name: "gi_atlas"' in material, variant != "diffuse")
+                self.assertNotIn('name: "gi_hits"', material)
+                self.assertNotIn('name: "gi_source"', material)
 
 
 class CompatibilityExport(unittest.TestCase):

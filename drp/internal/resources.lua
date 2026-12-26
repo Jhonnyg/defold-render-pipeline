@@ -6,9 +6,7 @@ local declarations = {}
 
 ---Declares a named pipeline resource without allocating it.
 ---
----This registry establishes ownership and dependency contracts for future
----render features. GPU resource creation will be implemented in a later
----milestone.
+---Static descriptors complement the per-frame dependencies in render_graph.
 ---@param name string
 ---@param descriptor table
 ---@return boolean|nil, string|nil
