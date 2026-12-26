@@ -1,8 +1,13 @@
+local aiming_sun = require("gallery.sun_input")
 local MODE = hash("ball_mode")
 local VIEW = hash("view")
 local CLEAR = hash("clear_balls")
 local SHOOT = hash("shoot")
 local TOUCH = hash("touch")
+local BOUNCE = hash("emission_bounce")
+local ISOLATE = hash("isolate_emission")
+local COMPARE = hash("compare_reflections")
+local REFLECTION_LABEL = "Reflections [H]"
 
 local function button(action, text, width, primary)
 	local panel = gui.new_box_node(vmath.vector3(), vmath.vector3(width, 38, 0))
@@ -25,14 +30,18 @@ local function show_controls(self, playing)
 	gui.set_enabled(self.clear.panel, playing)
 	gui.set_enabled(self.shoot.panel, playing)
 
-	local width = self.mode.width + self.view.width + 6
-	if playing then
-		width = width + self.clear.width + self.shoot.width + 12
-	end
-	local x = (gui.get_width() - width) / 2
+	local width = -6
 	for _, item in ipairs(self.buttons) do
-		gui.set_position(item.panel, vmath.vector3(x + item.width / 2, 36, 0))
-		x = x + item.width + 6
+		if gui.is_enabled(item.panel) then width = width + item.width + 6 end
+	end
+	local scale = math.min(1, (gui.get_width() - 24) / width)
+	local x = (gui.get_width() - width * scale) / 2
+	for _, item in ipairs(self.buttons) do
+		if gui.is_enabled(item.panel) then
+			gui.set_scale(item.panel, vmath.vector3(scale, scale, 1))
+			gui.set_position(item.panel, vmath.vector3(x + item.width * scale / 2, 36 * scale, 0))
+			x = x + (item.width + 6) * scale
+		end
 	end
 	msg.post(".", MODE, { enabled = playing })
 end
@@ -42,14 +51,49 @@ function init(self)
 	self.view = button(VIEW, "View [V]", 102)
 	self.clear = button(CLEAR, "Clear [R]", 112)
 	self.shoot = button(SHOOT, "Shoot [Space]", 146, true)
-	self.buttons = { self.mode, self.view, self.clear, self.shoot }
+	self.buttons = { self.mode, self.view }
+	if sys.get_config_string("drp.gi_path", "") ~= "" then
+		self.bounce = button(BOUNCE, "Ball bounce [L]", 158)
+		self.light_view = button(ISOLATE, "Light view [Y]", 160)
+		self.buttons[#self.buttons+1] = self.bounce
+		self.buttons[#self.buttons+1] = self.light_view
+		if sys.get_config_string("drp.gi_probe_path", "") ~= "" then
+			self.compare = button(COMPARE, REFLECTION_LABEL, 158)
+			self.buttons[#self.buttons+1] = self.compare
+		end
+	end
+	self.buttons[#self.buttons+1] = self.clear
+	self.buttons[#self.buttons+1] = self.shoot
 	self.reticle = gui.new_text_node(vmath.vector3(gui.get_width() / 2, gui.get_height() / 2, 0), "+")
 	gui.set_font(self.reticle, "controls")
 	show_controls(self, false)
 	msg.post(".", "acquire_input_focus")
 end
 
+-- Show the result of a button press briefly. The F1 panel can also
+-- change these settings without going through the Gallery buttons.
+local function confirm(item, text, label)
+	if item.reset then timer.cancel(item.reset) end
+	gui.set_text(item.label, text)
+	item.reset = timer.delay(2, false, function()
+		gui.set_text(item.label, label)
+		item.reset = nil
+	end)
+end
+
+function on_message(self, id, message)
+	if id == hash("reflection_mode") and self.compare then
+		confirm(self.compare, message.mode .. " [H]", REFLECTION_LABEL)
+	elseif id == hash("bounce_status") and self.bounce then
+		confirm(self.bounce, message.enabled and "Bounce on [L]" or "Bounce off [L]", "Ball bounce [L]")
+	elseif id == hash("light_view") and self.light_view then
+		local names = { ["gi.emitters"] = "Balls only [Y]", ["gi.emission"] = "Bounce 8x [Y]" }
+		confirm(self.light_view, names[message.view] or "Scene [Y]", "Light view [Y]")
+	end
+end
+
 function on_input(self, action_id, action)
+	if aiming_sun(self, action_id, action) and action_id == TOUCH then return end
 	if not action.pressed then
 		return
 	end
@@ -66,6 +110,8 @@ function on_input(self, action_id, action)
 		show_controls(self, not self.playing)
 	elseif action_id == VIEW or (action_id == TOUCH and not self.playing) then
 		msg.post("#views", VIEW)
+	elseif action_id == BOUNCE or action_id == ISOLATE or (action_id == COMPARE and self.compare) then
+		msg.post("#lighting", action_id)
 	elseif action_id == CLEAR then
 		msg.post("#views", CLEAR)
 	elseif action_id == SHOOT then

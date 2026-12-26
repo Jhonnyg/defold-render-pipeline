@@ -66,7 +66,8 @@ function M.append(actor, list, eye, detail)
             weight = detail
         end
         list[#list+1] = {sphere = vmath.vector4(p.x, p.y, p.z, k * radius),
-            reach = k * bone.reach, weight = weight, skinned = true, owner = actor.owner, albedo = actor.albedo}
+            reach = k * bone.reach, weight = weight, skinned = true, owner = actor.owner, albedo = actor.albedo,
+            emission = actor.emission}
     end
     return count, detail
 end

@@ -1,3 +1,7 @@
+assert(require("tests.transfer_updates_spec").run())
+print("transfer_updates_spec: PASS")
+assert(require("tests.probe_updates_spec").run())
+print("probe_updates_spec: PASS")
 assert(require("tests.quality_spec").run())
 print("quality_spec: PASS")
 assert(require("tests.clustered_spec").run())

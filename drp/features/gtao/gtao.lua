@@ -195,6 +195,7 @@ function M.initialize()
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 	if state.render_available then
 		state.opaque = render.predicate({ "drp_cluster_opaque" })
+		state.moving = render.predicate({ "drp_cluster_moving" })
 		state.mask = render.predicate({ "drp_cluster_mask" })
 		state.model = render.predicate({ "model" })
 		state.ao = render.predicate({ "drp_gtao" })
@@ -247,6 +248,7 @@ local function render_depth(camera)
 	-- Transparent surfaces do not belong in a single-layer depth representation.
 	render.enable_material("drp_gtao_depth_opaque")
 	render.draw(state.opaque, { sort_order = render.SORT_FRONT_TO_BACK })
+	render.draw(state.moving, { sort_order = render.SORT_FRONT_TO_BACK })
 	render.draw(state.model, { sort_order = render.SORT_FRONT_TO_BACK })
 	render.enable_material("drp_gtao_depth_mask")
 	render.draw(state.mask, { sort_order = render.SORT_FRONT_TO_BACK })
@@ -474,7 +476,7 @@ function M.finalize()
 	state.settings = config.resolve()
 	state.render_available = false
 	state.failure, state.reason = nil, nil
-	state.opaque, state.mask, state.model = nil, nil, nil
+	state.opaque, state.moving, state.mask, state.model = nil, nil, nil, nil
 	state.ao, state.blur, state.constants, state.clear = nil, nil, nil, nil
 	resources.remove("gtao.depth")
 	resources.remove("gtao.raw")

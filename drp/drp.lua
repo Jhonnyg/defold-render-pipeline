@@ -55,6 +55,23 @@ local quality = require("drp.internal.quality")
 ---@field depth_source string Cluster depth source this frame (raster, compute, off or inactive).
 ---@field buffer_sizes table<string, integer> Per-buffer allocation sizes.
 
+---@class drp.GIDiagnostics
+---@field available boolean
+---@field profile string
+---@field reflections string Effective reflection path for this frame.
+---@field bounces integer
+---@field total_bytes integer Estimated GPU payload owned by GI.
+---@field budget_bytes integer Advisory target for this GI profile.
+---@field budget_exceeded boolean
+---@field buffer_bytes integer All GI storage buffers, including probe and volume data.
+---@field probe_bytes integer Probe data and relighting scratch within buffer_bytes.
+---@field volume_bytes integer L1 volume storage within buffer_bytes.
+---@field shadow_bytes integer Color and depth attachments for the two shadow maps.
+---@field probe_atlas_bytes integer Filtered reflection atlas.
+---@field probe_pass_bytes integer Extra targets for the probe-only pass.
+---@field half_ssr_bytes integer Extra targets for the hybrid pass.
+---@field proxy_mask_bytes integer Active proxy lists included in the cluster buffers.
+
 ---@class drp.HDRDiagnostics
 ---@field enabled boolean Whether the profile requests HDR.
 ---@field available boolean Whether the HDR target and fullscreen draw are ready this frame.
@@ -209,8 +226,10 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name: `"clustered"`, `"hdr"`, or `"gtao"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|nil diagnostics
+---The GI record estimates resident GPU payload and compares it to the active
+---profile's budget. Read it in the render script after drawing a frame.
+---@param name string One of `"clustered"`, `"hdr"`, `"gtao"` or `"gi"`.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)

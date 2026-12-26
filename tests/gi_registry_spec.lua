@@ -47,12 +47,17 @@ end
 positions.box=vec(1,2,3)
 assert(not pcall(gi.register,"box",{radius=0}))
 assert(not pcall(gi.register,"box",{center=vec(math.huge)}))
+assert(not pcall(gi.register,"box",{emission=vec(-1,0,0)}))
+assert(not pcall(gi.register,"box",{emission=vec(1,math.huge,0)}))
+assert(not pcall(gi.register,"box",{emission=vec(0,0,0/0)}))
 local box=gi.register("box")
 local a=update(0,1,0)[1]
 assert(a.owner==1 and a.sphere.x==-2 and a.sphere.y==2 and a.sphere.w==3)
-gi.register(box,{radius=.5,albedo=vec(1,0,0)})
+assert(a.emission==nil)
+gi.register(box,{radius=.5,albedo=vec(1,0,0),emission=vec(6,.024,.006)})
 local changed=update(0,1,0)[1]
 assert(changed.owner==a.owner and changed.sphere.w==1.5 and changed.albedo.y==0)
+assert(changed.emission.x==6 and changed.emission.y==.024 and changed.emission.z==.006)
 positions.box=nil
 assert(#update(0,0,0)==0)
 gi.unregister(box)
@@ -76,10 +81,11 @@ local rig={far=3,extent=2,bones={}}
 for i=1,4 do
     rig.bones[i]={name="joint"..i,offset=vec(0),coarse=1,radius=.75,reach=2}
 end
-for i=1,8 do gi.register(i,{rig=rig}) end
+for i=1,8 do gi.register(i,{rig=rig,emission=vec(0,2,0)}) end
 gi.register(10,{radius=.1})
 local actors=update(0,8,6)
 assert(actors[4].skinned and actors[7].skinned and not actors[8].skinned)
+assert(actors[4].emission.y==2 and actors[7].emission.y==2 and actors[8].emission==nil)
 assert(update(100,7,6)[1].sphere.w==1)
 gi.clear()
 -- Unloading clears once, releases all entries and resets owner allocation.
