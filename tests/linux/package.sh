@@ -38,5 +38,5 @@ if [[ "$scene" == gallery ]]; then
     sha256sum gallery/gallery_gi/reflections.rpl >> "$root/results/bakes.txt"
 fi
 
-"${bob[@]}" --archive --bundle-output "$root/play" --debug-output-spirv true --debug-output-glsl true build bundle
+"${bob[@]}" --bundle-output "$root/play" --debug-output-spirv true --debug-output-glsl true build bundle
 test -x "$root"/play/*/*.x86_64

@@ -66,12 +66,17 @@ def gallery(start):
 
     still = press("b", "still", lambda a: reds(a) < reds(low) * 0.6)
     indirect = press("i", "indirect", lambda a: 10 < a.mean() < still.mean() - 10)
-    # Watch the same patch of floor throughout a fixed lighting interval.
+    # Check the whole viewport above the controls while the camera is fixed.
     # An idle DX12 regression progressively darkened this view in RC1.
     for sample in range(1, 4):
         time.sleep(4)
         after = capture(f"idle-{sample}", lambda a: True)
         delta = np.abs(after - indirect).mean()
+        if sample == 1:
+            # Allow the initial history to settle, then watch for continued drift.
+            settled = after
+        elif np.abs(after - settled).mean() > 0.1:
+            raise RuntimeError("Settled indirect view continued to change")
         print(f"Idle RGB mean absolute difference {delta:.5f}", flush=True)
         if delta > 1:
             raise RuntimeError("Indirect lighting drifted while idle")
@@ -84,7 +89,10 @@ def gallery(start):
 
 def cornell(start):
     # I twice must restore the scene. The fixed lamp on J/K must still work.
-    press("i", "indirect", lambda a: 5 < a.mean() < start.mean() - 12)
+    indirect = press("i", "indirect", lambda a: 5 < a.mean() < start.mean() - 12)
+    # Wait for the animated sphere to move after key release before
+    # pressing the same key again. Otherwise both events can share a tick.
+    capture("moving", lambda a: np.abs(a - indirect).mean() > 0.8, timeout=20)
     restored = press("i", "scene", lambda a: abs(a.mean() - start.mean()) < 4)
     press("j", "dim", lambda a: a.mean() < restored.mean() - 6)
     press("k", "restore", lambda a: abs(a.mean() - restored.mean()) < 4)
@@ -96,7 +104,7 @@ def exercise():
     xdo("windowfocus", "--sync", window)
     geometry = dict(line.split("=", 1) for line in xdo("getwindowgeometry", "--shell", window).splitlines())
     x, y = int(geometry["X"]), int(geometry["Y"])
-    start = capture("start", lambda a: a.std() > 20 and a.mean() > 25, timeout=180)
+    start = capture("start", lambda a: a.std(axis=(0, 1)).mean() > 35 and a.mean() > 25, timeout=180)
     (gallery if scene == "gallery" else cornell)(start)
 
     # Send the window manager close event even though Xvfb runs without a WM.
@@ -130,6 +138,6 @@ if scene == "gallery":
 for message in required:
     if message not in messages:
         raise RuntimeError(f"Missing log marker {message}")
-if "ERROR:" in messages:
-    raise RuntimeError("Engine reported errors")
+if "ERROR:" in messages or "WARNING:" in messages:
+    raise RuntimeError("Engine reported errors or warnings")
 print(f"PASS {scene} on {api}")

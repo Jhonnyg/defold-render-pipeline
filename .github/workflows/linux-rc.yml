@@ -25,6 +25,8 @@ jobs:
       SCENE: ${{ matrix.scene }}
       LIBGL_ALWAYS_SOFTWARE: '1'
       GALLIUM_DRIVER: llvmpipe
+      # The virtual display has no sound card.
+      ALSOFT_DRIVERS: "null"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -66,7 +68,10 @@ jobs:
           xvfb-run -a /usr/bin/python3 tests/linux/render.py "$SCENE" opengl
         shell: bash
 
-      - uses: actions/upload-artifact@v4
+      - name: Compare settled lighting between APIs
+        run: /usr/bin/python3 tests/linux/compare.py "$SCENE"
+
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: linux-${{ matrix.scene }}
