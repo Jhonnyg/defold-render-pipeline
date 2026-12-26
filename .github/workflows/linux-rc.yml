@@ -1,0 +1,74 @@
+name: Check DRP packages on Linux
+
+on:
+  push:
+    branches: [ci-linux-drp-rc2]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: linux-rc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: ${{ matrix.scene }} on Linux x86-64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: [gallery, cornell]
+    env:
+      SCENE: ${{ matrix.scene }}
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      GALLIUM_DRIVER: llvmpipe
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install Mesa and X11 test tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb xauth xdotool mesa-utils \
+            mesa-vulkan-drivers vulkan-tools libgl1-mesa-dri libglu1-mesa libx11-xcb1 \
+            libasound2t64 libopenal1 libxi6 libxrandr2 libxcursor1 libxinerama1 \
+            python3-pil python3-numpy python3-xlib
+          mkdir results
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/xdg"
+          install -d -m 700 "$XDG_RUNTIME_DIR"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "VK_DRIVER_FILES=$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)" >> "$GITHUB_ENV"
+
+      - name: Verify published assets, resolve, bake and bundle
+        id: build
+        run: bash tests/linux/package.sh "$SCENE" 2>&1 | tee results/build.log
+        shell: bash
+
+      - name: Vulkan with lavapipe
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xvfb-run -a vulkaninfo --summary | tee results/vulkan-info.txt
+          xvfb-run -a /usr/bin/python3 tests/linux/render.py "$SCENE" vulkan
+        shell: bash
+
+      - name: OpenGL with llvmpipe
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          xvfb-run -a glxinfo -B | tee results/opengl-info.txt
+          xvfb-run -a /usr/bin/python3 tests/linux/render.py "$SCENE" opengl
+        shell: bash
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-${{ matrix.scene }}
+          path: results/
+          retention-days: 14
