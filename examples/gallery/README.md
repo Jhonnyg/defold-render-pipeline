@@ -9,7 +9,7 @@ reflections. Use **F1 → Surface GI** to change both while playing.
 ## Run the downloaded project
 
 1. Open [game.project](game.project) in Defold. Choose **Project → Fetch Libraries**
-   and reopen the project. The example uses DRP 0.2.0-rc.2, Lightbaker 0.3.0
+   and reopen the project. The example uses DRP 0.2.0, Lightbaker 0.3.0
    and Vantage 0.4.0.
 2. Right-click [gallery.surfacegi](gallery/gallery.surfacegi) in Assets.
    Choose **Preview Surface GI Setup**. Check for the static room, a live
@@ -70,7 +70,7 @@ Press **V** once for a low view of the floor. Shoot a glowing ball with
 - **Probes** reflects the static room as the lighting changes.
 - **Hybrid** adds visible details such as the moving ball. Objects outside
   the camera view can disappear from screen-space reflections.
-- **Auto** follows [GI quality](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.0-rc.2/drp/features/gi/README.md#choosing-a-gi-profile).
+- **Auto** follows [GI quality](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.0/drp/features/gi/README.md#choosing-a-gi-profile).
   Try Standard for probes alone or Ultra for better coverage behind the ball.
 
 The setup in [gallery.surfacegi](gallery/gallery.surfacegi) contains the

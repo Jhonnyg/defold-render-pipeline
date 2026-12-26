@@ -4,7 +4,7 @@ set -euo pipefail
 
 scene=${1:?Pass gallery or cornell}
 case "$scene" in gallery|cornell) ;; *) exit 2 ;; esac
-version=0.2.0-rc.2
+version=0.2.0
 url="https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v$version"
 root="$PWD"
 work="$(mktemp -d)"

@@ -1,4 +1,4 @@
-"""Exercise an unmodified RC2 bundle under Xvfb with real keyboard input."""
+"""Exercise an unmodified release bundle under Xvfb with real keyboard input."""
 
 import subprocess
 import sys
