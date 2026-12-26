@@ -59,6 +59,8 @@ function on_input(self, id, action)
 		focus(self, keys[id])
 	elseif id == hash("EXAMPLE_6") then
 		self.racking, self.mark = not self.racking, nil
+	elseif id == hash("EXAMPLE_7") or id == hash("EXAMPLE_8") then
+		control("quality", id == hash("EXAMPLE_7") and "low" or "high")
 	elseif id == hash("EXAMPLE_SPACE") then
 		self.moving = not self.moving
 	elseif id == hash("EXAMPLE_R") then

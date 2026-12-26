@@ -5,10 +5,10 @@ float dofRadius(float depth)
     return clamp(dof_lens.x - (1.0 - depth) * dof_lens.y, dof_lens.z, dof_lens.w);
 }
 
-// Address non-overlapping 2x2 footprints even on odd-sized viewports.
-ivec2 dofOrigin(vec2 uv, ivec2 size)
+// Address non-overlapping footprints even on odd-sized viewports.
+ivec2 dofOrigin(vec2 uv, ivec2 size, int stride)
 {
-    return ivec2(uv * vec2((size + 1) / 2)) * 2;
+    return ivec2(uv * vec2((size + stride - 1) / stride)) * stride;
 }
 
 float dofCoverage(float radius)
