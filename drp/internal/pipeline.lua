@@ -63,12 +63,15 @@ local function feature_context(dt, transition)
 	}
 end
 
-local function resolve(name)
-	local resolution, err = quality.resolve(name, state.capabilities, state.runtime_overrides, features.apply_defaults({}))
+local function resolve(name, overrides)
+	local settings = utils.merge(utils.copy(state.pipeline_settings), overrides or state.runtime_overrides)
+	local resolution, err = quality.resolve(name, state.capabilities, settings, features.apply_defaults({}))
 	if not resolution then
 		return nil, err
 	end
-	return resolution
+	local compiled, graph_error = features.plan(resolution.profile.settings)
+	if not compiled then return nil, graph_error end
+	return resolution, nil, compiled
 end
 
 local function notify(transition)
@@ -81,18 +84,18 @@ local function notify(transition)
 end
 
 local function queue_requested_profile(name)
-	local resolution, err = resolve(name)
+	local resolution, err, compiled = resolve(name)
 	if not resolution then
 		return nil, err
 	end
-	state.pending = resolution
+	state.pending, state.pending_plan = resolution, compiled
 	return snapshot_resolution(resolution)
 end
 
 function M.initialize(options)
 	options = options or {}
 	if state.initialized then
-		if options.features ~= nil then
+		if options.features ~= nil or options.pipeline ~= nil then
 			return nil, "select features only in render-script initialization, before DRP starts"
 		end
 		return snapshot_state()
@@ -106,6 +109,12 @@ function M.initialize(options)
 	if not configured then
 		return nil, configuration_error
 	end
+	local settings, settings_error = features.pipeline_settings(options.pipeline == nil and {} or options.pipeline)
+	if not settings then
+		features.configure({})
+		return nil, settings_error
+	end
+	state.pipeline_settings = settings
 	local capability_overrides = utils.copy(options.capabilities or {})
 	if options.platform then
 		capability_overrides.platform = options.platform
@@ -123,10 +132,10 @@ function M.initialize(options)
 	state.frame_transition = nil
 
 	local requested = options.quality or config.string("drp.default_profile", "medium")
-	local resolution, err = resolve(requested)
+	local resolution, err, compiled = resolve(requested)
 	if not resolution then
 		local fallback = config.string("drp.fallback_profile", "low")
-		resolution, err = resolve(fallback)
+		resolution, err, compiled = resolve(fallback)
 		if not resolution then
 			features.configure({})
 			return nil, err
@@ -135,7 +144,7 @@ function M.initialize(options)
 		resolution.reasons[#resolution.reasons + 1] = "configured profile could not be loaded; used '" .. fallback .. "'"
 	end
 
-	state.active = resolution
+	state.active, state.plan = resolution, compiled
 	state.pending = nil
 	state.initialized = true
 	state.viewport = nil
@@ -165,7 +174,7 @@ function M.finalize()
 	state.frame_dt = 0
 	state.frame_transition = nil
 	state.capabilities = nil
-	state.active = nil
+	state.active, state.plan, state.pending_plan, state.pipeline_settings = nil, nil, nil, nil
 	state.pending = nil
 	state.runtime_overrides = {}
 	state.listeners = {}
@@ -202,7 +211,8 @@ function M.begin_frame(dt, width, height)
 	local transition = nil
 	if state.pending then
 		local previous = state.active
-		state.active = state.pending
+		state.active, state.plan = state.pending, state.pending_plan
+		state.pending_plan = nil
 		state.pending = nil
 		transition = {
 			frame = state.frame,
@@ -236,7 +246,7 @@ function M.begin_frame(dt, width, height)
 	-- callbacks so every render stage sees the same final camera for this frame.
 	state.feature_context.camera = frame_camera.snapshot()
 	debug_views.begin_frame(state.feature_context)
-	features.begin_frame(state.feature_context)
+	features.begin_frame(state.feature_context, state.plan)
 	return transition
 end
 
@@ -319,6 +329,7 @@ function M.render()
 	if not state.initialized then
 		return nil, "DRP must be initialized before rendering"
 	end
+	if state.frame == 0 then return nil, "begin_frame must run before rendering" end
 	local context = state.feature_context or feature_context()
 	-- begin_frame has already submitted every fullscreen entry. Pre-scene
 	-- features can now draw their own targets before the scene target is selected.
@@ -328,7 +339,8 @@ function M.render()
 		features.configure_scene(context, pass)
 		scene.begin(context, pass)
 		features.prepare_scene(context, pass)
-		scene.render(context, pass)
+		features.render_scene(context, pass)
+		features.resolve_scene(context, pass)
 		features.render_after_scene(context, pass)
 	else
 		scene.clear_background(context)
@@ -487,6 +499,10 @@ end
 
 -- Property APIs run in the renderer's Lua context, just like feature hooks.
 -- Game/GUI scripts use the debug message transport when contexts are separate.
+function M.get_render_graph()
+	return features.get_render_graph()
+end
+
 function M.get_feature_properties()
 	local settings = state.active and state.active.profile.settings or {}
 	return features.property_snapshot(settings, state.runtime_overrides)
@@ -519,12 +535,12 @@ end
 local function queue_runtime_overrides(overrides)
 	-- Resolve before committing either the overrides or the pending profile.
 	-- Preserve a quality request made earlier in the same frame.
-	local resolution, err = quality.resolve(M.get_requested_quality(), state.capabilities, overrides, features.apply_defaults({}))
+	local resolution, err, compiled = resolve(M.get_requested_quality(), overrides)
 	if not resolution then
 		return nil, err
 	end
 	state.runtime_overrides = overrides
-	state.pending = resolution
+	state.pending, state.pending_plan = resolution, compiled
 	return snapshot_resolution(resolution)
 end
 

@@ -99,7 +99,8 @@ changes and released when disabled or finalized.
 
 The pipeline schedules GTAO through the [shared scene stages](../../internal/README.md).
 `begin_frame` prepares targets and submits both fullscreen entries.
-`render_before_scene` produces depth, raw visibility and filtered visibility.
+The graph supplies linear depth to `render_before_scene`, which produces
+raw and filtered visibility.
 `configure_scene` contributes the projection and visibility constants, the named
 `drp_ao_texture` binding, and a request for the conventional model material
 override. Disabled or unavailable frames supply neutral visibility constants

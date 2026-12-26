@@ -2,11 +2,14 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, and HDR. The compatibility preset includes GTAO and HDR.
+clustered lighting, HDR, auto exposure, depth of field, bloom, color grading
+film effects, AA and texture filtering.
+The compatibility preset omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
-Each module may implement these hooks:
+A feature can declare [passes and resources](../../docs/RENDER_GRAPH.md) with `build(graph)`.
+Modules without a builder keep the conventional hooks shown below.
 
 ```lua
 local M = { name = "example" }
@@ -14,10 +17,11 @@ local M = { name = "example" }
 function M.initialize(context) end
 function M.on_profile_changed(context, transition) end
 function M.resize(context, width, height) end
-function M.begin_frame(context) end
+function M.begin_frame(context, outputs) end
 function M.render_before_scene(context) end
 function M.configure_scene(context, pass) end
 function M.prepare_scene(context, pass) end
+function M.resolve_scene(context, pass) end
 function M.render_after_scene(context, pass) end
 function M.on_message(context, message_id, message, sender) end
 function M.get_diagnostics() return {} end
@@ -29,9 +33,9 @@ function M.finalize(context) end
 return M
 ```
 
-Hooks run in list order, with finalization in reverse order. Missing hooks are
-skipped; errors propagate with their original stack traces. All native fullscreen
-submissions happen during `begin_frame`, before any draw builds the render list.
+Resource dependencies determine execution order within each stage. The graph
+uses registration order to break ties. Submit native fullscreen
+entries during `begin_frame`, before any draw builds the render list.
 
 The frame context contains the frame number, delta time, active quality/profile,
 capabilities, viewport, and any profile transition. Camera and debug selection
@@ -42,7 +46,7 @@ modules at startup without modifying DRP internals; composition stays fixed unti
 finalization. A disabled included feature remains visible in the debug UI, while
 an excluded feature has no hooks, properties, diagnostics, or debug views.
 
-[GTAO](gtao/README.md) produces linear scene depth and filtered visibility before
+[GTAO](gtao/README.md) reads shared linear depth and produces visibility before
 the shaded scene. It contributes its visibility texture and constants to scene
 shading and exposes filtered AO, raw AO, and depth as debug sources.
 
@@ -51,13 +55,35 @@ It owns cluster SSBOs, builds view-space bounds, assigns engine lights, and
 contributes constants/storage bindings. Its occupancy visualization uses the
 same shared scene draws.
 
-[HDR](hdr/README.md) contributes a floating-point scene target and requests
+[HDR](hdr/README.md) requests a floating-point scene target and
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
 
+[Auto exposure](exposure/README.md) meters linear scene color before bloom,
+updates a pair of 1 × 1 history targets and supplies automatic EV to HDR.
+
+[Depth of field](dof/README.md) reads the HDR depth texture and writes a
+full-resolution linear result to `pass.resolved_color`.
+
+[Bloom](bloom/README.md) reads the linear scene in `resolve_scene`. Its
+temporary targets come from the [post-processing pool](../internal/README.md#temporary-post-processing-targets).
+The HDR pass adds the reconstructed glow before exposure and tone mapping.
+
+[Color grading](grading/README.md) supplies linear color controls and an
+optional display LUT to the same HDR draw.
+
+[Film](film/README.md) supplies vignette, grain and dithering settings to
+the selected HDR shader.
+
+[AA](aa/README.md) runs TAA on scene color or SMAA on display-encoded color.
+The graph schedules TAA before tone mapping and SMAA after it.
+
+[Textures](textures/README.md) sets PBR sampler filtering before the first
+draw of a frame. Mipmaps come from the project's build-time texture profiles.
+
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
-after HDR; scene views request a generic post-processing bypass. The optional
+after AA. Scene views request a generic post-processing bypass. The optional
 [debug overlay](../debug/README.md) supplies UI, keybindings, and controls from
 feature-owned `get_properties()` schemas. Controls edit specific runtime
 override paths; they do not replace entire settings groups. Features retain
@@ -67,7 +93,7 @@ ownership of their resources and do not need to import one another.
 
 Copy `/drp/drp.render` and `/drp/drp.render_script` into your project and point the
 copied render resource at the copied script. In that script's `init`, use an
-explicit list, in render-stage order:
+explicit list of feature modules.
 
 ```lua
 local pipeline = require("drp.internal.pipeline")
@@ -92,8 +118,8 @@ or the compatibility preset when `drp.clustered_resources = 0`.
 
 `drp.features.presets` also provides `default()` and `compatibility()` lists for
 projects that want to extend a built-in set. Keep literal `require()` calls for
-custom modules so Bob includes their Lua dependencies. Included features execute
-in list order within each stage; finalization runs in reverse order.
+custom modules so Bob includes their Lua dependencies. Finalization runs in
+reverse registration order.
 
 ### Render resources and packaging
 
@@ -154,6 +180,7 @@ and normalization of raw runtime overrides.
 | `on_value`, `off_value` | Optional distinct strings mapping a boolean to a setting such as a render path. |
 | `ui` | Presentation hints; `false` excludes the property from the debug UI. Numbers require finite `min`/`max`. |
 | `ui.label`, `ui.step`, `ui.scale` | Display label, slider increments, and `linear` or `log` scaling. |
+| `ui.group` | Optional group label for a second row of tabs within a feature. Ungrouped controls stay visible across all groups. |
 | `diagnostic_key` | Optional field in `get_diagnostics()` containing the effective value. |
 
 The registry validates the complete composition before initialization and keeps

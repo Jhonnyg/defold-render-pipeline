@@ -3,12 +3,25 @@
 This feature ports the HDR portion of `defold-clustered-rendering-2` into DRP's
 feature lifecycle. Opaque, alpha-masked, and transparent PBR surfaces render to
 a full-resolution RGBA16F color target with hardware depth. Transparency blends
-in linear space. A fullscreen pass applies manual exposure (`2^EV`), the POC's
+in linear space. A fullscreen pass applies exposure (`2^EV`), the POC's
 ACES-style fitted curve, and the piecewise sRGB transfer function once.
 
 This is HDR scene rendering with SDR presentation, not HDR10 display output.
-Shadows, bloom, automatic exposure, color grading, and depth of field are not
-part of this feature. The POC's DoF samplers and composite code are omitted.
+
+[Depth of field](../dof/README.md) blurs linear color after exposure metering
+and before bloom. Enabling `post.dof` requests a nearest-filtered depth
+texture. If sampling is unsupported or allocation fails, HDR falls back to
+ordinary depth. Transparent surfaces blend without writing depth, so their
+blur follows the surface behind them.
+
+[Bloom](../bloom/README.md) can supply an optional glow texture. The composite
+adds it to linear scene color before the same exposure and tone mapping.
+[Auto exposure](../exposure/README.md) can supply an automatic EV correction.
+When active, the manual exposure setting becomes EV compensation.
+[Grading](../grading/README.md) adjusts the exposed linear image before
+tone mapping and applies an optional display LUT after sRGB conversion.
+[Film](../film/README.md) applies vignette, grain and dithering in that order
+to display sRGB after any LUT and before the backbuffer quantizes the result.
 
 ## Setup
 
@@ -46,7 +59,7 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
 
 ## Integration and fallback
 
-- The HDR module owns target allocation, presentation, and cleanup. Its
+- The graph allocates and releases the shared scene target. HDR presents it. Its
   `configure_scene` hook supplies the target and linear-output requirement to
   the pipeline's scene pass. The shared scene renderer selects the target and
   passes `drp_output_settings` to materials. HDR's `render_after_scene` hook
@@ -54,8 +67,13 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
   [scene rendering and feature stages](../../internal/README.md).
 - The native extension owns the fullscreen geometry and retains the tone-map
   material. Render entries are submitted each active HDR frame and drawn by
-  the existing `drp_hdr_tonemap` predicate. The renderer includes the material
-  resource in the build; no scene component is needed to keep it loaded.
+  the `drp_hdr_tonemap` predicate by default. Grading uses
+  `drp_grading_composite` with optional automatic exposure and bloom.
+  Automatic exposure without grading uses `drp_exposure_composite` with
+  optional bloom. Bloom alone uses `drp_bloom_composite`. All four shaders
+  share the film constants, so film effects need no extra draw or texture.
+  The renderer includes the material resource in the build without a scene
+  component to keep it loaded.
   The shared geometry and cached materials survive pipeline reinitialization
   and release on engine shutdown before the render context is destroyed.
 - All six DRP PBR surface shaders support both linear HDR and direct LDR output.

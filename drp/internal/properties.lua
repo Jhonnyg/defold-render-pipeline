@@ -170,6 +170,9 @@ local function validate(property)
 	if type(ui) ~= "table" or type(ui.label) ~= "string" or ui.label == "" then
 		return "ui needs a label, or must be false"
 	end
+	if ui.group ~= nil and (type(ui.group) ~= "string" or not ui.group:find("%S")) then
+		return "ui.group must be a non-empty string"
+	end
 	if property.type == "number" then
 		if not finite(ui.min) or not finite(ui.max) or ui.min >= ui.max then
 			return "sliders need finite, increasing min/max values"

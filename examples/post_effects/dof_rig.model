@@ -1,0 +1,41 @@
+mesh: "/dof_rig.glb"
+materials {
+  name: "Graphite"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Bronze"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Steel"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Rubber"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Gold"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Azure"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Scarlet"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Violet"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Frost"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Etch"
+  material: "/drp/materials/clustered_opaque.material"
+}

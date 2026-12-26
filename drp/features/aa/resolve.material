@@ -1,0 +1,30 @@
+name: "drp_taa_resolve"
+tags: "drp_taa_resolve"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/aa/resolve.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "taa_reprojection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "taa_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "taa_viewport" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "taa_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "taa_color"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "taa_depth"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "taa_history"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}

@@ -116,6 +116,7 @@ namespace dmDRP
     struct DRPContext
     {
         dmGraphics::HContext         m_GraphicsContext;       ///< Borrowed; 0 before initialization and after finalization.
+        dmArray<dmGraphics::HTexture> m_Lookups;            ///< Owned RGBA8 lookup tables.
         dmArray<StorageBufferRecord> m_StorageBuffers;        ///< Owned allocations; released by FinalizeGraphics().
         StorageBufferId              m_NextStorageBufferId;   ///< Next ID candidate; preserved by buffer reset.
         HContextRegistry             m_ContextRegistry;       ///< Borrowed for lazy lookup after engine initialization.

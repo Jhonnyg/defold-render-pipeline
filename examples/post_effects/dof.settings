@@ -1,0 +1,35 @@
+[bootstrap]
+main_collection = /dof.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[drp]
+default_profile = medium
+bloom_enabled = 1
+bloom_intensity = 0.09
+bloom_threshold = 1.2
+exposure_enabled = 0
+grading_enabled = 0
+dof_enabled = 1
+dof_focus_distance = 0.78
+dof_aperture = 1.1
+dof_sensor_width = 36
+dof_max_blur_radius = 24
+dof_foreground = 1
+dof_background = 1
+
+[dof_demo]
+motion = 1
+rack_focus = 0
+hide_hud = 0
+
+[drp_debug]
+start_feature = dof
+start_hidden = 1

@@ -15,7 +15,47 @@ c++ -std=c++11 -O2 tests/cluster_geometry_spec.cpp -o /tmp/drp-geometry-spec
 /tmp/drp-geometry-spec
 c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
+c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
+/tmp/drp-taa-math-spec
 ```
+
+`dof_spec.lua` checks both presets, lens controls, camera and sampler limits,
+debug views and target lifetime. It verifies that auto exposure meters the
+sharp scene and bloom reads the blurred result. `hdr_spec.lua` checks depth
+texture allocation and fallback. For a GPU check, use the [DoF controls](../drp/debug/README.md#live-controls)
+to shift focus between near and far objects. Inspect silhouettes in the
+**Near bokeh** and **Far bokeh** views, then press **F4** to check the scene.
+
+`film_spec.lua` checks both presets, grouped controls, grain timing and HDR
+fallback. It verifies that all four presentation shaders reuse their existing
+samplers, draws and targets. The HDR math test checks vignette edges, grain
+distribution and frame-to-frame variation, and dither on a smooth gradient.
+In the [film example](../examples/post_effects/README.md#film-effects), use
+**3** as a baseline, then **4**, **5** and **6** to isolate each effect.
+Inspect dithering at native resolution. Press **R** to restore all three.
+
+`grading_spec.lua` checks grouped controls, neutral bypass, texture lifetime,
+fallback and the HDR draw with different combinations of exposure and bloom.
+The HDR math test checks the production grading functions and LUT sampling
+coordinates. Use the [grading presets](../examples/post_effects/README.md#color-grading)
+to compare no LUT with Identity, then inspect both stylized LUTs and adjust
+the two strength controls. With no LUT and saturation at zero, the scene
+should be grayscale while the GUI retains its colors.
+
+`exposure_spec.lua` checks metering, history, camera cuts, control changes,
+allocation failures and presentation with and without bloom. The HDR math
+test exercises the production luminance, EV and adaptation functions.
+For a GPU check, use the [Helios lighting cycle](../examples/post_effects/README.md#automatic-exposure).
+Press **3** and **4** to compare manual and automatic response. In the
+Exposure adaptation view the cyan marker should follow the amber target.
+
+`bloom_spec.lua` checks the feature through the real frame dispatcher, including
+runtime edits, odd dimensions, pooled targets, HDR fallback and debug views.
+The HDR math test also runs the GLSL soft threshold over a range of highlights.
+For a GPU check, use the [Helios scene](../examples/post_effects/README.md).
+Compare **1** with **2**, then alternate between Low and High in the Bloom tab.
+Turn off HDR and verify that the scene stays visible and bloom reports why it
+is unavailable. Re-enable HDR, then inspect Bloom highlights and Bloom glow.
 
 When changing the renderer list or GI receivers, edit `drp/drp.render`
 (one resource per line) and `drp/features/gi/opaque.material` (one cluster
@@ -29,6 +69,8 @@ those shader entry points or their materials.
 The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,
 and resize/profile transitions with mocked rendering and native APIs.
+The texture tests also check sampler selection, reset, rollback on failure,
+compatibility mode and the absence of sampler writes on unchanged frames.
 
 The GI package checks use synthetic DGI4 blocks for malformed offsets,
 prebound and hashed vertex lookups, multi-block uploads and cleanup after
@@ -82,6 +124,54 @@ Only stride 2 with reuse off should change the 64 scratch entries. Stride 4
 must resolve lighting and mark history valid even on a cached frame.
 If the shader's buffer bindings or record layout change, update this fixture
 alongside `denoise.cp`, `active.glsl` and `graph.glsl`.
+
+The AA suite covers project settings, runtime resets, missing dependencies,
+device limits, HDR and LDR ordering, custom outputs, both presets, debug source
+lifetime, resize, allocation failures and cleanup.
+
+TAA checks cover centered jitter, swapping history targets, HDR resolve order,
+LDR presentation, sampler limits, camera cuts, skipped frames, motion draw
+order, previous camera transforms, vector target lifetime and camera-only
+fallback. The math test runs the GLSL depth selection and rejection functions
+on synthetic patches, including equal depths and a stationary disocclusion.
+With the motion-enabled engine, press **6**, **M**, then **8**. Compare **9**
+for a one-pixel expansion. Repeat on **7** to include the diagonals.
+Verify that only the plane moves, **M** freezes it and clears velocity, and
+**V** toggles the extra target. Return to **6** or **7**. Pan with **Space**,
+reset with **R**, then switch to **1** (Off) and **2** (SMAA). Check that
+the camera stops jittering when leaving TAA and that the GUI stays sharp.
+
+### Checking built mipmaps
+
+In a disposable copy of the [bridge project](../examples/antialiasing/README.md)
+with DRP installed, point `SPEC` to the absolute path of `tests/TextureProfilesSpec.java`.
+Use the same Bob jar for the regression check and both uncompressed builds.
+The second preset requires the [engine mip filters](https://github.com/defold/defold/issues/14164).
+
+```sh
+java -cp "$BOB" "$SPEC" --fixtures
+java -jar "$BOB" --settings filtering.settings --settings fixtures.settings resolve build
+java -cp "$BOB" "$SPEC" build/default
+java -jar "$BOB" --settings surfaces.settings --settings fixtures.settings --output build/surfaces build
+java -cp "$BOB" "$SPEC" build/surfaces build/default
+```
+
+The test checks the complete mip chains for a cutout, a normal map and a
+control texture. It compares level zero, normal lengths and alpha coverage.
+
+### Optional SMAA pixel tests
+
+With ModernGL installed in a Python environment and an OpenGL 3.3 context
+available, run `python3 tests/aa_shader_spec.py -v`. The test compiles the
+three fragment shaders with the bundled fullscreen vertex shader and uses
+the actual packed lookup data. It checks flat colors, aligned edges,
+thresholds, diagonal and shallow lines, linear-light blending and alpha.
+ModernGL is only needed for this test.
+
+For engine integration, run the [bridge scene](../examples/antialiasing/README.md)
+in both clustered and compatibility builds. Compare **1**, **2** and **3**
+at the same pose, inspect **4** and **5**, then pan and reset. The stationary
+image should return and the HUD should stay crisp in every view.
 
 ## Gallery package
 

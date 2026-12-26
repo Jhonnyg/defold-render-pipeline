@@ -1,0 +1,43 @@
+local function set_lighting(self, bright)
+	self.bright = bright
+	self.elapsed = 0
+	-- Move only the floodlight beyond its range. The camera, emissive
+	-- surfaces and all other lights stay fixed throughout the comparison.
+	go.set_position(bright and self.origin or self.parked)
+	msg.post("#hud", "lighting", { bright = bright, cycling = self.cycling })
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	self.origin = go.get_position()
+	self.parked = self.origin + vmath.vector3(0, 40, 0)
+	self.interval = sys.get_config_number("helios.cycle_seconds", 4)
+	self.cycling = self.interval > 0
+	if not self.cycling then self.interval = 4 end
+	set_lighting(self, false)
+end
+
+function update(self, dt)
+	if not self.cycling then return end
+	self.elapsed = self.elapsed + dt
+	if self.elapsed >= self.interval then
+		set_lighting(self, not self.bright)
+	end
+end
+
+function on_input(self, id, action)
+	if not action.pressed then return end
+	if id == hash("EXAMPLE_3") or id == hash("EXAMPLE_4") then
+		msg.post("@render:", "drp_debug_command", {
+			command = "set_control", id = "exposure.enabled", value = id == hash("EXAMPLE_4"),
+		})
+	elseif id == hash("EXAMPLE_SPACE") then
+		self.cycling = false
+		set_lighting(self, not self.bright)
+	elseif id == hash("EXAMPLE_R") then
+		self.cycling = not self.cycling
+		set_lighting(self, self.bright)
+	elseif id == hash("EXAMPLE_H") then
+		msg.post("#hud", "toggle")
+	end
+end

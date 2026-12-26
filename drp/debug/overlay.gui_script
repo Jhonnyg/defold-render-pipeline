@@ -37,6 +37,7 @@ local COMMANDS = {
 
 local PANEL_WIDTH = 366
 local TABS_PER_ROW = 3
+local GROUPS_PER_ROW = 5
 local ROW_TOP = 252
 local SELECTOR_X = 84
 local SELECTOR_WIDTH = PANEL_WIDTH - SELECTOR_X - 14
@@ -177,9 +178,12 @@ local function update_feature_note(self)
 		and "Runtime overrides remain active. R restores a value."
 		or "Changes apply immediately. R restores a value.")
 	if not self.error then
+		-- The renderer sends the feature note on its first control, which
+		-- may belong to a group that is currently hidden.
+		local first = self.controls[self.first_control]
+		note = first and first.feature_note or note
 		for _, row in ipairs(self.rows) do
 			local control = self.controls[row.id]
-			note = control.feature_note or note
 			if control.feature_available == false then
 				note = control.feature_reason or "Feature currently unavailable."
 				break
@@ -256,12 +260,12 @@ local function rebuild_choices(selector)
 	update_choices(selector)
 end
 
-local function layout_controls(self)
-	local row_top = ROW_TOP + math.max(0, math.ceil(#self.features / TABS_PER_ROW) - 1) * 30
+local function layout_controls(self, tab_rows, control_rows)
+	local row_top = ROW_TOP + math.max(0, tab_rows - 1) * 30
 	for index, row in ipairs(self.rows) do
 		gui.set_position(row.root, vmath.vector3(0, -row_top - (index - 1) * ROW_HEIGHT, 0))
 	end
-	local footer_y = row_top + #self.rows * ROW_HEIGHT + 4
+	local footer_y = row_top + control_rows * ROW_HEIGHT + 4
 	gui.set_position(self.restore_feature, vmath.vector3(14, -footer_y, 0))
 	gui.set_position(self.feature_note, vmath.vector3(14, -footer_y - 32, 0))
 	local height = footer_y + 76
@@ -270,26 +274,54 @@ local function layout_controls(self)
 	gui.set_scale(self.panel, vmath.vector3(scale, scale, 1))
 end
 
+local function add_tabs(self, items, selected, first_row, per_row, owner)
+	for index, item in ipairs(items) do
+		local row = math.floor((index - 1) / per_row)
+		local columns = math.min(per_row, #items - row * per_row)
+		local width = (PANEL_WIDTH - 28 - 6 * (columns - 1)) / columns
+		local x = 14 + (index - 1) % per_row * (width + 6)
+		local node = button(self.panel, x, 213 + (first_row + row) * 30, width, item.label)
+		gui.set_color(node, item.id == selected and vmath.vector4(0.14, 0.31, 0.45, 1) or BUTTON)
+		self.tabs[#self.tabs + 1] = { node = node, feature = owner or item.id, group = owner and item.id }
+		self.control_nodes[#self.control_nodes + 1] = node
+	end
+	return first_row + math.ceil(#items / per_row)
+end
+
 local function rebuild_controls(self)
 	clear_nodes(self.control_nodes)
 	self.control_nodes = {}
 	self.rows = {}
 	self.tabs = {}
+	self.first_control = nil
 
-	for index, feature in ipairs(self.features) do
-		local row = math.floor((index - 1) / TABS_PER_ROW)
-		local columns = math.min(TABS_PER_ROW, #self.features - row * TABS_PER_ROW)
-		local width = (PANEL_WIDTH - 28 - 6 * (columns - 1)) / columns
-		local x = 14 + (index - 1) % TABS_PER_ROW * (width + 6)
-		local node = button(self.panel, x, 213 + row * 30, width, feature.label)
-		gui.set_color(node, feature.id == self.active_feature and vmath.vector4(0.14, 0.31, 0.45, 1) or BUTTON)
-		self.tabs[#self.tabs + 1] = { node = node, feature = feature.id }
-		self.control_nodes[#self.control_nodes + 1] = node
-	end
-
+	local groups, counts = {}, {}
+	local shared, longest = 0, 0
 	for _, id in ipairs(self.control_order) do
 		local control = self.controls[id]
 		if control.feature == self.active_feature then
+			self.first_control = self.first_control or id
+			local group = control.group
+			if group then
+				if not counts[group] then groups[#groups + 1] = { id = group, label = group } end
+				counts[group] = (counts[group] or 0) + 1
+				longest = math.max(longest, counts[group])
+			else
+				shared = shared + 1
+			end
+		end
+	end
+	local selected = self.active_groups[self.active_feature]
+	if #groups > 0 and not counts[selected] then
+		selected = groups[1].id
+		self.active_groups[self.active_feature] = selected
+	end
+	local tab_rows = add_tabs(self, self.features, self.active_feature, 0, TABS_PER_ROW)
+	tab_rows = add_tabs(self, groups, selected, tab_rows, GROUPS_PER_ROW, self.active_feature)
+
+	for _, id in ipairs(self.control_order) do
+		local control = self.controls[id]
+		if control.feature == self.active_feature and (not control.group or control.group == selected) then
 			local root = box(self.panel, 0, 0, PANEL_WIDTH, ROW_HEIGHT, vmath.vector4(0, 0, 0, 0))
 			local row = { id = id, root = root }
 			row.label = text(root, 14, 3, control.label, TEXT, 200)
@@ -302,8 +334,8 @@ local function rebuild_controls(self)
 				row.thumb = box(row.track, 0, -2, 8, 10, ACCENT)
 				gui.set_pivot(row.thumb, gui.PIVOT_N)
 			else
-				row.hit = box(root, 212, 0, 92, 24)
-				row.value = text(row.hit, 7, 4, "", ACCENT, 85)
+				row.hit = box(root, 196, 0, 108, 24)
+				row.value = text(row.hit, 7, 4, "", ACCENT, 101)
 			end
 			self.rows[#self.rows + 1] = row
 			self.control_nodes[#self.control_nodes + 1] = root
@@ -324,7 +356,8 @@ local function rebuild_controls(self)
 	gui.set_line_break(self.feature_note, true)
 	gui.set_size(self.feature_note, vmath.vector3(PANEL_WIDTH - 28, 36, 0))
 	self.control_nodes[#self.control_nodes + 1] = self.feature_note
-	layout_controls(self)
+	-- Keep the tab positions and panel scale fixed when a group has fewer rows.
+	layout_controls(self, tab_rows, shared + longest)
 	update_feature_note(self)
 	-- Keep the whole popup above newly rebuilt controls. A sibling reference
 	-- preserves its panel parent, including the panel's scale and visibility.
@@ -456,8 +489,8 @@ local function accept_controls(self)
 	local changed = #self.control_order ~= #incoming.order
 	local features, seen = {}, {}
 	for index, id in ipairs(incoming.order) do
-		changed = changed or self.control_order[index] ~= id
 		local control = incoming.controls[id]
+		changed = changed or self.control_order[index] ~= id or self.controls[id].group ~= control.group
 		if not seen[control.feature] then
 			features[#features + 1] = { id = control.feature, label = control.feature_label or control.feature }
 			seen[control.feature] = true
@@ -530,6 +563,7 @@ local function click_controls(self, action)
 	for _, tab in ipairs(self.tabs) do
 		if gui.pick_node(tab.node, action.x, action.y) then
 			self.active_feature = tab.feature
+			if tab.group then self.active_groups[tab.feature] = tab.group end
 			self.error = nil
 			rebuild_controls(self)
 			return
@@ -646,6 +680,8 @@ end
 
 function init(self)
 	self.visible = not config.boolean("drp_debug.start_hidden", false)
+	self.active_feature = config.string("drp_debug.start_feature", nil)
+	self.active_groups = {}
 	self.font = gui.get_font_resource("default")
 	self.poll_time = 0
 	self.pending, self.controls, self.control_order, self.features = {}, {}, {}, {}

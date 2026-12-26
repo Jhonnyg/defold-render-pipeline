@@ -11,3 +11,6 @@ Each example has its own project. The repository root contains the DRP library.
 For Gallery and Cornell, choose **Project → Fetch Libraries**, reopen the
 project and right-click its `.surfacegi` file. Choose **Bake and Enable
 Surface GI in DRP**, then build and run. Press **F1** to open the debug panel.
+
+See [Helios](post_effects/README.md) for the post-processing demo.
+See [Bridge](antialiasing/README.md) for the antialiasing demo.

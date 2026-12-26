@@ -1,0 +1,31 @@
+local config = require("drp.internal.config")
+
+local function label(parent, x, y, text)
+	local node = gui.new_text_node(vmath.vector3(x, y, 0), text)
+	gui.set_font(node, "default")
+	gui.set_material(node, "debug_font")
+	gui.set_parent(node, parent)
+	gui.set_pivot(node, gui.PIVOT_W)
+	gui.set_scale(node, vmath.vector3(0.9, 0.9, 1))
+	return node
+end
+
+function init(self)
+	self.bar = gui.new_box_node(vmath.vector3(gui.get_width() - 230, 54, 0), vmath.vector3(432, 80, 0))
+	gui.set_color(self.bar, vmath.vector4(0.025, 0.04, 0.075, 0.94))
+	local title = label(self.bar, -198, 22, "DEPTH OF FIELD")
+	gui.set_color(title, vmath.vector4(1, 0.78, 0.48, 1))
+	label(self.bar, -18, 22, "1 Off   2 On   F1 Lens")
+	label(self.bar, -198, 0, "3 Near   4 Core   5 Far   6 Rack focus")
+	local keys = label(self.bar, -198, -22, "Space Pan   R Reset shot   H Hide")
+	gui.set_color(keys, vmath.vector4(0.76, 0.82, 0.91, 1))
+	self.hidden = config.boolean("dof_demo.hide_hud", false)
+	gui.set_enabled(self.bar, not self.hidden)
+end
+
+function on_message(self, id)
+	if id == hash("toggle") then
+		self.hidden = not self.hidden
+		gui.set_enabled(self.bar, not self.hidden)
+	end
+end

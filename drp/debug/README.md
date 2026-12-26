@@ -21,8 +21,11 @@ farther surfaces are bright, and the empty background is black. Inspect contact
 points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
-features. The default list is Scene, AO, Raw AO, Scene depth, and Cluster
-occupancy. Longer lists have page buttons. F2/F3/F4 remain available and keep the
+features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
+occupancy, SMAA edges and weights, motion vectors, Exposure meter, Exposure adaptation, Focus / CoC, DoF tiles,
+Near bokeh, Far bokeh, Bloom highlights and Bloom glow. Longer lists have
+page buttons.
+F2/F3/F4 remain available and keep the
 selector synchronized. The list floats above the controls without moving or
 resizing the panel. Click outside the list to dismiss it; that click does not
 activate the controls underneath.
@@ -37,6 +40,8 @@ The setting accepts a registered view ID and applies once on startup. F4
 still returns to the scene. The renderer logs an unknown view ID.
 
 Use `--config=drp_debug.start_hidden=1` to keep the panel hidden until F1.
+Use `--config=drp_debug.start_feature=textures` to open a specific feature tab.
+An unknown or excluded feature falls back to the first tab.
 If DRP should also draw your game's ordinary `gui` materials, set
 `draw_gui = 1` under `[drp]`. That pass runs before the debug panel and
 stays visible when you hide the panel. Leave it off if your own renderer
@@ -69,12 +74,48 @@ can be open at a time.
 ## Live controls
 
 Tabs are generated from the renderer's included features and their property
-schemas. The default preset provides **AO**, **HDR**, and **Clustered**; a custom
-pipeline shows its own set without editing this overlay. Select a tab to edit
-that feature while the scene is running. Checkboxes enable features, sliders adjust numeric settings,
+schemas. The default preset provides **AO**, **Clustered**, **HDR**, **AA**, **Textures**,
+**Exposure**, **DoF**, **Bloom**, **Grading** and **Film**. A custom pipeline shows
+its own set. Select a tab to edit that feature while the scene is running.
+Checkboxes enable features, sliders adjust numeric settings,
 and clicking a choice selects its next option. AO exposes radius, intensity,
 power, bias, quality, and resolution; HDR exposes exposure; clustered lighting
 exposes tile size, depth slices, and lights per cluster.
+
+**Exposure** controls automatic metering, EV limits and the brightening and
+darkening half-lives. **HDR → Exposure** adds compensation when auto exposure
+is active. The **Exposure adaptation** view plots the current automatic EV in
+cyan and the target in amber. The center line is zero, with one tick per stop.
+
+**DoF** controls focus distance, aperture, sensor width and blur radius.
+With HDR and DoF enabled, select **Focus / CoC** and move **Focus (m)**
+until the subject appears black. Press **F4** to judge the result. A lower
+f-number increases blur. Toggle **Foreground** and **Background** separately
+to check silhouettes.
+
+**Grading** keeps the enable switch and both strength sliders visible.
+Choose **Basic** for temperature, tint, contrast and saturation or **Filter**
+for RGB gains. **Low**, **Mid** and **High** control the shadow, midtone and
+highlight colors. The footer shows the selected LUT dimensions or a fallback
+reason. Restoring Grading settings resets the controls in every group.
+
+**Film** has three groups with independent switches. Use **Vignette** to
+adjust edge darkening and its center. In **Grain**, turn off **Animate at
+24 fps** to inspect a fixed pattern. **Dither** adds a subtle, stable
+pattern to reduce 8-bit banding. Check the final scene with HDR enabled.
+Restoring Film settings resets all three groups.
+
+**AA** selects Off, SMAA or TAA and the High or Ultra preset. When AA runs, the
+footer shows its resolution and memory estimate. Select **SMAA edges** or
+**SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
+In TAA, **Model motion** toggles the model pass. Select **Motion vectors**
+to see each pixel's direction and speed. Stationary geometry stays black.
+See [AA setup](../features/aa/README.md#motion-vectors) for runtime requirements.
+
+**Textures** cycles between material defaults, bilinear, trilinear and
+2× through 16× anisotropic filtering. The footer counts the affected
+samplers. [Build mipmaps](../features/textures/README.md) first to see the
+difference on distant surfaces.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to
@@ -185,6 +226,10 @@ msg.post("@render:", "drp_debug_command", {
 | `gtao.raw` | AO visibility before filtering. |
 | `gtao.depth` | Logarithmic scene depth used by AO. |
 | `clustered.occupancy` | Cluster occupancy and overflow heatmap. |
+| `dof.coc` | Circle of confusion. Foreground is orange, background is blue and in-focus areas are black. |
+| `dof.tiles` | Blur bounds after dilation. Black tiles skip the blur gather. |
+| `dof.near` | Foreground blur weighted by coverage. |
+| `dof.far` | Background blur before compositing. |
 
 The renderer replies to the sender with `drp_debug_status`, including the selected `view`, `label`,
 `available`, `reason`, and `description`. Views can also report `width` and `height`.

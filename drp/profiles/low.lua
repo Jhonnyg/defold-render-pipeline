@@ -19,7 +19,6 @@ return {
 		},
 		post = {
 			gtao = false,
-			dof = false,
 			temporal = false,
 		},
 	},

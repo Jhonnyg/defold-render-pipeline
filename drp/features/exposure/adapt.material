@@ -1,0 +1,20 @@
+name: "drp_exposure_adapt"
+tags: "drp_exposure_adapt"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/exposure/adapt.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "exposure_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "exposure_source"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}
+samplers {
+  name: "exposure_previous"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}

@@ -1,0 +1,13 @@
+name: "drp_dof_coc"
+tags: "drp_dof_coc"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/dof/coc.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "dof_lens" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "dof_depth"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

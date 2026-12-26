@@ -1,5 +1,6 @@
 local pipeline = require("drp.internal.pipeline")
 local quality = require("drp.internal.quality")
+local taa = require("drp.features.aa.taa")
 
 ---@class drp.CapabilityRecord
 ---@field platform string Normalized platform name, such as `macos`, `windows`, or `html5`.
@@ -26,7 +27,7 @@ local quality = require("drp.internal.quality")
 
 ---@class drp.State
 ---@field initialized boolean Whether the pipeline has been initialized.
----@field features table[] Included feature descriptors (name, label, requirements), in render-stage order.
+---@field features table[] Included feature descriptors (name, label, requirements), in registration order.
 ---@field frame integer Number of frames begun through `drp.begin_frame()`.
 ---@field requested_quality string|nil Latest requested profile, including a pending request.
 ---@field effective_quality string|nil Currently active effective profile.
@@ -78,10 +79,94 @@ local quality = require("drp.internal.quality")
 ---@field reason string|nil Why HDR is inactive.
 ---@field width integer Target width in physical pixels.
 ---@field height integer Target height in physical pixels.
----@field exposure number Effective exposure in EV stops.
+---@field exposure number Manual EV, used as compensation during automatic exposure.
 ---@field tone_mapper string Tone-mapping curve name.
 ---@field color_format string Scene color format.
 ---@field color_bytes integer Scene color allocation, excluding depth.
+
+---@class drp.ExposureDiagnostics
+---@field enabled boolean Whether the profile requests automatic exposure.
+---@field available boolean Whether this frame produced an exposure.
+---@field reason string|nil Why auto exposure is inactive.
+---@field history_valid boolean Whether the preceding camera sample was used.
+---@field min_ev number Minimum automatic EV correction.
+---@field max_ev number Maximum automatic EV correction.
+---@field brighten_time number Half-life in seconds when entering shade.
+---@field darken_time number Half-life in seconds when entering light.
+---@field center_weight number Mix between average and center-weighted metering.
+---@field passes integer Additional fullscreen draws this frame.
+---@field target_bytes integer Estimated meter and history allocation in bytes.
+
+---@class drp.DoFDiagnostics
+---@field enabled boolean Whether the profile requests depth of field.
+---@field available boolean Whether this frame produced a depth-of-field result.
+---@field reason string|nil Why depth of field is inactive.
+---@field focus_distance number Focus distance in metres.
+---@field aperture number Lens f-number.
+---@field sensor_width number Sensor width in millimetres.
+---@field focal_length number|nil Focal length derived from the projection, in millimetres.
+---@field max_blur_radius number Maximum blur radius in pixels at 1080p.
+---@field foreground boolean Whether surfaces in front of the focus plane can blur.
+---@field background boolean Whether surfaces behind the focus plane can blur.
+---@field passes integer Additional fullscreen draws this frame.
+---@field target_bytes integer Estimated temporary target bytes.
+---@field debug_note string|nil Lens and memory summary shown in the overlay.
+
+---@class drp.GradingDiagnostics
+---@field enabled boolean Whether the profile requests color grading.
+---@field available boolean Whether grading contributed to this frame's HDR draw.
+---@field reason string|nil Why grading was bypassed.
+---@field strength number Overall grade contribution.
+---@field lut_strength number LUT contribution within the grade.
+---@field lut_size integer LUT edge length, or zero when no LUT is selected for sampling.
+---@field lut_reason string|nil Why a requested LUT could not be used.
+---@field passes integer Additional fullscreen draws.
+---@field target_bytes integer Additional render target bytes.
+
+---@class drp.FilmDiagnostics
+---@field enabled boolean Whether any film effect is requested.
+---@field available boolean Whether film settings reached this frame's HDR draw.
+---@field reason string|nil Why film effects are inactive.
+---@field debug_note string|nil Active effects shown in the overlay.
+---@field vignette_enabled boolean Whether vignette is requested.
+---@field vignette_intensity number Maximum edge darkening.
+---@field vignette_radius number Radius of the clear center.
+---@field vignette_softness number Fraction of the remaining radius used for the fade.
+---@field vignette_roundness number Shape control from viewport proportions to a circle.
+---@field center_x number Horizontal vignette center in normalized coordinates.
+---@field center_y number Vertical vignette center in normalized coordinates.
+---@field grain_enabled boolean Whether film grain is requested.
+---@field grain_intensity number Grain amplitude control.
+---@field grain_size number Grain size in pixels.
+---@field grain_response number Midtone emphasis, with zero giving a uniform response.
+---@field grain_animated boolean Whether grain advances at 24 frames per second.
+---@field dither_enabled boolean Whether dithering is requested.
+---@field dither_strength number Fraction of the full 8-bit dither amplitude.
+---@field passes integer Additional fullscreen draws.
+---@field target_bytes integer Additional render target bytes.
+
+---@class drp.TextureDiagnostics
+---@field available boolean Whether the selected sampler policy was applied.
+---@field reason string|nil Why a requested policy could not be applied.
+---@field filtering string Material defaults, bilinear, trilinear or a requested anisotropy level.
+---@field max_anisotropy integer|nil Requested limit before device clamping. Nil for material defaults.
+---@field sampler_count integer Overridden surface samplers across all loaded passes.
+---@field texture_profile string Build profile path. Does not indicate the mip count of any individual image.
+
+---@class drp.AADiagnostics
+---@field enabled boolean Whether the profile requests anti-aliasing.
+---@field available boolean Whether the effective method ran this frame.
+---@field reason string|nil Why AA is inactive.
+---@field fallback_reason string|nil Why TAA fell back to SMAA.
+---@field method string Effective method, "off", "smaa" or "taa".
+---@field quality string Selected preset, "high" or "ultra".
+---@field history_samples integer|nil Temporal samples accumulated, capped at the sequence length.
+---@field motion_vectors boolean Whether this frame used per-model motion vectors.
+---@field motion_reason string|nil Why TAA used camera motion alone.
+---@field width integer Allocated width in physical pixels.
+---@field height integer Allocated height in physical pixels.
+---@field target_bytes integer Estimated extra AA render-target storage in bytes.
+---@field lookup_bytes integer Cached lookup data in bytes.
 
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
@@ -111,7 +196,8 @@ local quality = require("drp.internal.quality")
 ---@field current drp.QualityResolution Newly active resolution.
 
 ---@class drp.InitializeOptions
----@field features table[]|nil Ordered feature modules, selected only in render-script initialization. An empty list includes no features.
+---@field pipeline table|nil Overrides by feature and property, applied above the quality profile and below runtime changes.
+---@field features table[]|nil Registered feature modules, selected only in render-script initialization. An empty list includes no features.
 ---@field quality string|nil Initial requested profile. Defaults to `drp.default_profile`.
 ---@field platform string|nil Platform override, primarily useful for tests.
 ---@field capabilities table|nil Capability values supplied by a native provider or test.
@@ -228,11 +314,16 @@ end
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
 ---The GI record estimates resident GPU payload and compares it to the active
 ---profile's budget. Read it in the render script after drawing a frame.
----@param name string One of `"clustered"`, `"hdr"`, `"gtao"` or `"gi"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|nil diagnostics
+---@param name string Registered feature name.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
+end
+
+---Discard temporal history on a camera cut. Call before begin_frame in the render script.
+function M.reset_aa_history()
+	taa.reset()
 end
 
 ---Requests a quality profile.
@@ -344,6 +435,13 @@ function M.set_feature_property(id, value)
 	return pipeline.set_feature_property(id, value)
 end
 
+---Select a loaded color grading LUT from a game script. The owner must keep
+---the texture loaded while it is in use. Pass nil to restore the profile LUT.
+---@param texture hash|string|nil Texture property or compiled .texturec path.
+function M.set_color_lut(texture)
+	msg.post("@render:", "drp_set_color_lut", { texture = texture })
+end
+
 ---Replace the scene's additional Forward+ lights. Supply an empty array to clear.
 ---Submit in the render context, or from a script with script.shared_state enabled.
 ---Records use world position, RGB color, range, optional intensity and optional
@@ -353,6 +451,13 @@ end
 ---@return string|nil error
 function M.set_clustered_lights(lights)
 	return require("drp.features.clustered.lights").set(lights)
+end
+
+---Returns the current compiled passes, logical resources and consumers.
+---The defensive snapshot is available after the first frame begins.
+---@return table|nil
+function M.get_render_graph()
+	return pipeline.get_render_graph()
 end
 
 return M

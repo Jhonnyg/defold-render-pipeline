@@ -12,6 +12,19 @@ spec.loader.exec_module(exporter)
 
 
 class RendererVariants(unittest.TestCase):
+    def test_texture_filtering_covers_all_pbr_materials(self):
+        drp = ROOT / "drp"
+        feature = (drp / "features/textures/textures.lua").read_text()
+        renderer = (drp / "drp.render").read_text()
+        for material in drp.rglob("*.material"):
+            samplers = re.findall(r'samplers\s*\{\s*name:\s*"(Pbr[^"]+)"', material.read_text())
+            if samplers:
+                # The renderer retains materials even before any matching model is spawned.
+                self.assertIn(f'"/{material.relative_to(ROOT).as_posix()}"', renderer)
+                self.assertIn(f'"{material.relative_to(drp).with_suffix("").as_posix()}"', feature)
+                for sampler in samplers:
+                    self.assertIn(f'hash("{sampler}")', feature)
+
     def test_program_selection(self):
         def programs(renderer):
             text = (ROOT / f"drp/{renderer}.render").read_text()
@@ -28,6 +41,14 @@ class RendererVariants(unittest.TestCase):
         self.assertEqual(surface, {k: v for k, v in full.items() if k not in volumes})
         self.assertEqual(clustered, {k: v for k, v in surface.items() if "/features/gi/" not in v})
         self.assertIn("drp_cluster_assign", clustered)
+        for renderer in (full, surface, clustered, programs("compatibility")):
+            for stage in ("edges", "weights", "blend", "resolve", "present", "resolve_motion", "motion", "motion_mask", "motion_skinned"):
+                name = ("drp_smaa_" if stage in ("edges", "weights", "blend") else "drp_taa_") + stage
+                self.assertEqual(renderer[name], f"/drp/features/aa/{stage}.material")
+                material = (ROOT / renderer[name].lstrip("/")).read_text()
+                self.assertIn(f'tags: "{name}"', material)
+                fragment = "motion" if stage == "motion_skinned" else stage
+                self.assertIn(f'fragment_program: "/drp/features/aa/{fragment}.fp"', material)
         self.assertNotIn("drp_gi_gather", full)
         for family in ("opaque", "mask", "model", "skinned"):
             self.assertNotIn("drp_gi_adaptive_" + family, full)
