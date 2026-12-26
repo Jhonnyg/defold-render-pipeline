@@ -1,0 +1,23 @@
+name: "drp_bloom_composite"
+tags: "drp_bloom_composite"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/bloom/composite.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "hdr_settings" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_vignette" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_center" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "film_noise" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "texture0"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}
+samplers {
+  name: "bloom_color"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}

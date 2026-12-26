@@ -18,7 +18,6 @@ return {
 		},
 		post = {
 			gtao_quality = "high",
-			dof = true,
 			temporal = true,
 		},
 	},

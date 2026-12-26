@@ -136,6 +136,45 @@ LDR while retaining the selected lighting profile. Strict capability mode requir
 `float_render_targets` capability; non-strict mode attempts allocation when it
 is unknown. The cluster heatmap always bypasses tone mapping.
 
+## Auto exposure settings
+
+Auto exposure defaults to off at every quality level. Enable `exposure.enabled`
+with HDR active. Use `exposure.min_ev` and `exposure.max_ev` to constrain the
+automatic correction. `rendering.hdr_exposure` then adds compensation.
+See [metering and adaptation](../drp/features/exposure/README.md).
+
+## Depth of field settings
+
+Depth of field defaults to off in every profile. Enable `post.dof` with HDR
+active, or set `dof_enabled = 1` under `[drp]` in `game.project`.
+By default the lens focuses at 3 m with a 36 mm sensor width and f/2.8
+aperture. `dof.max_blur_radius` defaults to 24 pixels at 1080p and scales
+with viewport height up to 64 pixels. `dof.foreground` and `dof.background`
+both default to true. See [depth of field](../drp/features/dof/README.md).
+
+## Bloom settings
+
+Bloom defaults to off for every profile. Set `bloom.enabled = true` with
+HDR enabled. The `bloom.quality` setting selects `high` (half resolution)
+or `low` (quarter resolution) independently of the rendering profile.
+See [bloom controls and target sizes](../drp/features/bloom/README.md).
+
+## Color grading settings
+
+Grading defaults to off for every profile. Set `grading.enabled = true`
+with HDR active. `grading.strength` controls the entire grade and
+`grading.lut_strength` controls the selected lookup texture within it.
+Both default to 1. The other controls default to a neutral transform.
+See [color grading and LUTs](../drp/features/grading/README.md).
+
+## Film settings
+
+The switches `film.vignette_enabled`, `film.grain_enabled` and
+`film.dither_enabled` default to off in every profile. With HDR active,
+enable any combination. For example, set `film_dither_enabled = 1` under `[drp]` in
+`game.project` to reduce banding without adding animated grain.
+See [film effects](../drp/features/film/README.md) for defaults and ranges.
+
 ## Ambient occlusion settings
 
 `post.gtao` enables GTAO independently of HDR or the clustered path. Medium,

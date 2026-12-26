@@ -1,0 +1,29 @@
+local effects = { "vignette", "grain", "dither" }
+local presets = {
+	[hash("EXAMPLE_3")] = "off",
+	[hash("EXAMPLE_4")] = "vignette",
+	[hash("EXAMPLE_5")] = "grain",
+	[hash("EXAMPLE_6")] = "dither",
+	[hash("EXAMPLE_R")] = "all",
+}
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+end
+
+function on_input(self, id, action)
+	if not action.pressed then return end
+	local preset = presets[id]
+	if preset then
+		-- Change only the switches so adjustments in the Film panel survive.
+		for _, effect in ipairs(effects) do
+			msg.post("@render:", "drp_debug_command", {
+				command = "set_control",
+				id = "film." .. effect .. "_enabled",
+				value = preset == "all" or preset == effect,
+			})
+		end
+	elseif id == hash("EXAMPLE_H") then
+		msg.post("#hud", "toggle")
+	end
+end

@@ -208,7 +208,8 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names are `"clustered"`, `"hdr"`, and `"gtao"`. The clustered record contains the grid,
+supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"dof"`, `"bloom"`,
+`"grading"`, `"film"` and `"gtao"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -298,6 +299,97 @@ fullscreen support or unsupported targets disable HDR while retaining scene
 rendering. A failed fullscreen submission uses LDR for that frame and retries
 on the next frame without reallocating the target.
 See [HDR](../drp/features/hdr/README.md) for material and custom-render integration.
+
+## Auto exposure
+
+With HDR active, enable the meter in the render context. The existing
+`rendering.hdr_exposure` setting then provides compensation in stops.
+
+```lua
+drp.set_runtime_overrides({
+    exposure = { enabled = true, min_ev = -4, max_ev = 3,
+                 brighten_time = 1.0, darken_time = 0.25, center_weight = 0.5 },
+})
+local exposure = drp.get_feature_diagnostics("exposure")
+```
+
+The time settings are half-lives in seconds. A change of camera component
+resets the meter. For a cut using the same camera, send
+`msg.post("@render:", "drp_reset_exposure")` from a game script.
+See [auto exposure](../drp/features/exposure/README.md) for metering,
+diagnostics, debug views and fallback behavior.
+
+## Depth of field
+
+Use a perspective camera with HDR active. The switch is `post.dof` and the
+lens settings live under `dof`. Focus distance is in metres.
+
+```lua
+assert(drp.set_runtime_overrides({
+    post = { dof = true },
+    dof = { focus_distance = 3, aperture = 2.8, sensor_width = 36 },
+}))
+```
+
+After the next frame, `drp.get_feature_diagnostics("dof")` reports the
+derived `focal_length` in millimetres, `passes` and `target_bytes`.
+If `available` is false, check `reason`. See
+[depth of field](../drp/features/dof/README.md).
+
+## Bloom
+
+With HDR active, enable bloom through the existing runtime override API.
+
+```lua
+assert(drp.set_runtime_overrides({
+    bloom = { enabled = true, quality = "high", intensity = 0.15,
+              threshold = 1.0, soft_knee = 0.5, radius = 0.7 },
+}))
+local bloom = drp.get_feature_diagnostics("bloom")
+```
+
+Settings take effect at the next frame boundary. See [bloom](../drp/features/bloom/README.md)
+for tint, presets, debug views, memory estimates and fallback behavior.
+
+## Color grading
+
+With HDR active, enable the feature in the render context. Linear controls
+and a display LUT can be used independently.
+
+```lua
+assert(drp.set_runtime_overrides({
+    grading = { enabled = true, contrast = 1.05, saturation = 0.9, lut_strength = 0.7 },
+}))
+local grading = drp.get_feature_diagnostics("grading")
+```
+
+### `drp.set_color_lut(texture)`
+
+Call from a game script with a loaded texture property or compiled
+`.texturec` resource path. The function posts a `drp_set_color_lut` message
+to the renderer. Pass nil to restore the profile or project selection.
+The caller owns the texture's lifetime. See [color grading and LUTs](../drp/features/grading/README.md)
+for an example, supported PNG layout, controls and diagnostic fields.
+
+## Film effects
+
+With HDR active, enable vignette, film grain and dithering independently.
+Changes take effect at the next frame boundary.
+
+```lua
+assert(drp.set_runtime_overrides({
+    film = {
+        vignette_enabled = true, vignette_intensity = 0.25,
+        grain_enabled = true, grain_intensity = 0.1,
+        dither_enabled = true,
+    },
+}))
+```
+
+After rendering, `drp.get_feature_diagnostics("film")` reports `enabled`
+when any switch is on and `available` when the feature supplied settings
+to this frame's HDR draw. Check `reason` if the effects are inactive.
+See [film effects](../drp/features/film/README.md) for all controls.
 
 ## Ambient occlusion
 

@@ -35,7 +35,6 @@ return {
 			gtao_intensity = 1.0,
 			gtao_power = 1.0,
 			gtao_bias = 0.02,
-			dof = false,
 			temporal = false,
 		},
 	},

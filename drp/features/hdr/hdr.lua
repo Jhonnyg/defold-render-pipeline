@@ -1,3 +1,4 @@
+local post = require("drp.internal.post")
 local targets = require("drp.internal.scene_targets")
 local native = require("drp.internal.native")
 
@@ -91,7 +92,9 @@ function M.build(graph)
 	graph:hook("begin_frame", { writes = { "hdr.target" } })
 	graph:hook("configure_scene", { reads = { "hdr.target" }, writes = { "scene.target" } })
 	graph:hook("render_after_scene", {
-		reads = { "scene.color" }, optional = { "scene.resolved" }, writes = { "display.color" },
+		reads = { "scene.color" }, optional = {
+			"scene.resolved", "scene.lens", "post.exposure", "post.bloom", "post.grading", "post.film",
+		}, writes = { "display.color" },
 	})
 end
 
@@ -100,6 +103,8 @@ function M.initialize()
 	if state.render_available then
 		state.predicate = render.predicate({ "drp_hdr_tonemap" })
 		state.constants = render.constant_buffer()
+		state.zero = vmath.vector4(0, 0, 0, 0)
+		state.no_noise = vmath.vector4(0, 1, 0, 0)
 	end
 end
 
@@ -140,20 +145,35 @@ function M.render_after_scene(context, pass)
 	-- blended into the linear scene, before exposure and the nonlinear curve.
 	render.set_render_target(pass.display_target or render.RENDER_TARGET_DEFAULT)
 	render.set_viewport(0, 0, state.width, state.height)
-	render.set_camera()
-	render.set_view(vmath.matrix4())
-	render.set_projection(vmath.matrix4())
-	render.disable_state(graphics.STATE_DEPTH_TEST)
-	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.disable_state(graphics.STATE_BLEND)
-	render.set_depth_mask(false)
-	render.set_color_mask(true, true, true, true)
-	state.constants.hdr_settings = vmath.vector4(state.exposure, 0, 0, 0)
-	render.enable_texture("texture0", pass.resolved_color or state.target, graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_material("drp_hdr_tonemap")
-	render.draw(state.predicate, { constants = state.constants })
+	post.fullscreen()
+	local bloom, exposure, grading = pass.bloom, pass.exposure, pass.grading
+	local constants = grading and grading.constants or state.constants
+	local gain = bloom and bloom.intensity
+	constants.hdr_settings = bloom and vmath.vector4(state.exposure,
+		gain * bloom.tint_r, gain * bloom.tint_g, gain * bloom.tint_b) or vmath.vector4(state.exposure, 0, 0, 0)
+	-- Both presentation buffers persist. Reset the selected one on every
+	-- draw, including after a profile change or a switch to/from grading.
+	local film = pass.film
+	constants.film_vignette = film and film.vignette or state.zero
+	constants.film_center = film and film.center or state.zero
+	constants.film_noise = film and film.noise or state.no_noise
+	local scene = pass.resolved_color or state.target
+	local color = graphics.BUFFER_TYPE_COLOR0_BIT
+	render.enable_texture("texture0", scene, color)
+	-- Each more capable composite can also present without the earlier
+	-- effects. Keep every sampler valid even when its branch is skipped.
+	local composite = grading or exposure or bloom
+	if composite then render.enable_texture("bloom_color", bloom and bloom.target or scene, color) end
+	if exposure or grading then render.enable_texture("exposure_state", exposure and exposure.target or scene, color) end
+	if grading then render.enable_texture("grading_lut", grading.lut or scene) end
+	local material = grading and "drp_grading_composite" or exposure and "drp_exposure_composite"
+		or bloom and "drp_bloom_composite" or "drp_hdr_tonemap"
+	render.enable_material(material)
+	render.draw(composite and composite.predicate or state.predicate, { constants = constants })
 	render.disable_material()
+	if grading then render.disable_texture("grading_lut") end
+	if exposure or grading then render.disable_texture("exposure_state") end
+	if composite then render.disable_texture("bloom_color") end
 	render.disable_texture("texture0")
 	pass.display_ready = true
 	state.presented_pass = pass
@@ -197,7 +217,7 @@ function M.finalize()
 	state.enabled = false
 	state.presented_pass = nil
 	state.render_available = false
-	state.predicate, state.constants = nil, nil
+	state.predicate, state.constants, state.zero, state.no_noise = nil, nil, nil, nil
 end
 
 return M

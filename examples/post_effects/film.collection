@@ -1,0 +1,9 @@
+name: "helios_film"
+collection_instances {
+  id: "gallery"
+  collection: "/bloom.collection"
+}
+instances {
+  id: "film"
+  prototype: "/film.go"
+}

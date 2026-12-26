@@ -11,7 +11,7 @@ local function control(property)
 	local ui = property.ui
 	return {
 		id = property.id, feature = property.feature, feature_label = property.feature_label,
-		path = property.path, label = ui.label,
+		path = property.path, label = ui.label, group = ui.group,
 		kind = property.type == "enum" and "choice" or property.type,
 		default = property.default, diagnostic_key = property.diagnostic_key,
 		min = ui.min, max = ui.max, step = ui.step, scale = ui.scale,

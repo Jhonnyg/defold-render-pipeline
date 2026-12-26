@@ -1,0 +1,49 @@
+mesh: "/helios.glb"
+materials {
+  name: "Graphite"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Brushed_nickel"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Obsidian"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Slate"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Brass"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Porcelain"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Glaze"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Solar"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Ion"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Amber"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Guide"
+  material: "/drp/materials/clustered_opaque.material"
+}
+materials {
+  name: "Moon"
+  material: "/drp/materials/clustered_opaque.material"
+}

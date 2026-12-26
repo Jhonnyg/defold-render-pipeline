@@ -14,7 +14,7 @@ function M.run()
 	}
 	local events, targets = {}, {}
 	local next_id, allocations, deletions, attempts = 0, 0, 0, 0
-	local fail_allocation = false
+	local fail_allocation, fail_depth = false, false
 	local fail_submission, submitted = false, false
 	local submissions = 0
 	local active_target, bound_texture
@@ -33,11 +33,13 @@ function M.run()
 	_G.drp_native = nil
 	_G.render = setmetatable({
 		RENDER_TARGET_DEFAULT = "backbuffer",
+		TEXTURE_BIT = 1,
 		predicate = function(tags) return tags[1] end,
 		constant_buffer = function() return {} end,
 		render_target = function(_, attachments)
 			attempts = attempts + 1
 			if fail_allocation then error("allocation failure") end
+			if fail_depth and attachments.BUFFER_TYPE_DEPTH_BIT.flags then error("depth texture unavailable") end
 			next_id = next_id + 1
 			targets[next_id] = attachments
 			allocations = allocations + 1
@@ -78,11 +80,13 @@ function M.run()
 		capabilities = { strict = true, features = { float_render_targets = true }, limits = {} },
 		viewport = { width = 960, height = 640 },
 	}
+	local outputs
 	local function begin()
 		events = {}
 		submitted = false
 		targets_pool.begin_frame()
-		hdr.begin_frame(context, { required = {} })
+		outputs = { required = { ["scene.depth"] = (context.profile.settings.post or {}).dof } }
+		hdr.begin_frame(context, outputs)
 		targets_pool.trim()
 		return hdr.get_diagnostics()
 	end
@@ -108,6 +112,7 @@ function M.run()
 	_G.drp_native.submit_fullscreen = submit_fullscreen
 	local info = frame()
 	assert(info.available and allocations == 1 and submissions == 1, "renderer must activate HDR without a scene object")
+	assert(outputs.sampleable_depth == false and not targets[outputs.linear_target].BUFFER_TYPE_DEPTH_BIT.flags)
 	assert(info.color_bytes == 960 * 640 * 8)
 	assert(scene_pass(false).linear_output == true)
 	frame()
@@ -116,6 +121,7 @@ function M.run()
 	fail_submission = true
 	info = frame()
 	assert(not info.available and info.reason:match("render list full"))
+	assert(not outputs.linear_target and not outputs.sampleable_depth)
 	assert(scene_pass(false).target == "backbuffer" and scene_pass(false).linear_output == false)
 	assert(allocations == 1 and deletions == 0, "retain the target for submission retry")
 	for _, call in ipairs(events) do assert(call[1] ~= "resolve", "failed submission must not resolve") end
@@ -149,6 +155,41 @@ function M.run()
 	context.debug = nil
 	context.profile.settings.lighting.cluster_debug = false
 	assert(frame().available)
+	-- Requesting depth must preserve HDR even if the device cannot supply it.
+	local ordinary = outputs.linear_target
+	context.profile.settings.post = { dof = true }
+	assert(frame().available and not outputs.sampleable_depth and outputs.linear_target == ordinary,
+		"strict mode rejects unknown depth support")
+	context.capabilities.features.sampleable_depth = false
+	context.capabilities.strict = false
+	assert(frame().available and not outputs.sampleable_depth and outputs.linear_target == ordinary)
+	context.capabilities.features.sampleable_depth = nil
+	assert(frame().available and outputs.sampleable_depth, "non-strict mode can try a depth texture")
+	local sampled = outputs.linear_target
+	local depth = targets[sampled].BUFFER_TYPE_DEPTH_BIT
+	assert(depth.flags == render.TEXTURE_BIT and depth.format == graphics.TEXTURE_FORMAT_DEPTH)
+	assert(depth.min_filter == graphics.TEXTURE_FILTER_NEAREST and depth.mag_filter == graphics.TEXTURE_FILTER_NEAREST)
+	assert(depth.u_wrap == graphics.TEXTURE_WRAP_CLAMP_TO_EDGE and depth.v_wrap == graphics.TEXTURE_WRAP_CLAMP_TO_EDGE)
+	context.capabilities.features.sampleable_depth = true
+	context.capabilities.strict = true
+	assert(frame().available and outputs.sampleable_depth and outputs.linear_target == sampled)
+	context.profile.settings.post.dof = false
+	assert(frame().available and not outputs.sampleable_depth and not targets[sampled])
+	assert(not targets[outputs.linear_target].BUFFER_TYPE_DEPTH_BIT.flags)
+	context.profile.settings.post.dof = true
+	fail_depth = true
+	local before = attempts
+	assert(frame().available and outputs.sampleable_depth == false and attempts == before + 2)
+	ordinary = outputs.linear_target
+	assert(not targets[ordinary].BUFFER_TYPE_DEPTH_BIT.flags)
+	assert(frame().available and outputs.linear_target == ordinary and attempts == before + 2,
+		"failed depth allocation must not cause attachment churn")
+	context.profile.settings.post.dof = false
+	assert(frame().available and outputs.linear_target == ordinary)
+	fail_depth = false
+	context.profile.settings.post.dof = true
+	assert(frame().available and outputs.sampleable_depth, "reenabling DoF retries depth allocation")
+	context.profile.settings.post.dof = false
 	-- Resize and HDR/profile toggles have balanced resource ownership.
 	for index = 1, 40 do
 		context.viewport.width = 640 + index

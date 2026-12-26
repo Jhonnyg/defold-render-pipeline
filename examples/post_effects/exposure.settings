@@ -1,0 +1,28 @@
+[bootstrap]
+main_collection = /exposure.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[drp]
+default_profile = medium
+exposure_enabled = 1
+exposure_min_ev = -4
+exposure_max_ev = 4
+exposure_brighten_time = 1.0
+exposure_darken_time = 0.35
+exposure_center_weight = 0.5
+bloom_enabled = 0
+
+[helios]
+cycle_seconds = 4
+
+[drp_debug]
+start_feature = exposure
+start_hidden = 1

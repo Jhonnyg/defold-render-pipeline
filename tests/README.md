@@ -17,6 +17,44 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 ```
 
+`dof_spec.lua` checks both presets, lens controls, camera and sampler limits,
+debug views and target lifetime. It verifies that auto exposure meters the
+sharp scene and bloom reads the blurred result. `hdr_spec.lua` checks depth
+texture allocation and fallback. For a GPU check, use the [DoF controls](../drp/debug/README.md#live-controls)
+to shift focus between near and far objects. Inspect silhouettes in the
+**Near bokeh** and **Far bokeh** views, then press **F4** to check the scene.
+
+`film_spec.lua` checks both presets, grouped controls, grain timing and HDR
+fallback. It verifies that all four presentation shaders reuse their existing
+samplers, draws and targets. The HDR math test checks vignette edges, grain
+distribution and frame-to-frame variation, and dither on a smooth gradient.
+In the [film example](../examples/post_effects/README.md#film-effects), use
+**3** as a baseline, then **4**, **5** and **6** to isolate each effect.
+Inspect dithering at native resolution. Press **R** to restore all three.
+
+`grading_spec.lua` checks grouped controls, neutral bypass, texture lifetime,
+fallback and the HDR draw with different combinations of exposure and bloom.
+The HDR math test checks the production grading functions and LUT sampling
+coordinates. Use the [grading presets](../examples/post_effects/README.md#color-grading)
+to compare no LUT with Identity, then inspect both stylized LUTs and adjust
+the two strength controls. With no LUT and saturation at zero, the scene
+should be grayscale while the GUI retains its colors.
+
+`exposure_spec.lua` checks metering, history, camera cuts, control changes,
+allocation failures and presentation with and without bloom. The HDR math
+test exercises the production luminance, EV and adaptation functions.
+For a GPU check, use the [Helios lighting cycle](../examples/post_effects/README.md#automatic-exposure).
+Press **3** and **4** to compare manual and automatic response. In the
+Exposure adaptation view the cyan marker should follow the amber target.
+
+`bloom_spec.lua` checks the feature through the real frame dispatcher, including
+runtime edits, odd dimensions, pooled targets, HDR fallback and debug views.
+The HDR math test also runs the GLSL soft threshold over a range of highlights.
+For a GPU check, use the [Helios scene](../examples/post_effects/README.md).
+Compare **1** with **2**, then alternate between Low and High in the Bloom tab.
+Turn off HDR and verify that the scene stays visible and bloom reports why it
+is unavailable. Re-enable HDR, then inspect Bloom highlights and Bloom glow.
+
 When changing the renderer list or GI receivers, edit `drp/drp.render`
 (one resource per line) and `drp/features/gi/opaque.material` (one cluster
 constant per line). Run `python3 tools/generate_render_resources.py` and

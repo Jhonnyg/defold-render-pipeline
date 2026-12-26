@@ -2,7 +2,9 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, and HDR. The compatibility preset includes GTAO and HDR.
+clustered lighting, HDR, auto exposure, depth of field, bloom, color grading
+and film effects.
+The compatibility preset omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -15,10 +17,11 @@ local M = { name = "example" }
 function M.initialize(context) end
 function M.on_profile_changed(context, transition) end
 function M.resize(context, width, height) end
-function M.begin_frame(context) end
+function M.begin_frame(context, outputs) end
 function M.render_before_scene(context) end
 function M.configure_scene(context, pass) end
 function M.prepare_scene(context, pass) end
+function M.resolve_scene(context, pass) end
 function M.render_after_scene(context, pass) end
 function M.on_message(context, message_id, message, sender) end
 function M.get_diagnostics() return {} end
@@ -55,6 +58,22 @@ same shared scene draws.
 [HDR](hdr/README.md) requests a floating-point scene target and
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
+
+[Auto exposure](exposure/README.md) meters linear scene color before bloom,
+updates a pair of 1 × 1 history targets and supplies automatic EV to HDR.
+
+[Depth of field](dof/README.md) reads the HDR depth texture and writes a
+full-resolution linear result to `pass.resolved_color`.
+
+[Bloom](bloom/README.md) reads the linear scene in `resolve_scene`. Its
+temporary targets come from the [post-processing pool](../internal/README.md#temporary-post-processing-targets).
+The HDR pass adds the reconstructed glow before exposure and tone mapping.
+
+[Color grading](grading/README.md) supplies linear color controls and an
+optional display LUT to the same HDR draw.
+
+[Film](film/README.md) supplies vignette, grain and dithering settings to
+the selected HDR shader.
 
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
@@ -155,6 +174,7 @@ and normalization of raw runtime overrides.
 | `on_value`, `off_value` | Optional distinct strings mapping a boolean to a setting such as a render path. |
 | `ui` | Presentation hints; `false` excludes the property from the debug UI. Numbers require finite `min`/`max`. |
 | `ui.label`, `ui.step`, `ui.scale` | Display label, slider increments, and `linear` or `log` scaling. |
+| `ui.group` | Optional group label for a second row of tabs within a feature. Ungrouped controls stay visible across all groups. |
 | `diagnostic_key` | Optional field in `get_diagnostics()` containing the effective value. |
 
 The registry validates the complete composition before initialization and keeps

@@ -3,6 +3,7 @@ local utils = require("drp.internal.utils")
 local graph = require("drp.internal.render_graph")
 local scene = require("drp.internal.scene")
 local depth = require("drp.internal.linear_depth")
+local post = require("drp.internal.post")
 local targets = require("drp.internal.scene_targets")
 local M = {}
 local plan, frame
@@ -238,11 +239,13 @@ function M.begin_frame(context, compiled)
 	local next_plan = compiled or assert(M.plan(settings))
 	if next_plan ~= plan then generation = generation + 1 end
 	plan = next_plan
-	frame = { required = plan.required }
+	frame = { required = plan.required, lifetimes = plan.info.resources }
+	post.begin_frame()
 	targets.begin_frame()
 	plan:run("begin_frame", context, frame, frame)
 	depth.begin_frame(plan:needed("scene.linear_depth", context))
 	targets.trim()
+	post.trim()
 end
 
 function M.render_before_scene(context)
@@ -307,6 +310,7 @@ function M.finalize(context)
 	end
 	depth.finalize()
 	targets.finalize()
+	post.finalize()
 	initialized = false
 	M.configure({})
 end
