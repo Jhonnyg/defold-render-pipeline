@@ -102,7 +102,7 @@ function M.run()
 		disable_material = function() material = nil end,
 		draw = function(predicate, options)
 			if active == "drp_taa_motion" then
-				local surfaces = { model = "motion", drp_cluster_opaque = "motion",
+				local surfaces = { model = "motion", drp_cluster_opaque = "motion", drp_cluster_moving = "motion",
 					drp_cluster_mask = "motion_mask", drp_gi_receiver_skinned = "motion_skinned" }
 				assert(material == "drp_taa_" .. surfaces[predicate])
 				assert(options.constants.motion_projection.m03 == 0 and not resolved)
@@ -116,7 +116,7 @@ function M.run()
 			elseif predicate == "drp_taa_resolve" or predicate == "drp_taa_resolve_motion" then
 				if predicate == "drp_taa_resolve_motion" then
 					assert(textures.taa_motion == "drp_taa_motion")
-					assert(table.concat(draws, ",") == "model,drp_cluster_opaque,drp_cluster_mask,drp_gi_receiver_skinned")
+					assert(table.concat(draws, ",") == "model,drp_cluster_opaque,drp_cluster_moving,drp_cluster_mask,drp_gi_receiver_skinned")
 				else
 					assert(not textures.taa_motion and not motion_view)
 				end
@@ -167,8 +167,9 @@ function M.run()
 	local hdr = require("drp.features.hdr.hdr")
 	local resources = require("drp.internal.resources")
 	resources.reset()
-	hdr.initialize()
-	aa.initialize()
+	local features = require("drp.internal.features")
+	assert(features.configure({ aa, hdr }))
+	features.initialize({})
 	local settings = { rendering = {}, lighting = {} }
 	local context = {
 		frame = 0, profile = { settings = settings }, camera = {}, debug = {},
@@ -180,15 +181,12 @@ function M.run()
 		submissions, draws = {}, {}
 		temporal, resolved, previous = nil, nil, nil
 		motion_view = nil
-		local outputs = {}
-		hdr.begin_frame(context, outputs)
-		aa.begin_frame(context, outputs)
+		features.begin_frame(context)
 		local pass = { target = "window", linear_output = false }
-		hdr.configure_scene(context, pass)
-		aa.configure_scene(context, pass)
+		features.configure_scene(context, pass)
 		projection = pass.projection
 		render.set_render_target(pass.target)
-		aa.resolve_scene(context, pass)
+		features.resolve_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
 		assert(not aa.get_debug_source(context, "aa.motion"))
@@ -198,10 +196,9 @@ function M.run()
 			aa.render_after_scene(context, pass)
 			assert(#draws == 0, "HDR must finish first")
 		end
-		aa.resolve_scene(context, pass)
-		aa.resolve_scene(context, pass)
-		hdr.render_after_scene(context, pass)
-		aa.render_after_scene(context, pass)
+		features.resolve_scene(context, pass)
+		features.resolve_scene(context, pass)
+		features.render_after_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		assert(not next(textures) and active == "window")
 		return aa.get_diagnostics()
@@ -331,7 +328,9 @@ function M.run()
 	assert(aa.get_diagnostics().motion_reason:match("model history"))
 	context.capabilities.features.model_history = true
 	context.capabilities.limits.max_samplers_per_stage = 3
+	before = allocations
 	assert(frame().motion_reason:match("four") and not targets.drp_taa_motion)
+	assert(before == allocations, "camera-only TAA must not allocate a motion target")
 	context.capabilities.limits.max_samplers_per_stage = 4
 	local first = frame()
 	assert(first.motion_vectors and first.history_samples == 1 and first.target_bytes == 900 * 600 * 28)
@@ -344,10 +343,10 @@ function M.run()
 	context.camera.view = matrix(5.1)
 	assert(frame().history_samples == 2 and motion_view == old_view)
 	settings.rendering.hdr = false
-	assert(frame().target_bytes == 900 * 600 * 36 and draws[6] == "window")
+	assert(frame().target_bytes == 900 * 600 * 36 and draws[7] == "window")
 	before = allocations
 	settings.antialiasing.quality = "high"
-	assert(frame().history_samples == 1 and allocations == before and #draws == 6)
+	assert(frame().history_samples == 1 and allocations == before and #draws == 7)
 	dilated = aa.get_debug_source(context, "aa.motion_dilated")
 	assert(dilated.depth_target == "drp_taa_scene" and not dilated.ultra and temporal.taa_settings.w == 0)
 	context.viewport.width = 920
@@ -388,10 +387,32 @@ function M.run()
 	assert(frame().history_samples == 1)
 	settings.antialiasing.method = "off"
 	assert(not frame().available and not targets.drp_taa_history_a and not projection)
-	aa.finalize()
+	features.finalize({})
 	assert(aa.get_diagnostics().lookup_bytes == 0)
-	hdr.finalize()
 	assert(not lookup and not next(targets))
+	resources.reset()
+
+	-- Two unrelated effects share one velocity buffer even with AA excluded.
+	local samples = 0
+	local function consumer(name)
+		return { name = name, build = function(g)
+			g:pass({ name = name, stage = "resolve_scene", reads = { "scene.motion" },
+				execute = function(_, _, outputs)
+					assert(outputs["scene.motion"] == "drp_taa_motion")
+					samples = samples + 1
+				end })
+		end }
+	end
+	assert(features.configure({ consumer("first"), consumer("second") }))
+	context.capabilities.features.model_history = true
+	features.initialize(context)
+	context.frame, draws, resolved = context.frame + 1, {}, nil
+	before = allocations
+	features.begin_frame(context)
+	features.resolve_scene(context, { rendered = true, target = "window" })
+	assert(allocations == before + 1 and #draws == 5 and samples == 2)
+	features.finalize(context)
+	assert(not next(targets))
 	resources.reset()
 	for _, name in ipairs(names) do _G[name] = saved[name] end
 	return true

@@ -23,7 +23,10 @@ When changing the renderer list or GI receivers, edit `drp/drp.render`
 (one resource per line) and `drp/features/gi/opaque.material` (one cluster
 constant per line). Run `python3 tools/generate_render_resources.py` and
 check in the results. Only maintainers need this step. The smaller renderers
-and the other five rigid receiver materials are ready to use in the editor.
+and the generated receiver materials are ready to use in the editor.
+The generator also makes the dedicated probe shaders from the adaptive
+receiver programs and the skinned vertex program. Run it after changing
+those shader entry points or their materials.
 
 The Lua tests exercise quality selection, required device-limit boundaries,
 4K dispatches, projection changes, compatibility exports, allocation sizing,
@@ -63,6 +66,27 @@ profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
 
+## DX12 cached GI
+
+On Windows, build Gallery with Bob's `--debug-output-hlsl true` option.
+Use a Visual Studio x64 developer prompt at the DRP root. Set `GALLERY` to
+the example's project directory.
+
+```bat
+cl /nologo /EHsc /std:c++17 /O2 tests\denoise_reuse_dx12.cpp d3d12.lib dxgi.lib
+denoise_reuse_dx12.exe "%GALLERY%\build\default\drp\features\gi\denoise.spc"
+```
+
+The test replays the compiled shader on DXGI adapter 0. Append an adapter
+index to select another GPU. Use real hardware. WARP passed even with the
+original bug on the RTX 3060 Ti (driver 610.88).
+
+All four cases should report `wrong 0` and the process should exit with 0.
+Only stride 2 with reuse off should change the 64 scratch entries. Stride 4
+must resolve lighting and mark history valid even on a cached frame.
+If the shader's buffer bindings or record layout change, update this fixture
+alongside `denoise.cp`, `active.glsl` and `graph.glsl`.
+
 The AA suite covers project settings, runtime resets, missing dependencies,
 device limits, HDR and LDR ordering, custom outputs, both presets, debug source
 lifetime, resize, allocation failures and cleanup.
@@ -81,40 +105,21 @@ the camera stops jittering when leaving TAA and that the GUI stays sharp.
 
 ### Checking built mipmaps
 
-From the project root, use the same Bob jar to build Sponza and inspect the
-compiled texture profiles and every source PNG's mip chain through 1×1.
-The second command uses Java source-file mode and expects a loose build.
+In a disposable copy of the [bridge project](../examples/antialiasing/README.md)
+with DRP installed, point `SPEC` to the absolute path of `tests/TextureProfilesSpec.java`.
+Use the same Bob jar for the regression check and both uncompressed builds.
+The second preset requires the [engine mip filters](https://github.com/defold/defold/issues/14164).
 
 ```sh
-java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
-java -cp "$BOB" tests/TextureProfilesSpec.java build/default
+java -cp "$BOB" "$SPEC" --fixtures
+java -jar "$BOB" --settings filtering.settings --settings fixtures.settings resolve build
+java -cp "$BOB" "$SPEC" build/default
+java -jar "$BOB" --settings surfaces.settings --settings fixtures.settings --output build/surfaces build
+java -cp "$BOB" "$SPEC" build/surfaces build/default
 ```
 
-With [Bob from the mipmap branch](../drp/features/textures/README.md#foliage-and-normal-maps),
-compare the combined SMAA and surface preset to the standard build above.
-Use each settings file on its own. The check reads `game.projectc` to verify
-SMAA High, 4× filtering and the selected profile in the compiled project.
-
-```sh
-java -jar "$BOB" --settings examples/sponza/surfaces.settings --output build/surfaces build
-java -cp "$BOB" tests/TextureProfilesSpec.java build/surfaces build/default
-```
-
-Defold's texture generator tests cover normal cancellation, straight and
-premultiplied alpha, cutoff handling and authored KTX2 levels. This check reads
-the compiled model bindings, compares all original base levels and untouched
-textures, checks every generated normal against RGB8 quantization error and
-measures the three cutouts both at texel centers and between texels. Bilinear
-coverage must stay within one percentage point down to 2×2 on these assets.
-Use uncompressed builds for the byte and direction checks.
-
-For a GPU check, hold the camera steady, hide the overlay and capture the
-same view at 4×, bilinear, trilinear, 2×, 4×, 8×, 16×, material and 4×.
-In Sponza, bilinear and material should match. Compare repeated 4× frames
-within a run to catch stale sampler state. On the Mac test machine, these
-matched byte for byte on both Metal and Vulkan with Forward+ and compatibility
-rendering. Allow small differences between launches. Separate 1080p Metal
-captures of the interactive example differed at up to 19 pixels.
+The test checks the complete mip chains for a cutout, a normal map and a
+control texture. It compares level zero, normal lengths and alpha coverage.
 
 ### Optional SMAA pixel tests
 
@@ -139,9 +144,65 @@ checkout, resolves three local archives, checks the bake after a light edit,
 bundles with the supplied engine and verifies that restore and a subsequent
 build return to the source scene. It also exports a temporary compatibility
 project and checks both of Bob’s bundle graphs. The GI build must include
-the bake and the gather program. The compatibility build must start with
+the diffuse and reflection bakes and the lighting programs. The compatibility build must start with
 the source lights and omit compute programs, GI materials and the bake.
 The test leaves the working project untouched.
 
+The same test builds Gallery's WebGPU shaders locally. It checks the
+compute programs and the fragment input limit for GI receivers. A browser
+run is still needed to verify pipeline creation, buffer bindings and the
+rendered image. Use a WebGPU engine with the DRP native extension linked
+in and confirm the startup log reports `ADAPTER_FAMILY_WEBGPU`.
+
 See the [six-scene Surface GI results](../docs/GI_VALIDATION.md) for the
 Metal configuration, performance measurements and remaining limitations.
+
+Verify the reflection probe search with a synthetic floor, a partition
+and an open sky. The same test checks emitter visibility, apparent area,
+sRGB texture decoding, a tiny textured source, packed HDR colors and
+depth moments on a plane, including edge texels and sky misses. It
+checks the optional capture fit against a glossy floor, a matte surface,
+a separate influence region and an obstruction between visible targets.
+It only needs Blender's bundled Python modules.
+
+```sh
+blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python tests/reflection_probe_spec.py
+```
+
+In [Gallery](../examples/gallery/README.md#compare-reflections), switch between
+Standard, High and Ultra in **F1 → Surface GI**. With **Reflections** on
+**Auto**, check the effective bounce count and method in the footer. Press
+**H** to compare Off, Probes and Hybrid. Restore the feature to return to
+the project's choices.
+
+Check the [GI memory targets](../docs/GI_MEMORY.md) in the footer and
+the render script. Compare the same camera at different resolutions.
+Turning off reflections should release the atlas and both kinds of
+screen targets. The uploaded graph and probe buffers stay resident.
+Disable reflection baking and rebake to test the diffuse-only package.
+
+Move a ball in front of the polished floor. The static box probes should
+stay stable while the camera turns. Hybrid should show the visible ball.
+Ultra should reduce its trail over the background. Move the ball out of
+view and check both the probe fallback and the transition at the screen
+edge. Use [Material Studio](../examples/materials/README.md) to check
+the transition from polished to rough materials and moving highlights.
+
+Check `drp.gi_updates=auto` against `always` in the same four-bounce pan.
+Keep camera-dependent reflections active. Repeat with a moving emitter,
+a rotating native spot and a sun sweep without sending `gi_probe_dirty`.
+Stop the sun to check patch history convergence. Compare matching frames
+and use GPU timings for the gathers. Both modes submit all four dispatches.
+`update_reason` reports CPU eligibility only.
+
+Run the same pan with `drp.gi_probe_updates=dirty` and `drp.gi_updates=always`. After the first
+frame, expect zero `probes_refreshed` while the lights and proxies stay
+fixed. Check that the floor reflection moves with the camera. Test a
+moving emitter and notify the renderer for each sun change. With
+`staggered` and continuous motion, verify that the final half updates
+once when motion stops. Switch to direct lighting and back to force
+a complete refresh.
+
+For the actor regression, turn off **Emissive bounce** and toggle
+**Object bounce** with the sphere near the floor. Look for a small local
+change. Check that the distant walls retain their original color.

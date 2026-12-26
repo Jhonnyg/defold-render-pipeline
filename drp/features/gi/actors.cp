@@ -1,4 +1,5 @@
 #version 430
+#extension GL_EXT_samplerless_texture_functions : enable
 #include "/drp/shaders/clustered_config.glsl"
 #define MAX_LIGHT_COUNT DRP_CLUSTER_LIGHT_CAPACITY
 #include "/builtins/materials/lighting.glsl"
@@ -14,6 +15,7 @@ layout(std140,set=0,binding=0) uniform ActorSettings {
     vec4 gi_poses[16];
     vec4 gi_gains;
     vec4 gi_support[8];
+    vec4 gi_emission[8];
 };
 layout(local_size_x=128) in;
 shared vec4 partial[128];
@@ -77,6 +79,7 @@ vec3 tap(uint a) { return vec3(samples_data[a],samples_data[a+1u],samples_data[a
 // Six incident lobes per proxy. Integrate the visible flux from nearby
 // patches, including live illumination before filter.cp reuses those slots.
 void main() {
+    if (gi_reuse != 0u) return;
     uint lane=gl_LocalInvocationID.x, actor=gl_WorkGroupID.x, face=gl_WorkGroupID.y;
     uint base=gi_actor_base(actor);
     vec4 obj=gi_poses[actor*2u];
@@ -134,7 +137,9 @@ void main() {
             uint at=gi_tile(id)+26u;
             farSum.rgb+=support*(gi_gains.x*gi_distant(at)+gi_gains.y*gi_distant(at+6u)+gi_gains.z*gi_distant(at+12u));
         }
-        local+=light_data[gi_direct_base()+id]*support;
+        // The direct buffer's W is scratch for link reconstruction. The
+        // denominator must sum the same weights that multiply the RGB.
+        local+=vec4(light_data[gi_direct_base()+id].rgb,1.0)*support;
     }
     // Reduce visible and total sun weights with the existing gather.
     int sun=gi_sun();
@@ -157,6 +162,7 @@ void main() {
         if(face==0u) {
             light_data[base]=obj;
             light_data[base+1u]=gi_support[actor];
+            light_data[base+GI_ACTOR_EMISSION]=gi_emission[actor];
         }
         vec3 fixedLight=direct[0].rgb/max(.0001,direct[0].a);
         // Emit first-bounce light only. The gathered bounce already lit this proxy.

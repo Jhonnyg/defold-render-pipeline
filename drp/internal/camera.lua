@@ -22,4 +22,17 @@ function M.snapshot()
 	end
 end
 
+-- Reapply the same projection after an intermediate fullscreen or atlas draw.
+function M.bind(context, pass)
+	if pass.projection then
+		-- An active camera component would replace our per-sample projection at draw time.
+		render.set_camera()
+		render.set_view(context.camera.view)
+		render.set_projection(pass.projection)
+		pass.frustum = pass.projection * context.camera.view
+	else
+		render.set_camera(context.camera.component, { use_frustum = true })
+	end
+end
+
 return M

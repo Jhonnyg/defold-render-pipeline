@@ -1,12 +1,12 @@
 name: "antialiasing"
 embedded_instances {
   id: "bridge"
-  data: "components { id: \"bridge\" component: \"/examples/antialiasing/bridge.model\" }\n"
+  data: "components { id: \"bridge\" component: \"/bridge.model\" }\n"
 }
 embedded_instances {
   id: "plane"
   position { x: -12.0 z: -9.0 }
-  data: "components { id: \"plane\" component: \"/examples/antialiasing/plane.model\" }\n"
+  data: "components { id: \"plane\" component: \"/plane.model\" }\n"
 }
 embedded_instances {
   id: "camera"
@@ -15,6 +15,6 @@ embedded_instances {
   "  type: \"camera\"\n"
   "  data: \"aspect_ratio: 1.5\\nfov: 0.9272952\\nnear_z: 0.1\\nfar_z: 100.0\\nauto_aspect_ratio: 1\\n\"\n"
   "}\n"
-  "components { id: \"controls\" component: \"/examples/antialiasing/controls.script\" }\n"
-  "components { id: \"hud\" component: \"/examples/antialiasing/hud.gui\" }\n"
+  "components { id: \"controls\" component: \"/controls.script\" }\n"
+  "components { id: \"hud\" component: \"/hud.gui\" }\n"
 }

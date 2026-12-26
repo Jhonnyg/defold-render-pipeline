@@ -1,6 +1,7 @@
 -- The scene, motion and cluster grid share one jittered projection.
 -- History is on a stable output grid and never includes GUI or debug draws.
 local native = require("drp.internal.native")
+local targets = require("drp.internal.scene_targets")
 local resources = require("drp.internal.resources")
 
 local M = {}
@@ -34,22 +35,15 @@ local sequences = { high = samples(8), ultra = samples(16) }
 
 function M.initialize()
 	state = {}
-	for _, name in ipairs({ "history_a", "history_b", "scene", "motion" }) do
+	for _, name in ipairs({ "history_a", "history_b" }) do
 		assert(resources.declare("aa." .. name, {
 			type = "render_target", owner = "aa",
-			color = name == "scene" and "rgba8" or "rgba16f", depth = name == "scene" or name == "motion",
+			color = "rgba16f",
 		}))
 	end
 	if _G.render and _G.graphics and _G.vmath then
 		state.resolve = render.predicate({ "drp_taa_resolve" })
 		state.resolve_motion = render.predicate({ "drp_taa_resolve_motion" })
-		state.surfaces = {
-			{ "drp_taa_motion", render.predicate({ "model" }) },
-			{ "drp_taa_motion", render.predicate({ "drp_cluster_opaque" }) },
-			{ "drp_taa_motion_mask", render.predicate({ "drp_cluster_mask" }) },
-			{ "drp_taa_motion_skinned", render.predicate({ "drp_gi_receiver_skinned" }) },
-		}
-		state.motion_constants = render.constant_buffer()
 		state.present = render.predicate({ "drp_taa_present" })
 		state.constants = render.constant_buffer()
 	end
@@ -60,89 +54,47 @@ function M.reset()
 end
 
 function M.release()
-	if state.read or state.write or state.scene then
+	if state.read or state.write then
 		render.set_render_target(render.RENDER_TARGET_DEFAULT)
-		for _, key in ipairs({ "read", "write", "scene", "motion" }) do
+		for _, key in ipairs({ "read", "write" }) do
 			if state[key] then render.delete_render_target(state[key]) end
 			state[key] = nil
 		end
 	end
 	state.pass, state.current, state.source, state.produced = nil, nil, nil, nil
-	state.motion_failure = nil
+	state.motion_failure, state.motion, state.use_motion = nil, nil, nil
 	M.reset()
 end
 
 local function allocate(width, height, hdr)
-	local function target(name, scene)
+	local function target(name)
 		local desc = {
 			[graphics.BUFFER_TYPE_COLOR0_BIT] = {
 				width = width, height = height, flags = render.TEXTURE_BIT,
-				format = scene and graphics.TEXTURE_FORMAT_RGBA or graphics.TEXTURE_FORMAT_RGBA16F,
+				format = graphics.TEXTURE_FORMAT_RGBA16F,
 				min_filter = graphics.TEXTURE_FILTER_LINEAR, mag_filter = graphics.TEXTURE_FILTER_LINEAR,
 				u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE, v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
 			},
 		}
-		if scene then
-			desc[graphics.BUFFER_TYPE_DEPTH_BIT] = {
-				width = width, height = height, flags = render.TEXTURE_BIT,
-				format = graphics.TEXTURE_FORMAT_DEPTH,
-				min_filter = graphics.TEXTURE_FILTER_NEAREST, mag_filter = graphics.TEXTURE_FILTER_NEAREST,
-			}
-		end
 		return assert(render.render_target("drp_taa_" .. name, desc))
 	end
 	state.read = target("history_a")
 	state.write = target("history_b")
-	if not hdr then state.scene = target("scene", true) end
 	state.width, state.height, state.hdr = width, height, hdr
 end
 
--- The model pass is optional. Losing it must never disable camera reprojection.
-local function release_motion()
-	if state.motion then
-		render.set_render_target(render.RENDER_TARGET_DEFAULT)
-		render.delete_render_target(state.motion)
-		state.motion = nil
-		M.reset()
-	end
+function M.can_sample_motion(context)
+	local limits = (context.capabilities or {}).limits or {}
+	return (limits.max_textures_per_stage or 4) >= 4 and (limits.max_samplers_per_stage or 4) >= 4
 end
 
-local function configure_motion(context)
-	local caps = context.capabilities or {}
-	local limits = caps.limits or {}
-	local reason
+local function motion_reason(context, outputs)
 	if context.profile.settings.antialiasing.motion_vectors == false then
-		reason = "disabled by profile"
-	elseif not (caps.features and caps.features.model_history) then
-		reason = "requires Defold model history"
-	elseif (limits.max_textures_per_stage or 4) < 4 or (limits.max_samplers_per_stage or 4) < 4 then
-		reason = "motion vectors need four texture samplers"
+		return "disabled by profile"
+	elseif not M.can_sample_motion(context) then
+		return "motion vectors need four texture samplers"
 	end
-	if reason then
-		release_motion()
-		state.motion_failure = nil
-		return reason
-	end
-	if context.transition then state.motion_failure = nil end
-	if state.motion_failure then return state.motion_failure end
-	if not state.motion then
-		local ok, target = pcall(render.render_target, "drp_taa_motion", {
-			[graphics.BUFFER_TYPE_COLOR0_BIT] = {
-				width = state.width, height = state.height, flags = render.TEXTURE_BIT,
-				format = graphics.TEXTURE_FORMAT_RGBA16F,
-				min_filter = graphics.TEXTURE_FILTER_NEAREST, mag_filter = graphics.TEXTURE_FILTER_NEAREST,
-			},
-			[graphics.BUFFER_TYPE_DEPTH_BIT] = {
-				width = state.width, height = state.height, format = graphics.TEXTURE_FORMAT_DEPTH,
-			},
-		})
-		if not ok or not target then
-			state.motion_failure = "motion target allocation failed: " .. tostring(target)
-			return state.motion_failure
-		end
-		state.motion = target
-		M.reset()
-	end
+	return outputs.motion_reason or state.motion_failure
 end
 
 local function unsupported(context, outputs)
@@ -187,14 +139,20 @@ function M.begin_frame(context, quality, outputs)
 			return state.failure.reason
 		end
 	end
-	state.motion_reason = configure_motion(context)
+	state.source = outputs.linear_target
+	if not hdr then
+		local target, sampled, err = targets.acquire(context, false, true)
+		if not target or not sampled then return err or "scene depth unavailable" end
+		state.source, outputs.sampleable_depth = target, sampled
+	end
+	if context.transition then state.motion_failure = nil end
+	state.motion, state.motion_reason = nil, motion_reason(context, outputs)
 	local ok, err
-	if state.motion then
+	if not state.motion_reason then
 		ok, err = native.submit_fullscreen("/drp/features/aa/resolve_motion.materialc")
 		if not ok then
 			state.motion_failure = "motion resolve unavailable: " .. tostring(err)
 			state.motion_reason = state.motion_failure
-			release_motion()
 		end
 	end
 	if not ok then ok, err = native.submit_fullscreen("/drp/features/aa/resolve.materialc") end
@@ -202,7 +160,9 @@ function M.begin_frame(context, quality, outputs)
 	if not ok then return "TAA submission failed: " .. tostring(err) end
 	if quality ~= state.quality or context.transition or (context.dt or 0) > 0.25 then M.reset() end
 	state.quality = quality
-	state.source = outputs.linear_target or state.scene
+	local use_motion = state.motion_reason == nil
+	if use_motion ~= state.use_motion then M.reset() end
+	state.use_motion = use_motion
 end
 
 local function camera_cut(camera, frame)
@@ -232,10 +192,6 @@ function M.configure_scene(context, pass)
 	shift.m03, shift.m13 = 2 * dx, 2 * dy
 	local p = camera.projection
 	pass.projection = shift * p
-	if not state.motion_reason then
-		state.motion_constants.motion_projection = p
-		state.motion_constants.motion_previous_view = state.previous and state.previous.view or camera.view
-	end
 	local vp = p * camera.view
 	local constants = state.constants
 	constants.taa_reprojection = state.previous and state.previous.vp * vmath.inv(vp) or vmath.matrix4()
@@ -254,34 +210,13 @@ local function draw(name, predicate, constants)
 	render.disable_material()
 end
 
-local function render_motion(context, pass)
-	render.set_camera()
-	render.set_view(context.camera.view)
-	render.set_projection(pass.projection)
-	render.set_render_target(state.motion)
-	render.set_viewport(0, 0, state.width, state.height)
-	render.set_color_mask(true, true, true, true)
-	render.set_depth_mask(true)
-	render.disable_state(graphics.STATE_BLEND)
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.enable_state(graphics.STATE_DEPTH_TEST)
-	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
-	render.clear({
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0, 0, 0, 0),
-		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
-	})
-	local options = { constants = state.motion_constants, frustum = pass.frustum, sort_order = render.SORT_FRONT_TO_BACK }
-	for _, surface in ipairs(state.surfaces) do
-		render.enable_material(surface[1])
-		render.draw(surface[2], options)
-	end
-	render.disable_material()
+function M.wants_motion()
+	return state.use_motion == true
 end
 
-function M.resolve_scene(context, pass)
+function M.resolve_scene(context, pass, frame)
 	if state.pass ~= pass or not pass.rendered or pass.target ~= state.source or state.produced then return end
-	if not state.motion_reason then render_motion(context, pass) end
+	if state.use_motion then state.motion = assert(frame["scene.motion"]) end
 	render.set_camera()
 	render.set_view(vmath.matrix4())
 	render.set_projection(vmath.matrix4())
@@ -308,6 +243,7 @@ function M.resolve_scene(context, pass)
 	render.disable_texture("taa_depth")
 	render.disable_texture("taa_color")
 	pass.resolved_color = state.write
+	frame["scene.resolved"] = state.write
 	if not state.hdr then
 		render.set_render_target(render.RENDER_TARGET_DEFAULT)
 		render.enable_texture("taa_history", state.write, graphics.BUFFER_TYPE_COLOR0_BIT)

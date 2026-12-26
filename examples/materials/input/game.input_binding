@@ -1,0 +1,6 @@
+key_trigger { input: KEY_1 action: "diffuse" }
+key_trigger { input: KEY_2 action: "probe" }
+key_trigger { input: KEY_3 action: "hybrid" }
+key_trigger { input: KEY_SPACE action: "motion" }
+key_trigger { input: KEY_V action: "specular" }
+key_trigger { input: KEY_F1 action: "F1" }

@@ -27,7 +27,7 @@ local taa = require("drp.features.aa.taa")
 
 ---@class drp.State
 ---@field initialized boolean Whether the pipeline has been initialized.
----@field features table[] Included feature descriptors (name, label, requirements), in render-stage order.
+---@field features table[] Included feature descriptors (name, label, requirements), in registration order.
 ---@field frame integer Number of frames begun through `drp.begin_frame()`.
 ---@field requested_quality string|nil Latest requested profile, including a pending request.
 ---@field effective_quality string|nil Currently active effective profile.
@@ -44,14 +44,34 @@ local taa = require("drp.features.aa.taa")
 ---@field grid_z integer Number of logarithmic depth slices.
 ---@field cluster_count integer Total cluster count.
 ---@field tile_size integer Tile width and height in pixels.
----@field shader_light_capacity integer Reflected LightBuffer capacity.
+---@field shader_light_capacity integer Reflected engine LightBuffer capacity.
+---@field local_light_count integer Additional DRP point and spot lights uploaded.
+---@field local_light_bytes integer Active bytes in the light record prefix.
 ---@field max_lights_per_cluster integer Effective per-cluster list capacity.
 ---@field index_capacity integer Total compact-index capacity.
 ---@field capacity_clamped boolean Whether device limits reduced the profile request.
 ---@field storage_bytes integer Total extension-owned cluster buffer bytes.
 ---@field maximum_light_tests integer Conservative upper bound before depth-range rejection.
 ---@field depth_range_culling boolean Whether tile depth ranges reject empty slices.
+---@field depth_source string Cluster depth source this frame (raster, compute, off or inactive).
 ---@field buffer_sizes table<string, integer> Per-buffer allocation sizes.
+
+---@class drp.GIDiagnostics
+---@field available boolean
+---@field profile string
+---@field reflections string Effective reflection path for this frame.
+---@field bounces integer
+---@field total_bytes integer Estimated GPU payload owned by GI.
+---@field budget_bytes integer Advisory target for this GI profile.
+---@field budget_exceeded boolean
+---@field buffer_bytes integer All GI storage buffers, including probe and volume data.
+---@field probe_bytes integer Probe data and relighting scratch within buffer_bytes.
+---@field volume_bytes integer L1 volume storage within buffer_bytes.
+---@field shadow_bytes integer Color and depth attachments for the two shadow maps.
+---@field probe_atlas_bytes integer Filtered reflection atlas.
+---@field probe_pass_bytes integer Extra targets for the probe-only pass.
+---@field half_ssr_bytes integer Extra targets for the hybrid pass.
+---@field proxy_mask_bytes integer Active proxy lists included in the cluster buffers.
 
 ---@class drp.HDRDiagnostics
 ---@field enabled boolean Whether the profile requests HDR.
@@ -115,7 +135,8 @@ local taa = require("drp.features.aa.taa")
 ---@field current drp.QualityResolution Newly active resolution.
 
 ---@class drp.InitializeOptions
----@field features table[]|nil Ordered feature modules, selected only in render-script initialization. An empty list includes no features.
+---@field pipeline table|nil Overrides by feature and property, applied above the quality profile and below runtime changes.
+---@field features table[]|nil Registered feature modules, selected only in render-script initialization. An empty list includes no features.
 ---@field quality string|nil Initial requested profile. Defaults to `drp.default_profile`.
 ---@field platform string|nil Platform override, primarily useful for tests.
 ---@field capabilities table|nil Capability values supplied by a native provider or test.
@@ -230,8 +251,10 @@ end
 ---The clustered record includes grid dimensions, effective capacities, buffer
 ---sizes, and the conservative assignment workload. Exact occupancy and
 ---overflow remain GPU-resident and are visualized by the clustered heatmap.
----@param name string Feature name, for example `"clustered"`, `"hdr"`, `"gtao"`, `"aa"` or `"textures"`.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
+---The GI record estimates resident GPU payload and compares it to the active
+---profile's budget. Read it in the render script after drawing a frame.
+---@param name string Registered feature name.
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.GTAODiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|drp.GIDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
@@ -349,6 +372,24 @@ end
 ---@return string|nil error
 function M.set_feature_property(id, value)
 	return pipeline.set_feature_property(id, value)
+end
+
+---Replace the scene's additional Forward+ lights. Supply an empty array to clear.
+---Submit in the render context, or from a script with script.shared_state enabled.
+---Records use world position, RGB color, range, optional intensity and optional
+---spot direction with full inner_angle and outer_angle in radians.
+---@param lights table[]
+---@return boolean|nil success
+---@return string|nil error
+function M.set_clustered_lights(lights)
+	return require("drp.features.clustered.lights").set(lights)
+end
+
+---Returns the current compiled passes, logical resources and consumers.
+---The defensive snapshot is available after the first frame begins.
+---@return table|nil
+function M.get_render_graph()
+	return pipeline.get_render_graph()
 end
 
 return M

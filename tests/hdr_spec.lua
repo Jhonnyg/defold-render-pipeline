@@ -69,6 +69,7 @@ function M.run()
 		end,
 	}, { __index = function(_, name) return function(...) event(name, ...) end end })
 	local hdr = require("drp.features.hdr.hdr")
+	local targets_pool = require("drp.internal.scene_targets")
 	local resources = require("drp.internal.resources")
 	resources.reset()
 	hdr.initialize()
@@ -80,7 +81,9 @@ function M.run()
 	local function begin()
 		events = {}
 		submitted = false
-		hdr.begin_frame(context)
+		targets_pool.begin_frame()
+		hdr.begin_frame(context, { required = {} })
+		targets_pool.trim()
 		return hdr.get_diagnostics()
 	end
 	local function scene_pass(rendered)
@@ -185,6 +188,7 @@ function M.run()
 	_G.drp_native = nil
 	assert(not frame().available and next(targets) == nil, "bridge loss must release the HDR target")
 	hdr.finalize()
+	targets_pool.finalize()
 	assert(allocations == deletions)
 	resources.reset()
 	for _, name in ipairs({ "render", "graphics", "vmath", "camera", "sys", "hash", "drp_native" }) do

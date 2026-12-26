@@ -17,7 +17,9 @@ local function finite(n)
 end
 
 --- Register or replace a model. Bounds and overrides are local to the game object.
--- options: albedo (linear RGB), priority, center, radius, or rig with near/far distances.
+-- albedo is linear RGB reflectance. Optional emission is the emitted radiance
+-- in linear RGB, independent of the model's material and incident lighting.
+-- Other options are priority, center, radius, or rig with near/far distances.
 function M.register(component, options)
 	local url = msg.url(component)
 	local o = options or {}
@@ -27,7 +29,14 @@ function M.register(component, options)
 	local color = o.albedo or vmath.vector3(0.72)
 	assert(finite(color.x) and finite(color.y) and finite(color.z)
 		and color.x >= 0 and color.y >= 0 and color.z >= 0, "invalid GI albedo")
+	local emission = o.emission
+	if emission then
+		assert(finite(emission.x) and finite(emission.y) and finite(emission.z)
+			and emission.x >= 0 and emission.y >= 0 and emission.z >= 0, "invalid GI emission")
+		emission = vmath.vector4(emission.x, emission.y, emission.z, 0)
+	end
 	local entry = {
+		emission = emission,
 		url = url, root = msg.url(url.socket, url.path, nil),
 		owner = owner,
 		albedo = vmath.vector4(color.x, color.y, color.z, 1),
@@ -36,6 +45,7 @@ function M.register(component, options)
 	assert(finite(entry.priority), "invalid GI priority")
 	if o.rig then
 		entry.skin = character.bind(url, o.rig, entry.owner, entry.albedo, o.near, o.far)
+		entry.skin.emission = emission
 		entry.radius = o.rig.extent * 0.5
 		entry.cost = o.rig.far
 	else
@@ -127,7 +137,7 @@ function M.update(eye)
 			else
 				local p = entry.position
 				actors[#actors + 1] = { sphere = vmath.vector4(p.x, p.y, p.z, entry.size),
-					owner = entry.owner, albedo = entry.albedo }
+					owner = entry.owner, albedo = entry.albedo, emission = entry.emission }
 			end
 			if entry.active then selected = selected + 1 end
 		end

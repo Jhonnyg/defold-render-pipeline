@@ -1,23 +1,16 @@
 # Scene rendering and feature stages
 
 `pipeline.lua` schedules feature work around the shared scene renderer in
-`scene.lua`. Feature modules own their GPU resources and preparation passes;
-they do not import one another or own the complete scene draw sequence.
-
-The clustered feature supplies depth ranges, light assignment, shader constants
-and buffer bindings. HDR supplies a scene target and linear-output requirement,
-then tone maps the completed scene. TAA resolves before tone mapping and SMAA
-runs on display-encoded color. `scene.lua` owns camera/viewport setup,
-clearing, material selection, shared bindings and the opaque, masked, model and
-transparent draws for both lighting paths.
+`scene.lua`. The [render graph](../../docs/RENDER_GRAPH.md) schedules
+feature passes and owns shared frame targets. The renderer owns the camera,
+clear, bindings and opaque, masked, model and transparent draws.
 
 ## Frame stages
 
 1. Apply pending profile changes and resize notifications. After quality
    listeners run, snapshot the last enabled camera into `context.camera`.
 2. Snapshot the selected debug view into `context.debug`, then call every
-   feature's `begin_frame(context, outputs)`. HDR publishes its `linear_target`
-   and `sampleable_depth` flag in this frame's shared outputs. Allocate resources and submit
+   feature's `begin_frame(context)`. Allocate resources and submit
    all native fullscreen entries here, before any draw builds the render list.
 3. Call `render_before_scene(context)` for passes that produce scene inputs
    using their own targets.
@@ -36,18 +29,13 @@ transparent draws for both lighting paths.
 8. Draw the scene using its constants and bindings. Restore depth writes for
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
-9. Call `resolve_scene(context, pass)`. TAA writes `resolved_color` for HDR
-   or presents the resolved LDR scene itself.
-10. Call `render_after_scene(context, pass)`. HDR presents only if its target was
-   selected and the scene was rendered, once per pass. With SMAA enabled, HDR
-   writes to `display_target` and marks it ready. SMAA resolves this color or
-   the direct LDR scene to the backbuffer.
-11. Query and present the selected debug source directly on the backbuffer,
+9. Run `resolve_scene` on completed scene inputs, then `render_after_scene(context, pass)`. HDR presents only if its target was
+   selected and the scene was rendered, once per pass.
+10. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
-Hooks are optional. Registration order in `features.lua` orders features within
-each stage. The existing initialize, profile-change, resize, message and finalize
-hooks remain; finalization runs features in reverse registration order.
+The graph schedules render hooks by stage and dependency. Setup, resize,
+profile and message callbacks keep registration order. Finalization runs in reverse.
 
 ## Per-scene data
 
@@ -60,8 +48,6 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | Field | Default | Contribution |
 | --- | --- | --- |
 | `target` | Backbuffer | Output feature selects the scene render target. |
-| `projection` | `nil` | Optional per-sample projection for scene draws, culling and clustered lighting. |
-| `resolved_color` | `nil` | Optional temporal result read by HDR instead of the original scene. |
 | `linear_output` | `false` | Requests linear shader output for later presentation. |
 | `display_target` | `nil` | Optional destination for HDR tone mapping, supplied by AA. |
 | `display_ready` | `nil` | HDR marks the display conversion complete before AA reads it. |
@@ -72,7 +58,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `storage_buffers` | Empty array | Append `{ handle, set, binding }` for scene-wide storage bindings. |
 | `rendered` | `false` | Only the scene renderer marks completion; output features inspect it. |
 
-There is one scene-output owner. Features use distinct constant/sampler names
+The graph manages the shared scene target. Features use distinct constant/sampler names
 and descriptor slots. A feature that is unavailable leaves the default target
 or lighting path selected, omits its resource bindings and supplies neutral
 constants when its shader interface requires them. Thus missing optional
@@ -98,7 +84,7 @@ resources. A feature can implement these optional hooks:
   `texture` or `scene`. The registry attaches the feature name.
 - `get_debug_source(context, id)` returns the current frame's source, or
   `nil, reason` when it was not produced. A texture source supplies
-  `{ target, attachment, width, height, mode }`; mode is `visibility`, `edges`, `weights`, `motion` or
+  `{ target, attachment, width, height, mode }`; mode is `visibility`, `edges`, `weights` or
   `depth` (also supplying the positive camera `far` plane). A scene source
   confirms completion of its visualization and may supply dimensions.
 

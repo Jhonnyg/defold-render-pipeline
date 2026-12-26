@@ -15,10 +15,6 @@ path_settings {
   profile: "PBR"
 }
 path_settings {
-  path: "/examples/sponza/textures/**"
-  profile: "PBR"
-}
-path_settings {
   path: "**"
   profile: "Default"
 }

@@ -15,27 +15,7 @@ path_settings {
   profile: "Color"
 }
 path_settings {
-  path: "/examples/sponza/textures/*_normal.png"
-  profile: "Normal"
-}
-path_settings {
-  path: "/examples/sponza/textures/sponza_01_base_color.png"
-  profile: "Cutout"
-}
-path_settings {
-  path: "/examples/sponza/textures/sponza_04_base_color.png"
-  profile: "Cutout"
-}
-path_settings {
-  path: "/examples/sponza/textures/sponza_50_base_color.png"
-  profile: "Cutout"
-}
-path_settings {
   path: "/assets/pbr/**"
-  profile: "PBR"
-}
-path_settings {
-  path: "/examples/sponza/textures/**"
   profile: "PBR"
 }
 path_settings {

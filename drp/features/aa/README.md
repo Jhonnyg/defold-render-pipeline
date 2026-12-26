@@ -90,7 +90,7 @@ sampleable depth and a positive camera depth range. If unavailable, DRP tries
 SMAA before drawing the scene. Check `fallback_reason` in AA diagnostics.
 
 Custom renderers need `drp_taa_resolve` and `drp_taa_present` alongside the
-SMAA materials. Register AA after HDR. Existing custom destinations bypass AA.
+SMAA materials. Existing custom destinations bypass AA.
 
 ## Motion vectors
 
@@ -141,7 +141,7 @@ from the bundled renderers. Otherwise disable model motion.
 
 ## SMAA integration
 
-For custom presets, register `drp.features.aa.aa` after HDR and keep the three
+For custom presets, register `drp.features.aa.aa` and keep the three
 `drp_smaa_*` material resources in your renderer. The feature runs after
 transparent draws and before debug views and the GUI. HDR tone maps once into
 the AA color target. With LDR the scene writes directly to it.

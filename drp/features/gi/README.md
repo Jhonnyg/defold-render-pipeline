@@ -40,18 +40,121 @@ If a volume path is set on the smaller renderer, the diagnostics report
 `volume_reason` and the surface solve continues. For clustered lighting
 without GI, clear `drp.gi_path` and select `/drp/clustered.render`.
 
-If you copied an earlier DRP render file, refresh its GI resources from the
-matching stock renderer. The two shadow maps now share the three
-`drp_gi_depth_*` materials. The groups dispatch clears the proxy count at
-binding 9 before compaction. Remove the old `drp_gi_spot_*` materials and
-`drp_gi_reset` compute registration from custom lists.
+## Choosing a GI profile
+
+Start with **High** and **Auto**. Open **F1 → Surface GI** and click
+**GI quality** to cycle profiles while playing. The **Quality** selector
+at the top of the panel controls the entire renderer separately.
+
+| GI quality | Diffuse bounces | Auto reflections with a probe bake |
+| --- | ---: | --- |
+| Standard | 2 | Relightable probes only. Try this first when frame time is limited. |
+| High | 4 | Probes plus half-resolution screen-space reflections for visible details. |
+| Ultra | 4 | High with an extra background layer and softer edges around moving objects. |
+
+All three use adaptive receivers, spatial and temporal smoothing, and
+reuse lighting while the scene is still. Configure just the choices you
+want to persist in the existing `[drp]` section of `game.project`.
+
+```ini
+[drp]
+gi_profile = high
+gi_reflections = auto
+```
+
+**Reflections** appears when the project has a reflection file. **Auto**
+follows the table. **Off**, **Probes** and **Hybrid** override that choice
+across quality changes. The footer shows what is running. Use **R** next
+to a control to restore its startup value. F1 changes last for this session.
+
+### Enable reflections
+
+In Lightbaker, open the `.surfacegi` file, select **Bake Reflections**
+and leave **Follow GI Quality** checked. Start at 32 pixels per polished
+face. For one room you can leave the probe list empty. For a larger interior,
+add boxes for the individual rooms. Choose **Bake and Enable Surface GI
+in DRP** to generate and connect the matching `.giz` and `.rpl` files.
+Changing GI quality never resizes the bake. Try 64 pixels and rebake
+if smooth materials need sharper off-screen detail.
+
+Without a probe bake the project uses diffuse GI alone. A missing or
+mismatched probe file leaves diffuse GI active and reports the error.
+**Off** releases reflection render targets. The probe data and any allocated
+graph storage stay resident for the next switch. To omit that data, uncheck
+**Bake Reflections** and run **Bake and Enable** again.
+
+### Change settings in a game
+
+A script can use the same controls as the panel. For example, switch to
+Standard and let the profile select reflections.
+
+```lua
+local function set_gi(id, value)
+    msg.post("@render:", "drp_debug_command", {
+        command = "set_control", id = "gi." .. id, value = value
+    })
+end
+
+set_gi("profile", "standard")
+set_gi("reflections", "auto") -- Only for a project with a reflection bake.
+```
+
+| Panel control | Project setting | Runtime ID | Default |
+| --- | --- | --- | --- |
+| GI quality | `gi_profile` | `gi.profile` | `high` |
+| Reflections | `gi_reflections` | `gi.reflections` | `auto` |
+| Diffuse bounce | `gi_enabled` | `gi.enabled` | On |
+| Bounce strength | `gi_strength` | `gi.strength` | 1 |
+| Sky and fixed lights | `gi_base` | `gi.base` | 1 |
+| Light group A | `gi_group_a` | `gi.a` | 1 |
+| Light group B | `gi_group_b` | `gi.b` | 1 |
+| Emissive bounce | `gi_emission_bounce` | `gi.emission_bounce` | On |
+| Object bounce | `gi_object_bounce` | `gi.reflect` | On |
+| Object occlusion | `gi_object_occlusion` | `gi.block` | On |
+
+Group sliders display the short names from Lightbaker. The IDs stay the
+same when you rename a light group. Use 0 or 1 for project switches and
+Lua booleans for runtime switches. All four intensity sliders range from
+0 to 8. Turning off diffuse bounce preserves shadows, direct lighting and
+the reflection choice.
+
+### GPU memory
+
+The **Surface GI** footer shows estimated usage and the current target in
+MiB. Standard targets 240 MiB, High 256 MiB and Ultra 272 MiB. These are
+planning targets for desktop scenes around 1080p. Going over budget leaves
+your settings intact. Larger bakes and higher resolutions need more memory.
+See [GPU memory budgets](../../../docs/GI_MEMORY.md) for measurements,
+how to check your own scene and which settings save the most memory.
+
+#### Standard memory option
+
+Standard draws the geometry once. It shades polished surfaces at full
+resolution. Where the baked surface has enough support and roughness is
+at least 0.56, it evaluates probes at half width and height and reconstructs
+the result at full resolution. It skips the screen trace, hit filter and
+background pass. The three color targets, depth and half-size reflection
+target use about 43.5 MiB at 1080p. Check `probe_pass_bytes` in GI diagnostics.
+
+Set `drp.gi_probe_half=0` for full-resolution forward probes without those
+targets. This saves memory and can be faster in small scenes. Standard also
+uses forward shading if the atlas, three color attachments, sampleable
+depth or fullscreen pass are unavailable, or volume models are active.
 
 ## Changing the light
 
-Moving the live sun or a spotlight changes both direct light and one diffuse
-bounce. The first directional light and first spotlight in the engine light
+Moving the live sun or a spotlight changes both direct and indirect light.
+The first directional light and first spotlight in the engine light
 buffer have shadow maps. Other live lights contribute without shadow maps.
 The geometry and the set of baked light groups stay fixed.
+
+Each extra bounce reflects the previous total indirect light using the patch's
+average diffuse color and gathers it again through the same links. The original
+live sources and the baked first bounce from fixed lights enter each total
+once. This costs one extra reflection, group reduction and gather per step.
+The solver reuses the patch buffers and finishes in the current frame.
+It keeps the baked visibility between patches, so moving a wall still
+requires a new bake. The bounce count only controls diffuse transport.
 
 Adjust the three fixed groups together from a game script. Each message
 replaces the previous override. Gains are clamped to 0–8 and omitted values
@@ -63,41 +166,44 @@ msg.post("@render:", "gi_lighting", { base = 1, a = 0.5, b = 2 })
 msg.post("@render:", "gi_lighting", {})
 ```
 
-Set `drp.gi_enabled = 0` to compare the scene with diffuse bounce disabled.
-This preserves the live shadows and the fixed direct lighting. The compute
-passes still run to reconstruct that lighting. Use `drp.gi_strength` to scale
-bounce and `drp.gi_filter = 1` to smooth neighboring patches. The default
-surface lookup blends up to nine patches and falls back to interpolated
-vertex lighting. Set `drp.gi_surface = 0` to inspect the vertex result.
-
 The debug views `gi.direct`, `gi.indirect` and `gi.coverage` isolate the direct
 light, bounce and vertex bindings. Scene debug views bypass post-processing.
 Use the normal Scene view for comparisons with HDR and ambient occlusion.
 
+## Prebound static vertices (experimental)
+
+Set `gi_prebind = 1` under `[drp]` in `game.project` before using **Bake and
+Enable Surface GI in DRP** with a matching Lightbaker plugin and native baker.
+For each supported static placement, Lightbaker puts the receiver row and
+edge or curve hint into the second UV set of a generated mesh. Authored UV1
+is reserved by default. Only list a component in `gi_prebind_uv1` if you
+know that UV1 is unused, for example `gi_prebind_uv1 = /gallery#model`.
+Use comma-separated component paths for multiple placements.
+
+DRP checks the row bounds and a compact signature of the bake, row, hint,
+quantized world position and normal. A missing or mismatched binding falls
+back to the spatial index. The signature is a runtime guard. Rebake when
+editing the scene and use Lightbaker's `--check` to verify freshness.
+Moving a static mesh does not update the lighting baked into the scene.
+Use the moving model support below for dynamic receivers.
+
+Select **GI lookup** (`gi.prebound`) to see the lookup at one vertex per
+triangle. Green means a prebound row, blue means a spatial match and pink
+means no static row. A pink actor can still receive dynamic GI. This view
+is independent of the per-pixel reconstruction shown in **GI receivers**.
+
+Launch with `--config=drp.gi_prebind=0` to force spatial lookup on the
+same bake. This experiment retains the spatial index and adds per-placement
+mesh copies. Older mesh-only packages still require their matching meshes
+and cannot switch to spatial lookup.
+
 ## Adaptive receivers
 
-Full surface reconstruction is the default. To try the cheaper path for small
-triangles, turn on **Adaptive receivers** in the **Surface GI** tab or add
-these entries to the existing `[drp]` section of `game.project`.
-
-```ini
-gi_adaptive = 1
-gi_edge_limit = 1
-```
-
-**Max edge (cells)** compares the longest edge touching each vertex with the
-patch spacing recorded by Lightbaker. At 1, all those edges must fit within
-one cell. Fully supported regions use interpolated vertex lighting and skip
-the per-pixel patch lookup. Mixed regions still look up patches and blend
-toward vertex lighting at eligible vertices. Increasing the limit can save
-work but can also flatten shading. The slider steps by 1/32 of a cell up to
-127/32. Zero disables the shortcut.
-
-This setting requires **Surface receivers**. Large triangles without eligible
-vertices, prebound meshes and older DGI4 bakes without edge hints keep the
-regular surface lookup. An unbound vertex cannot qualify for the shortcut.
-If the lookup itself fails, the renderer uses whatever vertex lighting is
-available. No extra bake or GPU buffer is required to switch modes.
+All three profiles use vertex lighting on small, well-supported triangles
+and look up the nearby surface patches on larger triangles. The cutoff is
+one patch spacing. If the bake lacks edge hints, DRP uses the surface lookup.
+See [lighting updates](EXPERIMENTS.md) for the cache rules and optional
+selective updates for moving lights.
 
 Choose **GI receivers** (`gi.receivers`) to see which path each pixel uses.
 
@@ -109,9 +215,6 @@ Choose **GI receivers** (`gi.receivers`) to see which path each pixel uses.
 | Red | No usable static lighting binding at this pixel. Moving objects can still receive light through proxies. |
 
 Use **GI bindings** (`gi.coverage`) to inspect the vertex bindings alone.
-The runtime controls are `gi.adaptive` and `gi.edge_limit`. In a render script,
-`pipeline.get_feature_diagnostics("gi")` reports the effective `adaptive`
-setting, the chosen `edge_limit` and whether the bake has `edge_hints`.
 
 ## Moving models
 
@@ -160,11 +263,61 @@ and the number of models waiting. Waiting models can still cast and receive
 live shadows, but lack their own bounced light and baked direct lighting.
 They can appear black in deep shade.
 
-Set `drp.gi_reflect` or `drp.gi_block` to 0 to disable reflection or indirect
+Set `drp.gi_object_bounce` or `drp.gi_object_occlusion` to 0 to disable bounce or indirect
 occlusion. Both default to 1. In a script, send
 `msg.post("@render:", "gi_lighting", { reflect = false, block = true })`
 to isolate occlusion. This also resets any omitted light group overrides.
 Direct shadows and light received by the moving model remain active.
+
+With clustered lighting, static surfaces skip spheres beyond the baked
+contact range. Each camera cluster stores a list of nearby spheres in one
+32-bit word. An empty list skips the loop. If every active sphere overlaps
+the cluster, the shader visits them in order without decoding indices.
+Otherwise it visits only the listed spheres. Both paths apply the same
+distance, facing and visibility checks.
+
+The extra storage takes no slots from the light list. DRP allocates it on
+first use and keeps it until resize or shutdown. If allocation fails,
+receivers check all active spheres. Moving models always search all spheres
+for their own lighting.
+
+In Standard, High and Ultra, the opaque and masked capture shaders skip
+disabled effects. The GI diagnostics report the size of the active lists in
+`proxy_mask_bytes` and the selected capture variant in `receiver_effect`.
+The `local` variant keeps lighting on the moving model and direct emission
+on static surfaces when both switches are off.
+
+### Moving emitters
+
+Use linear RGB radiance for a glowing sphere. For example, register a
+red sphere like the one in Gallery.
+
+```lua
+gi.register("#model", {
+    albedo = vmath.vector3(0.76, 0.008, 0.003),
+    emission = vmath.vector3(6, 0.024, 0.006),
+})
+```
+
+Set the visible glow on the model material separately. The optional
+`emission` defaults to black. It does not depend on the sun, the albedo
+or an additional light component. Each active sphere follows its model.
+For a rig, its spheres share the same radiance and fade with their weights.
+
+Each frame the source pass computes the visible projected area of each
+emitter at the eight samples on each patch. Contact depths approximate
+visibility within the collection's contact range. The first hit uses the
+same reconstruction as fixed diffuse light. The source material reflects
+that light through the existing groups and 128 links. There is one extra
+surface bounce, with no change to the bake and no feedback from earlier
+frames. Moving receivers can also receive light directly from other
+proxies. The proxies use approximate visibility and do not rewrite links,
+cast full shadow maps or update baked reflection captures.
+
+Set `drp.gi_emission_bounce = 0` or switch off **Emissive bounce** to keep
+only the direct footprint from the emitter. **Moving emitters** isolates
+the emitters and their lighting. **Emissive bounce** in the View menu
+shows the reflected diffuse contribution alone with 8× display gain.
 
 ## Animated models
 

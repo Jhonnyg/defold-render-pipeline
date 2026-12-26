@@ -13,15 +13,15 @@ collection and custom resources, so exporting it directly can leave the
 scene dark and include an unused bake. Turning off diffuse bounce alone
 keeps the fixed lighting and its compute passes active.
 
-Run the exporter from the project root.
+From the DRP checkout, point the exporter at a game project that contains
+its own `drp/` directory.
 
 ```sh
-python3 tools/prepare_compatibility.py --output /tmp/drp-compatibility
+python3 tools/prepare_compatibility.py --project /path/to/your-game --output /tmp/drp-compatibility
 ```
 
 The output must be a new directory outside the source project. Build the output
-with your usual Defold editor or Bob command. A host project containing its own
-`drp` directory can be selected with `--project /path/to/project`.
+with your usual Defold editor or Bob command.
 
 The exporter:
 

@@ -1,3 +1,4 @@
+local frame_camera = require("drp.internal.camera")
 local native = require("drp.internal.native")
 
 local M = {}
@@ -14,6 +15,7 @@ function M.initialize()
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.moving = render.predicate({ "drp_cluster_moving" })
 	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
@@ -72,15 +74,7 @@ function M.begin(context, pass)
 
 	render.set_render_target(pass.target)
 	render.set_viewport(0, 0, width, height)
-	if pass.projection then
-		-- An active camera component would replace our per-sample projection at draw time.
-		render.set_camera()
-		render.set_view(context.camera.view)
-		render.set_projection(pass.projection)
-		pass.frustum = pass.projection * context.camera.view
-	else
-		render.set_camera(context.camera.component, { use_frustum = true })
-	end
+	frame_camera.bind(context, pass)
 	render.disable_material()
 	-- Depth clears honor the write mask on several backends. The preceding
 	-- frame's transparent/fullscreen pass leaves writes disabled.
@@ -88,7 +82,7 @@ function M.begin(context, pass)
 	render.set_color_mask(true, true, true, true)
 	render.disable_state(graphics.STATE_BLEND)
 	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.clear(state.clear)
+	render.clear(pass.clear or state.clear)
 	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
 	render.enable_state(graphics.STATE_DEPTH_TEST)
 end
@@ -114,20 +108,34 @@ local function draw_surface(pass, predicate, material, sort_order)
 	end
 end
 
+-- All receiver types in the capture must agree on the attachment layout.
+local function probe_material(pass, family)
+	if pass.gi_receiver_effect and (family == "opaque" or family == "mask") then
+		family = pass.gi_receiver_effect .. "_" .. family
+	end
+	if pass.gi_probe_half then return "drp_gi_half_probe_" .. family end
+	if pass.gi_rough then return "drp_gi_rough_" .. family end
+	if pass.gi_hybrid then return "drp_gi_hybrid_" .. family end
+	if pass.gi_diffuse_only then return "drp_gi_diffuse_" .. family end
+	if pass.gi_atlas_only then return "drp_gi_atlas_" .. family end
+	return "drp_gi_probe_" .. family
+end
+
 local function draw_models(pass)
 	-- Conventional opaque glTF models need the DRP material when scene inputs
 	-- require its shading contract. The imported factors/textures stay intact.
 	local material
 	if pass.surface_gi then
 		material = pass.gi_volume_models and "drp_gi_volume_model"
-			or (pass.gi_adaptive and "drp_gi_adaptive_model" or "drp_gi_model")
+			or probe_material(pass, "model")
 	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end
 	draw_surface(pass, state.model, material, render.SORT_FRONT_TO_BACK)
 end
 
-function M.render(context, pass)
+local function draw_scene(context, pass, opaque_only)
+	if pass.gi_hybrid then pass.gi_hybrid.capture(pass.clear or state.clear) end
 	render.disable_material()
 	for _, binding in ipairs(pass.textures) do
 		render.enable_texture(binding.sampler, binding.target, binding.attachment)
@@ -147,8 +155,7 @@ function M.render(context, pass)
 	local opaque_material = not clustered and "drp_compat_opaque" or nil
 	local mask_material = not clustered and "drp_compat_mask" or nil
 	if pass.surface_gi then
-		opaque_material = pass.gi_adaptive and "drp_gi_adaptive_opaque" or "drp_gi_opaque"
-		mask_material = pass.gi_adaptive and "drp_gi_adaptive_mask" or "drp_gi_mask"
+		opaque_material, mask_material = probe_material(pass, "opaque"), probe_material(pass, "mask")
 	end
 	local transparent_material = not clustered and "drp_compat_transparent" or nil
 
@@ -159,16 +166,27 @@ function M.render(context, pass)
 	end
 	draw_surface(pass, state.opaque, opaque_material, render.SORT_FRONT_TO_BACK)
 	draw_surface(pass, state.mask, mask_material, render.SORT_FRONT_TO_BACK)
-	draw_surface(pass, state.skinned, pass.surface_gi and "drp_gi_receiver_skinned" or nil, render.SORT_FRONT_TO_BACK)
-	if clustered then
+	-- Capture the static scene once, while it still contains the surfaces
+	-- obscured by rigid actors and skinned receivers.
+	if pass.gi_background then
+		draw_models(pass)
+		pass.gi_hybrid.background(context, pass)
+	end
+	draw_surface(pass, state.moving, opaque_material, render.SORT_FRONT_TO_BACK)
+	local skinned = pass.surface_gi and probe_material(pass, "skinned")
+	draw_surface(pass, state.skinned, skinned, render.SORT_FRONT_TO_BACK)
+	if clustered and not pass.gi_background then
 		draw_models(pass)
 	end
 
 	render.set_depth_mask(false)
-	render.enable_state(graphics.STATE_BLEND)
-	render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
-	draw_surface(pass, state.transparent, transparent_material, render.SORT_BACK_TO_FRONT)
-	render.disable_state(graphics.STATE_BLEND)
+	if pass.gi_hybrid then pass.gi_hybrid.composite(context, pass) end
+	if not opaque_only then
+		render.enable_state(graphics.STATE_BLEND)
+		render.set_blend_func(graphics.BLEND_FACTOR_SRC_ALPHA, graphics.BLEND_FACTOR_ONE_MINUS_SRC_ALPHA)
+		draw_surface(pass, state.transparent, transparent_material, render.SORT_BACK_TO_FRONT)
+		render.disable_state(graphics.STATE_BLEND)
+	end
 
 	for index = #pass.textures, 1, -1 do
 		render.disable_texture(pass.textures[index].sampler)
@@ -178,8 +196,34 @@ function M.render(context, pass)
 	pass.rendered = true
 end
 
+function M.render(context, pass)
+	if pass.gi_atlas then
+		bind_storage_buffers(pass)
+		pass.gi_atlas.draw()
+		-- The scene target was cleared in begin. Restore the camera and
+		-- destination here without clearing a second time.
+		frame_camera.bind(context, pass)
+		if not pass.gi_hybrid then
+			render.set_render_target(pass.target)
+			render.set_viewport(0, 0, context.viewport.width, context.viewport.height)
+		end
+	end
+	-- The optional source pass uses this frame's geometry and light buffers.
+	-- Finish all writes before binding the resulting color texture for reading.
+	if pass.reflection_passes then
+		for _, stage in ipairs(pass.reflection_passes) do
+			stage.projection = pass.projection
+			M.begin(context, stage)
+			draw_scene(context, stage, true)
+		end
+		M.begin(context, pass)
+	end
+	draw_scene(context, pass, false)
+end
+
 function M.finalize()
 	state.render_available = false
+	state.moving = nil
 	state.opaque, state.mask, state.transparent, state.model, state.clear, state.skinned = nil, nil, nil, nil, nil, nil
 end
 

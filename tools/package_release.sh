@@ -31,11 +31,20 @@ echo 'dependencies#2 = https://github.com/Jhonnyg/defold-vantage/archive/refs/ta
 sed -e "/^dependencies#0 = /r $stage/dependencies" -e '/^dependencies#/d' "$stage/gallery/game.project" > "$stage/project"
 mv "$stage/project" "$stage/gallery/game.project"
 grep '^dependencies#' "$stage/gallery/game.project" | cmp - "$stage/dependencies"
+# The standalone project has no checkout scripts or local dependency server.
+sed '/^## Run from a development checkout$/,$d' examples/gallery/README.md > "$stage/gallery/README.md"
+if grep -Eq '127\.0\.0\.1|gallery\.sh|package\.sh' "$stage/gallery/"{game.project,README.md}; then
+    echo "The Gallery release still references the local development setup." >&2
+    exit 1
+fi
+grep -q '^bake_reflections: true$' "$stage/gallery/gallery/gallery.surfacegi"
 test -s "$stage/library/drp/src/drp.cpp"
 for renderer in drp clustered surface_gi compatibility; do
     test -s "$stage/library/drp/$renderer.render"
 done
-test -s "$stage/library/drp/features/gi/gather.compute"
+for resource in diffuse.compute rebounce.compute atlas.material hybrid_trace.material hybrid_resolve.material; do
+    test -s "$stage/library/drp/features/gi/$resource"
+done
 # Do not publish a sample or installation guide that points at another build.
 while IFS= read -r link; do
     grep -Fq "$link" README.md

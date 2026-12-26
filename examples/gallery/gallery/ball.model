@@ -1,5 +1,5 @@
 mesh: "/gallery/matte_sphere.glb"
 materials {
   name: "matte"
-  material: "/drp/materials/clustered_opaque.material"
+  material: "/drp/materials/clustered_moving.material"
 }

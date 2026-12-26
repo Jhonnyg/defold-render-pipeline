@@ -1,6 +1,13 @@
 local utils = require("drp.internal.utils")
 
+local graph = require("drp.internal.render_graph")
+local scene = require("drp.internal.scene")
+local motion = require("drp.internal.motion")
+local depth = require("drp.internal.linear_depth")
+local targets = require("drp.internal.scene_targets")
 local M = {}
+local plan, frame
+local generation = 0
 
 -- Feature composition is fixed between initialize/finalize. The same registry
 -- drives render hooks, properties, diagnostics, and debug views.
@@ -33,7 +40,7 @@ function M.configure(modules)
 			return nil, "feature label must be a string"
 		end
 		for _, hook in ipairs({ "initialize", "finalize", "on_profile_changed", "resize", "begin_frame",
-			"render_before_scene", "configure_scene", "prepare_scene", "resolve_scene", "render_after_scene", "on_message",
+			"render_before_scene", "configure_scene", "prepare_scene", "resolve_scene", "build", "render_after_scene", "on_message",
 			"get_diagnostics", "get_properties", "get_debug_views", "get_debug_source" }) do
 			if feature[hook] ~= nil and type(feature[hook]) ~= "function" then
 				return nil, feature.name .. "." .. hook .. " must be a function"
@@ -108,8 +115,28 @@ function M.configure(modules)
 	-- Publish only after validating the entire list. A bad custom schema cannot
 	-- leave half a registry active or allocate any GPU resources.
 	feature_modules, descriptors = selected, metadata
+	plan, frame, generation = nil, nil, 0
 	views, view_owners, catalog = selected_views, owners, compiled
 	return true
+end
+
+-- Map public feature/property names through the same validated catalog as
+-- runtime controls, including paths retained for existing quality profiles.
+function M.pipeline_settings(options)
+	if type(options) ~= "table" then return nil, "pipeline must be a table" end
+	local settings = {}
+	for name, values in pairs(options) do
+		if type(values) == "boolean" then values = { enabled = values } end
+		if type(name) ~= "string" or type(values) ~= "table" or not next(values) then
+			return nil, "expected properties for pipeline feature " .. tostring(name)
+		end
+		for key, value in pairs(values) do
+			local change, err = catalog:make_override(name .. "." .. tostring(key), value)
+			if not change then return nil, err end
+			utils.merge(settings, change)
+		end
+	end
+	return settings
 end
 
 function M.get_features()
@@ -174,30 +201,77 @@ function M.resize(context, width, height)
 	invoke("resize", context, width, height)
 end
 
-function M.begin_frame(context)
-	-- Output features can advertise a ready target to later features before
-	-- the first draw closes the submission list. Keep the camera snapshot immutable.
-	invoke("begin_frame", context, {})
+local function compile(settings)
+	local builder = graph.new(settings)
+	depth.build(builder)
+	motion.build(builder)
+	for _, feature in ipairs(feature_modules) do builder:feature_passes(feature) end
+	builder:pass({
+		name = "scene.draw", stage = "scene", keep = true,
+		optional = { "scene.target", "scene.ao", "scene.lighting", "scene.gi", "scene.projection" },
+		writes = { "scene.color", "scene.depth" },
+		execute = function(context, pass, outputs)
+			scene.render(context, pass)
+			if pass.rendered then
+				outputs["scene.color"] = pass.target
+				if outputs.sampleable_depth then outputs["scene.depth"] = pass.target end
+			end
+		end,
+	})
+	return builder:compile()
+end
+
+function M.plan(settings)
+	if plan and plan:matches(settings) then return plan end
+	local ok, result = pcall(compile, settings)
+	if not ok then return nil, tostring(result) end
+	return result
+end
+
+function M.get_render_graph()
+	if not plan then return nil end
+	local info = plan:describe()
+	info.generation = generation
+	return info
+end
+
+function M.begin_frame(context, compiled)
+	local settings = (context.profile or {}).settings or {}
+	local next_plan = compiled or assert(M.plan(settings))
+	if next_plan ~= plan then generation = generation + 1 end
+	plan = next_plan
+	frame = { required = plan.required }
+	targets.begin_frame()
+	frame.motion_requested = plan:needed("scene.motion", context, true)
+	plan:run("begin_frame", context, frame, frame)
+	depth.begin_frame(plan:needed("scene.linear_depth", context))
+	motion.trim(plan:needed("scene.motion", context), plan.required["scene.motion"])
+	targets.trim()
 end
 
 function M.render_before_scene(context)
-	invoke("render_before_scene", context)
+	plan:run("render_before_scene", context, nil, frame)
 end
 
 function M.configure_scene(context, pass)
-	invoke("configure_scene", context, pass)
+	pass.linear_depth = frame["scene.linear_depth"]
+	plan:run("configure_scene", context, pass, frame)
 end
 
 function M.prepare_scene(context, pass)
-	invoke("prepare_scene", context, pass)
+	plan:run("prepare_scene", context, pass, frame)
+end
+
+function M.render_scene(context, pass)
+	plan:run("scene", context, pass, frame)
 end
 
 function M.resolve_scene(context, pass)
-	invoke("resolve_scene", context, pass)
+	plan:run("resolve_scene", context, pass, frame)
 end
 
 function M.render_after_scene(context, pass)
-	invoke("render_after_scene", context, pass)
+	plan:run("render_after_scene", context, pass, frame)
 end
 
 function M.on_message(context, message_id, message, sender)
@@ -235,6 +309,9 @@ function M.finalize(context)
 			hook(context)
 		end
 	end
+	motion.finalize()
+	depth.finalize()
+	targets.finalize()
 	initialized = false
 	M.configure({})
 end

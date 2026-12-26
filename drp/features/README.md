@@ -6,7 +6,8 @@ AA and texture filtering. The default preset also includes clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
-Each module may implement these hooks:
+A feature can declare [passes and resources](../../docs/RENDER_GRAPH.md) with `build(graph)`.
+Modules without a builder keep the conventional hooks shown below.
 
 ```lua
 local M = { name = "example" }
@@ -29,9 +30,9 @@ function M.finalize(context) end
 return M
 ```
 
-Hooks run in list order, with finalization in reverse order. Missing hooks are
-skipped; errors propagate with their original stack traces. All native fullscreen
-submissions happen during `begin_frame`, before any draw builds the render list.
+Resource dependencies determine execution order within each stage. The graph
+uses registration order to break ties. Submit native fullscreen
+entries during `begin_frame`, before any draw builds the render list.
 
 The frame context contains the frame number, delta time, active quality/profile,
 capabilities, viewport, and any profile transition. Camera and debug selection
@@ -42,7 +43,7 @@ modules at startup without modifying DRP internals; composition stays fixed unti
 finalization. A disabled included feature remains visible in the debug UI, while
 an excluded feature has no hooks, properties, diagnostics, or debug views.
 
-[GTAO](gtao/README.md) produces linear scene depth and filtered visibility before
+[GTAO](gtao/README.md) reads shared linear depth and produces visibility before
 the shaded scene. It contributes its visibility texture and constants to scene
 shading and exposes filtered AO, raw AO, and depth as debug sources.
 
@@ -51,12 +52,12 @@ It owns cluster SSBOs, builds view-space bounds, assigns engine lights, and
 contributes constants/storage bindings. Its occupancy visualization uses the
 same shared scene draws.
 
-[HDR](hdr/README.md) contributes a floating-point scene target and requests
+[HDR](hdr/README.md) requests a floating-point scene target and
 linear output, then tone maps the completed scene. Its native fullscreen
 geometry requires no scene helper.
 
 [AA](aa/README.md) runs TAA on scene color or SMAA on display-encoded color.
-Register it after HDR so it can discover the selected scene target and depth.
+The graph schedules TAA before tone mapping and SMAA after it.
 
 [Textures](textures/README.md) sets PBR sampler filtering before the first
 draw of a frame. Mipmaps come from the project's build-time texture profiles.
@@ -73,7 +74,7 @@ ownership of their resources and do not need to import one another.
 
 Copy `/drp/drp.render` and `/drp/drp.render_script` into your project and point the
 copied render resource at the copied script. In that script's `init`, use an
-explicit list, in render-stage order:
+explicit list of feature modules.
 
 ```lua
 local pipeline = require("drp.internal.pipeline")
@@ -98,8 +99,8 @@ or the compatibility preset when `drp.clustered_resources = 0`.
 
 `drp.features.presets` also provides `default()` and `compatibility()` lists for
 projects that want to extend a built-in set. Keep literal `require()` calls for
-custom modules so Bob includes their Lua dependencies. Included features execute
-in list order within each stage; finalization runs in reverse order.
+custom modules so Bob includes their Lua dependencies. Finalization runs in
+reverse registration order.
 
 ### Render resources and packaging
 

@@ -1,4 +1,4 @@
-mesh: "/examples/antialiasing/plane.glb"
+mesh: "/plane.glb"
 materials {
   name: "Dusk"
   material: "/drp/materials/clustered_opaque.material"

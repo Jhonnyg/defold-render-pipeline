@@ -1,30 +1,29 @@
 import com.dynamo.bob.util.BobProjectProperties;
 import com.dynamo.bob.util.TextureUtil;
-import com.dynamo.gamesys.proto.ModelProto.Model;
 import com.dynamo.graphics.proto.Graphics.TextureProfiles;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.HashSet;
-import java.util.Set;
+import java.awt.image.BufferedImage;
+import javax.imageio.ImageIO;
 
 // Run with the same Bob jar used to build the filtering example.
 class TextureProfilesSpec {
-    // Both Sponza presets should start in the same rendering mode when used alone.
+    // Both bridge presets should start in the same rendering mode when used alone.
     static void checkPreset(Path build, String profile) throws Exception {
         var project = new BobProjectProperties();
         try (var input = Files.newInputStream(build.resolve("game.projectc"))) {
             project.load(input);
         }
-        if (!"/examples/sponza/sponza.collectionc".equals(project.getStringValue("bootstrap", "main_collection"))
+        if (!"/fixtures.collectionc".equals(project.getStringValue("bootstrap", "main_collection"))
                 || !("/drp/features/textures/" + profile).equals(project.getStringValue("graphics", "texture_profiles"))
                 || !"0".equals(project.getStringValue("display", "samples"))
                 || !"smaa".equals(project.getStringValue("drp", "aa_method"))
                 || !"high".equals(project.getStringValue("drp", "aa_quality"))
                 || !"4x".equals(project.getStringValue("drp", "texture_filtering")))
-            throw new AssertionError(build + " should start Sponza with " + profile + ", SMAA High and 4x filtering");
+            throw new AssertionError(build + " should build fixtures with " + profile + ", SMAA High and 4x filtering");
     }
 
     static void checkProfile(TextureProfiles profiles, String path, String name, boolean mipmaps) {
@@ -69,7 +68,7 @@ class TextureProfilesSpec {
             int offset = base + image.getMipMapOffset(level);
             int w = image.getMipMapDimensions(level*2), h = image.getMipMapDimensions(level*2+1);
             if (image.getMipMapSize(level) != w*h*(mask ? 4 : 3))
-                throw new AssertionError("Expected uncompressed Sponza textures");
+                throw new AssertionError("Expected uncompressed textures");
             if (mask) {
                 int passing = 0;
                 for (int i = 0; i < w*h; i++) if ((bytes[offset+4*i+3] & 255) >= 128) passing++;
@@ -99,7 +98,45 @@ class TextureProfilesSpec {
         }
     }
 
+    // Generate small, deterministic fixtures in a disposable copy of the bridge project.
+    static void fixtures() throws Exception {
+        // Bob only builds textures referenced by the project.
+        var create = java.nio.file.StandardOpenOption.CREATE_NEW;
+        Files.writeString(Path.of("fixtures.settings"), "[bootstrap]\nmain_collection = /fixtures.collectionc\n", create);
+        Files.writeString(Path.of("fixtures.collection"), """
+                name: "fixtures"
+                embedded_instances {
+                  id: "textures"
+                  data: "components { id: \\\"test\\\" component: \\\"/fixtures.script\\\" }"
+                }
+                """, create);
+        Files.writeString(Path.of("fixtures.script"), """
+                go.property("mask", resource.texture("/assets/pbr/fabric_cutout.png"))
+                go.property("normal", resource.texture("/assets/pbr/fabric_normal.png"))
+                go.property("control", resource.texture("/assets/pbr/fabric_roughness.png"))
+                """, create);
+        var folder = Files.createDirectories(Path.of("assets/pbr"));
+        for (String name : new String[]{"fabric_cutout", "fabric_normal", "fabric_roughness"}) {
+            boolean mask = name.endsWith("_cutout");
+            var image = new BufferedImage(32, 32, mask ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 32; x++) {
+                    int color = mask ? (x < 16 ? 0xff33bb55 : 0x00334455) :
+                            ((x + y) % 2 == 0 ? 0xda80da : 0x2580da);
+                    image.setRGB(x, y, color);
+                }
+            }
+            var output = folder.resolve(name + ".png");
+            if (Files.exists(output)) throw new IllegalStateException("File exists: " + output);
+            ImageIO.write(image, "png", output.toFile());
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args[0].equals("--fixtures")) {
+            fixtures();
+            return;
+        }
         var build = Path.of(args[0]);
         var profileDir = build.resolve("drp/features/textures");
         boolean filtered = args.length == 2;
@@ -119,24 +156,17 @@ class TextureProfilesSpec {
             checkProfile(profiles, "assets/ui/icon_normal.png", "Default", false);
         }
         checkProfile(profiles, "models/other.ktx2", "Default", false);
-        checkProfile(profiles, "examples/sponza/textures/base.png", "PBR", true);
 
-        var model = Model.parseFrom(Files.readAllBytes(build.resolve("examples/sponza/sponza.modelc")));
-        var bindings = new HashSet<String>();
-        for (var material : model.getMaterialsList())
-            for (var texture : material.getTexturesList()) bindings.add(texture.getTexture());
         int count = 0, normals = 0, masks = 0;
         long base = 0, full = 0;
-        var folder = Path.of("examples/sponza/textures");
+        var folder = Path.of("assets/pbr");
         try (var sources = Files.newDirectoryStream(folder, "*.png")) {
             for (var source : sources) {
                 String name = source.getFileName().toString().replace(".png", "");
-                String path = "/examples/sponza/textures/" + name;
-                boolean mask = Set.of("sponza_01_base_color", "sponza_04_base_color", "sponza_50_base_color").contains(name);
+                boolean mask = name.endsWith("_cutout");
                 boolean normal = name.endsWith("_normal");
                 String profile = filtered && mask ? "Cutout" : filtered && normal ? "Normal" : "PBR";
-                checkProfile(profiles, path.substring(1) + ".png", profile, true);
-                if (!bindings.contains(path + ".texturec")) throw new AssertionError("Missing " + name);
+                checkProfile(profiles, source.toString(), profile, true);
                 var file = build.resolve(folder).resolve(name + ".texturec");
                 var bytes = Files.readAllBytes(file);
                 if (mask) masks++;
@@ -163,9 +193,8 @@ class TextureProfilesSpec {
                 count++;
             }
         }
-        if (count == 0) throw new AssertionError("Missing Sponza textures");
-        if (normals != 20 || masks != 3)
-            throw new AssertionError("Expected 20 normal maps and 3 masks in the compiled model");
+        if (count != 3 || normals != 1 || masks != 1)
+            throw new AssertionError("Expected the three generated surface fixtures");
         System.out.printf("%d complete mip chains, %d base bytes, %d total bytes%n", count, base, full);
     }
 }

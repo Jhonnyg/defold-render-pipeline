@@ -181,7 +181,7 @@ function M.configure_scene(context, pass)
 	end
 	local ultra = state.quality == "ultra"
 	state.constants.aa_settings = vmath.vector4(1 / width, 1 / height, ultra and 0.05 or 0.1, ultra and 32 or 16)
-	-- Only redirect after all resources are ready. HDR retains its own depth.
+	-- Only redirect after all resources are ready. Keep the scene depth attachment intact.
 	if depth then pass.target = state.color else pass.display_target = state.color end
 	state.prepared = pass
 end
@@ -198,8 +198,8 @@ local function draw(key, target, first, second)
 	render.disable_texture("aa_" .. first)
 end
 
-function M.resolve_scene(context, pass)
-	if state.temporal and not state.reason then taa.resolve_scene(context, pass) end
+function M.resolve_scene(context, pass, frame)
+	if state.temporal and not state.reason then taa.resolve_scene(context, pass, frame) end
 end
 
 function M.on_message(_, message_id)
@@ -266,6 +266,25 @@ function M.finalize()
 	release_targets()
 	if state.lookup then native.delete_lookup_texture(state.lookup) end
 	state = { width = 0, height = 0 }
+end
+
+function M.build(graph)
+	local temporal = graph:setting("antialiasing", "method") == "taa"
+	local velocity = temporal and graph:setting("antialiasing", "motion_vectors") ~= false
+	graph:hook("begin_frame", { optional = velocity and { "hdr.target", "motion.target" } or { "hdr.target" } })
+	graph:hook("configure_scene", { optional = { "scene.target" }, writes = { "scene.projection" } })
+	if temporal then
+		graph:hook("resolve_scene", {
+			reads = { "scene.color", "scene.depth" }, optional = velocity and { "scene.motion" } or {},
+			accepts = function(name, context, preparing)
+				if name ~= "scene.motion" then return true end
+				if preparing then return taa.can_sample_motion(context) end
+				return state.temporal and taa.wants_motion()
+			end,
+			writes = { "scene.resolved" },
+		})
+	end
+	graph:hook("render_after_scene", { reads = { "scene.color" }, optional = { "display.color" } })
 end
 
 return M

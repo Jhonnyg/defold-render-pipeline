@@ -4,7 +4,10 @@ render = /drp/drp.renderc
 
 [drp]
 default_profile = medium
-gi_filter = 1
+gi_profile = high
+gi_prebind = 1
+gi_prebind_uv1 = /gallery#model
+gi_smooth_curves = 1
 draw_gui = 1
 
 [graphics]
