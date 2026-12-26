@@ -8,6 +8,7 @@ local function run()
 		features = {
 			require("drp.features.bloom.bloom"),
 			require("drp.features.dof.dof"),
+			require("drp.features.motion_blur.motion_blur"),
 			require("drp.features.grading.grading"),
 			require("drp.features.film.film"),
 			require("drp.features.exposure.exposure"),
@@ -16,7 +17,7 @@ local function run()
 		},
 		pipeline = {
 			hdr = true, aa = { method = "taa", motion_vectors = true },
-			exposure = true, dof = { enabled = true, focus_distance = 3 },
+			exposure = true, motion_blur = true, dof = { enabled = true, focus_distance = 3 },
 			bloom = true, film = { grain_enabled = true }, grading = true,
 		},
 	}))
@@ -37,6 +38,7 @@ local function run()
 	assert(order["hdr.configure_scene"] < order["aa.configure_scene"])
 	local previous = 0
 	for _, name in ipairs({ "scene.draw", "motion.draw", "aa.resolve_scene", "exposure.resolve_scene",
+		"motion_blur.tiles", "motion_blur.neighbor", "motion_blur.gather",
 		"dof.coc", "dof.near", "dof.far", "dof.composite", "bloom.resolve_scene",
 		"hdr.render_after_scene", "aa.render_after_scene" }) do
 		assert(order[name] > previous, name)
@@ -44,15 +46,26 @@ local function run()
 	end
 	local readers = {}
 	for _, name in ipairs(plan.resources["scene.depth"].readers) do readers[name] = true end
-	assert(readers["aa.resolve_scene"] and readers["dof.coc"])
+	assert(readers["aa.resolve_scene"] and readers["motion_blur.tiles"] and readers["dof.coc"])
+	assert(plan.resources["scene.blurred"].writer == "motion_blur.gather")
+	assert(#plan.resources["scene.motion"].readers == 3)
 	assert(order["exposure.resolve_scene"] < order["grading.resolve_scene"])
 	assert(order["grading.resolve_scene"] < order["hdr.render_after_scene"])
 	assert(order["film.resolve_scene"] < order["hdr.render_after_scene"])
 	assert(drp.set_feature_property("dof.focus_distance", 4))
+	assert(drp.set_feature_property("motion_blur.shutter_angle", 270))
+	assert(drp.set_feature_property("motion_blur.max_radius", 12))
+	assert(drp.set_feature_property("motion_blur.transparent", false))
 	assert(frame().generation == plan.generation)
 	assert(drp.set_feature_property("aa.method", "smaa"))
 	plan, order = frame()
-	assert(not order["motion.draw"] and not order["aa.resolve_scene"] and order["dof.coc"])
+	assert(order["motion.draw"] and not order["aa.resolve_scene"] and order["dof.coc"])
+	assert(drp.set_feature_property("motion_blur.motion_vectors", false))
+	plan, order = frame()
+	assert(not order["motion.draw"] and order["motion_blur.gather"])
+	assert(drp.set_feature_property("motion_blur.shutter_angle", 0))
+	plan, order = frame()
+	assert(not order["motion_blur.tiles"] and not order["motion_blur.gather"])
 	assert(#plan.resources["scene.depth"].readers > 0)
 	assert(drp.set_feature_property("dof.enabled", false))
 	plan, order = frame()

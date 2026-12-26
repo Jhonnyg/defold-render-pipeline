@@ -22,10 +22,16 @@ local function setting(settings, group, name)
 end
 
 -- Only settings consulted while declaring passes affect the plan cache.
-function Builder:setting(group, name)
-	local value = setting(self.settings, group, name)
+local function plan_key(settings, group, name, select_key)
+	local value = setting(settings, group, name)
+	if select_key then return select_key(value) end
+	return value
+end
+
+function Builder:setting(group, name, select_key)
+	local value = plan_key(self.settings, group, name, select_key)
 	assert(type(value) ~= "table", "graph settings must be scalar")
-	self.keys[#self.keys + 1] = { group, name, value }
+	self.keys[#self.keys + 1] = { group, name, value, select_key }
 	return value
 end
 
@@ -164,7 +170,7 @@ end
 
 function Plan:matches(settings)
 	for _, key in ipairs(self.keys) do
-		if setting(settings, key[1], key[2]) ~= key[3] then return false end
+		if plan_key(settings, key[1], key[2], key[4]) ~= key[3] then return false end
 	end
 	return true
 end

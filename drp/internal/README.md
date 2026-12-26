@@ -77,6 +77,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `textures` | Empty array | Append `{ sampler, target, attachment }` for scene-wide named textures. |
 | `storage_buffers` | Empty array | Append `{ handle, set, binding }` for scene-wide storage bindings. |
 | `rendered` | `false` | Only the scene renderer marks completion; output features inspect it. |
+| `jitter_x`, `jitter_y` | `nil` | Scene projection offset in UV units. Motion blur removes it before camera reprojection. |
 | `resolved_color` | `nil` | Optional full-resolution scene color provided by a resolve. |
 | `exposure` | `nil` | Current frame's automatic EV target and composite predicate. |
 | `bloom` | `nil` | Current frame's glow target, tint, intensity and composite predicate. |

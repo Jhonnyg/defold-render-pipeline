@@ -1,0 +1,9 @@
+[bridge]
+motion_demo = 1
+
+[drp]
+aa_method = taa
+aa_quality = high
+motion_blur_enabled = 1
+motion_blur_shutter_angle = 180
+motion_blur_max_radius = 16

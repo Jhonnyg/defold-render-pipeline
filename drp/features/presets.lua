@@ -3,6 +3,7 @@ local gtao = require("drp.features.gtao.gtao")
 local clustered = require("drp.features.clustered.clustered")
 local hdr = require("drp.features.hdr.hdr")
 local exposure = require("drp.features.exposure.exposure")
+local motion_blur = require("drp.features.motion_blur.motion_blur")
 local dof = require("drp.features.dof.dof")
 local bloom = require("drp.features.bloom.bloom")
 local grading = require("drp.features.grading.grading")
@@ -19,6 +20,7 @@ function M.default()
 		features[#features + 1] = require("drp.features.gi.gi")
 	end
 	features[#features + 1] = exposure
+	features[#features + 1] = motion_blur
 	features[#features + 1] = dof
 	features[#features + 1] = bloom
 	features[#features + 1] = grading
@@ -29,7 +31,7 @@ function M.default()
 end
 
 function M.compatibility()
-	return { gtao, hdr, exposure, dof, bloom, grading, film, aa, textures }
+	return { gtao, hdr, exposure, motion_blur, dof, bloom, grading, film, aa, textures }
 end
 
 return M
