@@ -1,8 +1,9 @@
 local gi = require("drp.gi")
+local ball_light = require("gallery.ball_light")
 
 function init(self)
 	if sys.get_config_string("drp.gi_path", "") ~= "" then
-		gi.register("#model")
+		gi.register("#model", ball_light)
 	end
 end
 

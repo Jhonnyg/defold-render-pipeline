@@ -1,11 +1,18 @@
 // Use the projected cell axes and neighbour ordering stored by Lightbaker.
 flat in highp uint var_gi_anchor;
-layout(std430, set=2, binding=8) readonly buffer TransferLight { vec4 light_data[]; };
+#ifndef GI_DIFFUSE_ONLY
+#include "/drp/features/gi/gloss.glsl"
+#endif
 
 vec3 gi_weights(float f)
 {
     return vec3(0.5*(1.0-f)*(1.0-f),0.5+f*(1.0-f),0.5*f*f);
 }
+
+#ifndef GI_DIFFUSE_ONLY
+uniform GiReflections { vec4 gi_gloss; };
+#endif
+#include "/drp/features/gi/reflections.glsl"
 
 bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout uint anchor)
 {
@@ -32,7 +39,7 @@ bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
     uint slot = offsets + (gi_hash(xy,cell.z ^ (label * 0x85ebca6bu)) & mask);
     for (uint j=graph[slot]; j<graph[slot+1u]; ++j) {
         uint center = graph[ids+j];
-        if (center >= graph[1]) continue;
+        if (center >= gi_receiver_count()) continue;
         uint r = surface_record(center);
         if (graph[r]!=xy || graph[r+1u]!=cell.z || graph[r+2u]!=label) continue;
         vec3 n = unpackSnorm4x8(graph[r+3u]).xyz;
@@ -47,7 +54,7 @@ bool gi_surface(vec3 p, vec3 normal, inout vec3 bounce, inout vec3 direct, inout
         for (uint k=0u;k<9u;++k) {
             uint index = k>4u ? k-1u : k;
             uint id = k==4u ? center : surface_neighbour(r,index);
-            if (id >= graph[1]) continue;
+            if (id >= gi_receiver_count()) continue;
             float w = wx[k%3u]*wy[k/3u];
             sum += w * light_data[base+id].rgb;
             fixedSum += w * light_data[gi_direct_base() + id].rgb;

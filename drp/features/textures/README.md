@@ -5,19 +5,15 @@ shrink in the distance. Anisotropic filtering keeps more detail when looking
 along a floor or wall. [SMAA](../aa/README.md) runs later and can be used
 independently. Existing projects keep their material settings by default.
 
-## Try it in Sponza
+## Try the profiles
 
-Build from the project root using the [filtering settings](../../../examples/sponza/filtering.settings).
+Use the [bridge project](../../../examples/antialiasing/README.md) to check
+the configuration. Its filtering preset sets SMAA High and 4× filtering.
+To compare image detail, use your own textured surfaces under `/assets/pbr/`.
 
 ```sh
-java -jar "$BOB" --settings examples/sponza/filtering.settings resolve build
+java -jar "$BOB" --settings filtering.settings resolve build
 ```
-
-The scene starts with SMAA High and 4× filtering. Click **Textures → Filtering**
-to cycle through the modes. Click **R** to return to the project's choice.
-Use **F1** to hide the panel, drag outside it to look around and use **WASD**
-to move. Watch the floor seams and the gold stitching on the banners as you
-strafe. Keep the camera still to compare sharpness.
 
 ## Foliage and normal maps
 
@@ -26,11 +22,10 @@ with the mipmap filters proposed in [Defold #14164](https://github.com/defold/de
 Use the standard filtering example above on older versions.
 
 ```sh
-java -jar "$BOB" --settings examples/sponza/filtering.settings \
-  --settings examples/sponza/surfaces.settings resolve build
+java -jar "$BOB" --settings surfaces.settings resolve build
 ```
 
-The second settings file selects the profile. Bob processes the original PNGs
+The surface settings file selects the profile. Bob processes the original PNGs
 in the normal texture build, before compression. Editing an image and rebuilding
 updates its mip chain. The model bindings stay the same.
 
@@ -45,8 +40,7 @@ For another project, set **Graphics → Texture Profiles** to
 | `*_base_color.png` | Filter sRGB in linear light without adjusting coverage. |
 | Other surface maps | Use standard mipmaps for packed material data. |
 
-Sponza has three cutouts named like regular base colors. Explicit path rules
-select them. Defold picks the first matching rule, so put specific paths
+Defold picks the first matching rule, so put specific paths
 before broad ones. A shared source has one profile per platform. Give cutout
 and blended uses separate source paths if they need different filtering.
 Lossy compression can change coverage and normal lengths. Check the target
@@ -65,7 +59,7 @@ weighting, then stored as straight sRGB.
 unit vectors and normalizes each output texel. It keeps unnormalized sums for
 the next reduction to avoid giving cancelled directions extra weight. A
 near-zero result falls back to +Z. An optional alpha channel is averaged
-independently. The Sponza preset leaves level zero unchanged.
+independently. The preset leaves level zero unchanged.
 
 ## Enable it in another project
 
@@ -80,9 +74,8 @@ texture_profiles = /drp/features/textures/pbr.texture_profiles
 texture_filtering = 4x
 ```
 
-Put external surface images under `/assets/pbr/` and rebuild. The supplied
-[profile](pbr.texture_profiles) also covers `/examples/sponza/textures/`.
-It keeps straight alpha for glTF, leaves HDR files at RGBA32F and leaves
+Put external surface images under `/assets/pbr/` and rebuild. The
+[profile](pbr.texture_profiles) keeps straight alpha for glTF, leaves HDR files at RGBA32F and leaves
 ordinary UI and sprite assets outside those folders on the default profile.
 If you already use custom texture profiles, merge the PBR rule before the
 catch-all and keep your platform compression choices. Match the actual paths

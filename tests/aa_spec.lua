@@ -111,8 +111,9 @@ function M.run()
 	local hdr = require("drp.features.hdr.hdr")
 	local resources = require("drp.internal.resources")
 	resources.reset()
-	hdr.initialize()
-	aa.initialize()
+	local features = require("drp.internal.features")
+	assert(features.configure({ aa, hdr }))
+	features.initialize({})
 	local settings = { rendering = {}, lighting = {} }
 	local context = {
 		frame = 0, profile = { settings = settings }, camera = {}, debug = {},
@@ -122,11 +123,9 @@ function M.run()
 	local function frame()
 		context.frame = context.frame + 1
 		submissions, draws = {}, {}
-		hdr.begin_frame(context)
-		aa.begin_frame(context)
+		features.begin_frame(context)
 		local pass = { target = "window", linear_output = false }
-		hdr.configure_scene(context, pass)
-		aa.configure_scene(context, pass)
+		features.configure_scene(context, pass)
 		render.set_render_target(pass.target)
 		aa.render_after_scene(context, pass)
 		assert(#draws == 0 and not aa.get_debug_source(context, "aa.edges"))
@@ -135,8 +134,7 @@ function M.run()
 			aa.render_after_scene(context, pass)
 			assert(#draws == 0, "HDR must finish first")
 		end
-		hdr.render_after_scene(context, pass)
-		aa.render_after_scene(context, pass)
+		features.render_after_scene(context, pass)
 		aa.render_after_scene(context, pass)
 		assert(not next(textures) and active == "window")
 		return aa.get_diagnostics()
@@ -210,9 +208,8 @@ function M.run()
 	assert(off.target_bytes == 0 and off.lookup_bytes == 51200 and not off.debug_note)
 	settings.antialiasing.method = "smaa"
 	assert(frame().available and uploads == 1)
-	aa.finalize()
+	features.finalize({})
 	assert(aa.get_diagnostics().lookup_bytes == 0)
-	hdr.finalize()
 	assert(not lookup and not next(targets))
 	resources.reset()
 	for _, name in ipairs(names) do _G[name] = saved[name] end

@@ -19,7 +19,7 @@ embedded_instances {
   "  component: \"/gallery/views.script\"\n"
   "  properties {\n"
   "    id: \"max_balls\"\n"
-  "    value: \"24\"\n"
+  "    value: \"8\"\n"
   "    type: PROPERTY_TYPE_NUMBER\n"
   "  }\n"
   "}\n"

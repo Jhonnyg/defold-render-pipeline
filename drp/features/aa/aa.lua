@@ -152,7 +152,7 @@ function M.configure_scene(context, pass)
 	end
 	local ultra = state.quality == "ultra"
 	state.constants.aa_settings = vmath.vector4(1 / width, 1 / height, ultra and 0.05 or 0.1, ultra and 32 or 16)
-	-- Only redirect after all resources are ready. HDR retains its own depth.
+	-- Only redirect after all resources are ready. Keep the scene depth attachment intact.
 	if depth then pass.target = state.color else pass.display_target = state.color end
 	state.prepared = pass
 end
@@ -216,6 +216,12 @@ function M.finalize()
 	release_targets()
 	if state.lookup then native.delete_lookup_texture(state.lookup) end
 	state = { width = 0, height = 0 }
+end
+
+function M.build(graph)
+	graph:hook("begin_frame")
+	graph:hook("configure_scene", { optional = { "scene.target" }, writes = { "scene.projection" } })
+	graph:hook("render_after_scene", { reads = { "scene.color" }, optional = { "display.color" } })
 end
 
 return M

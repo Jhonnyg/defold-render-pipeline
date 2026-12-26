@@ -1,0 +1,18 @@
+[bootstrap]
+main_collection = /aa.collectionc
+
+[graphics]
+texture_profiles = /drp/features/textures/surfaces.texture_profiles
+
+[display]
+width = 960
+height = 540
+samples = 0
+
+[drp]
+texture_filtering = 4x
+aa_method = smaa
+aa_quality = high
+
+[drp_debug]
+start_feature = textures

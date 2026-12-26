@@ -6,17 +6,12 @@ High enabled. The controls are drawn after AA.
 
 ## Run
 
-Open the repository's `game.project` in Defold and fetch the project libraries.
-Set **Bootstrap → Main Collection** to `/examples/antialiasing/aa.collection`
-and build with the stock DRP renderer. Rebuild the native extension if the HUD
-says **AA UNAVAILABLE** after upgrading.
-
-For a separate build without changing the project's startup scene, run Bob
-from the repository root with this example's settings file. Use the same
-platform and engine options as your regular DRP build.
+From this directory, link the current branch of DRP once with `ln -s ../../drp drp`
+(or copy the `drp` directory here). Open this example’s `game.project` in
+Defold, or build with Bob from this directory.
 
 ```sh
-java -jar "$BOB" --settings examples/antialiasing/aa.settings resolve build
+java -jar "$BOB" --settings aa.settings resolve build
 ```
 
 | Key | Action |

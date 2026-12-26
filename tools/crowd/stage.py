@@ -32,7 +32,7 @@ def stage(dest,gallery,vantage,giz):
     shutil.copy2(gallery/'gallery/matte_sphere.glb',crowd/'orb.glb')
     shutil.copy2(giz,crowd/'scene.giz')
     (crowd/'orb.model').write_text('mesh: "/crowd/orb.glb"\nmaterials { name: "matte" material: "/crowd/orb.material" }\n')
-    (crowd/'orb.material').write_text((gi/'model.material').read_text().replace('tags: "drp_gi_model"','tags: "model"').replace('name: "drp_gi_model"','name: "orb"'))
+    (crowd/'orb.material').write_text((gi/'diffuse_model.material').read_text().replace('tags: "drp_gi_diffuse_model"','tags: "model"').replace('name: "drp_gi_diffuse_model"','name: "orb"'))
     (crowd/'orb.go').write_text('components { id: "model" component: "/crowd/orb.model" }\n')
     (crowd/'orb.factory').write_text('prototype: "/crowd/orb.go"\n')
     (crowd/'actors.go').write_text('components { id: "actors" component: "/crowd/actors.script" }\ncomponents { id: "orb" component: "/crowd/orb.factory" }\n')

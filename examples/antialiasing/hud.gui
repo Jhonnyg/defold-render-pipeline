@@ -1,4 +1,4 @@
-script: "/examples/antialiasing/hud.gui_script"
+script: "/hud.gui_script"
 fonts {
   name: "default"
   font: "/builtins/fonts/default.font"

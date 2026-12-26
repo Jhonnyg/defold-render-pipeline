@@ -1,5 +1,5 @@
 [bootstrap]
-main_collection = /examples/antialiasing/aa.collectionc
+main_collection = /aa.collectionc
 render = /drp/clustered.renderc
 
 [display]

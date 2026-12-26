@@ -22,7 +22,7 @@ function M.run()
 	local loaded = {
 		["/drp/materials/clustered_mask.materialc"] = { color, ao },
 		["/drp/features/gtao/depth_mask.materialc"] = { depth },
-		["/drp/features/gi/receiver_skinned.materialc"] = { gi, pose, shadow },
+		["/drp/features/gi/diffuse_skinned.materialc"] = { gi, pose, shadow },
 	}
 	local reads, writes, fail_at = 0, 0
 	local api = {

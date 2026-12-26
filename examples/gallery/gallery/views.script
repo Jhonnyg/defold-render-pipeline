@@ -1,6 +1,7 @@
+local aiming_sun = require("gallery.sun_input")
 local vantage = require "vantage.vantage_core"
 
-go.property("max_balls", 24)
+go.property("max_balls", 8)
 local FORWARD = vmath.vector3(0, 0, -1)
 local WALLS = { hash("gallery") }
 local SPEED = 11.5
@@ -27,6 +28,7 @@ local function set_view(self, pose)
 end
 
 function on_input(self, id, action)
+	if aiming_sun(self, id, action) and id == hash("VANTAGE_MOUSE_1") then return end
 	if not action.released then
 		vantage.wasd.on_input(self.fly, id, action)
 		self.fly.pitch = math.max(-88, math.min(88, self.fly.pitch))
@@ -81,6 +83,12 @@ function init(self)
 	self.balls = {}
 	self.views = {
 		{ position = go.get_position(), rotation = go.get_rotation() },
+		-- Low floor view for the moving reflection, followed by the matched pan.
+		view(0, 1.05, 5.48, 0, -0.27),
+		-- Matched rough-reflection cameras, 1.2 m apart.
+		view(3.75, 1.64, 3.48, 1.09, -0.25),
+		view(2.55, 1.64, 3.48, 1.09, -0.25),
+		view(-1.88, 1.58, 2.77, 0.51, 0.12),  -- Ring and plinth
 		view(3.75, 1.64, 3.48, 1.09, 0.04),    -- Windows
 		view(-1.45, 1.38, -5.3, -2.775, 0.21), -- Skylight
 	}
