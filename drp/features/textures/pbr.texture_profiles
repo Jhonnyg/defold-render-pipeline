@@ -1,0 +1,55 @@
+path_settings {
+  path: "**/*.hdr"
+  profile: "HDR"
+}
+path_settings {
+  path: "**/*.drp-mask.ktx2"
+  profile: "PBR"
+}
+path_settings {
+  path: "**/*.drp-normal.ktx2"
+  profile: "PBR"
+}
+path_settings {
+  path: "/assets/pbr/**"
+  profile: "PBR"
+}
+path_settings {
+  path: "**"
+  profile: "Default"
+}
+profiles {
+  name: "PBR"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: true
+    premultiply_alpha: false
+  }
+}
+profiles {
+  name: "Default"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA
+      compression_level: BEST
+    }
+    mipmaps: false
+  }
+}
+profiles {
+  name: "HDR"
+  platforms {
+    os: OS_ID_GENERIC
+    formats {
+      format: TEXTURE_FORMAT_RGBA32F
+      compressor: "Uncompressed"
+      compressor_preset: "UNCOMPRESSED"
+    }
+    mipmaps: false
+  }
+}

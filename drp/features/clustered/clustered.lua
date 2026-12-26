@@ -403,7 +403,7 @@ local function reduce_depth(target, constants)
 	render.set_compute()
 end
 
-local function render_depth_ranges(constants, transparent_only)
+local function render_depth_ranges(constants, transparent_only, frustum)
 	-- The linear depth buffer covers opaque and alpha-tested surfaces only.
 	-- Transparent layers still expand the range using the original atomics.
 	bind_cluster_buffers()
@@ -415,13 +415,14 @@ local function render_depth_ranges(constants, transparent_only)
 	render.disable_state(graphics.STATE_CULL_FACE)
 	if not transparent_only then
 		render.enable_material("drp_cluster_depth_opaque")
-		local opaque = { constants = constants, sort_order = render.SORT_FRONT_TO_BACK }
+		local opaque = { frustum = frustum, constants = constants, sort_order = render.SORT_FRONT_TO_BACK }
 		render.draw(state.opaque, opaque)
 		render.draw(state.moving, opaque)
 		render.disable_material()
 
 		render.enable_material("drp_cluster_depth_mask")
 		render.draw(state.mask, {
+			frustum = frustum,
 			constants = constants,
 			sort_order = render.SORT_FRONT_TO_BACK,
 		})
@@ -430,6 +431,7 @@ local function render_depth_ranges(constants, transparent_only)
 
 	render.enable_material("drp_cluster_depth_transparent")
 	render.draw(state.transparent, {
+		frustum = frustum,
 		constants = constants,
 		sort_order = render.SORT_BACK_TO_FRONT,
 	})
@@ -525,14 +527,16 @@ function M.prepare_scene(context, pass)
 	end
 	local near_z = math.max(camera_near, 0.0001)
 	local far_z = math.max(camera_far, near_z + 0.0001)
-	update_projection(camera.projection, near_z, far_z)
+	local projection = pass.projection or camera.projection
+	update_projection(projection, near_z, far_z)
 	state.depth_range_culling = not pass.skip_cluster_depth and state.depth_mode ~= "off"
 	local depth = pass.linear_depth
-	local use_depth = state.depth_range_culling and state.depth_mode == "compute"
+	-- Unjittered prepass tiles do not cover the same samples as a jittered scene.
+	local use_depth = not pass.projection and state.depth_range_culling and state.depth_mode == "compute"
 		and depth and depth.target and depth.frame == context.frame and depth.camera == camera.component
 		and depth.width == state.width and depth.height == state.height
 	local build, assign = make_constants(context, pass.constants,
-		camera.view, camera.projection, near_z, far_z)
+		camera.view, projection, near_z, far_z)
 
 	-- Both producers overwrite all tiles and reset the allocation counters.
 	-- Missing or stale GTAO depth must never suppress lighting for this frame.
@@ -544,7 +548,7 @@ function M.prepare_scene(context, pass)
 		state.depth_source = state.depth_range_culling and "raster" or "off"
 	end
 	if state.depth_range_culling then
-		render_depth_ranges(pass.constants, use_depth)
+		render_depth_ranges(pass.constants, use_depth, pass.frustum)
 	end
 	build_clusters(build, assign)
 

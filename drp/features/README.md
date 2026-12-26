@@ -3,7 +3,7 @@
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
 clustered lighting, HDR, auto exposure, depth of field, bloom, color grading
-and film effects.
+film effects, AA and texture filtering.
 The compatibility preset omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
@@ -75,9 +75,15 @@ optional display LUT to the same HDR draw.
 [Film](film/README.md) supplies vignette, grain and dithering settings to
 the selected HDR shader.
 
+[AA](aa/README.md) runs TAA on scene color or SMAA on display-encoded color.
+The graph schedules TAA before tone mapping and SMAA after it.
+
+[Textures](textures/README.md) sets PBR sampler filtering before the first
+draw of a frame. Mipmaps come from the project's build-time texture profiles.
+
 The [shared debug controller](../internal/README.md#feature-debug-views) queries
 feature-owned view descriptors and current-frame sources. Texture views draw
-after HDR; scene views request a generic post-processing bypass. The optional
+after AA. Scene views request a generic post-processing bypass. The optional
 [debug overlay](../debug/README.md) supplies UI, keybindings, and controls from
 feature-owned `get_properties()` schemas. Controls edit specific runtime
 override paths; they do not replace entire settings groups. Features retain

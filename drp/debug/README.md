@@ -22,7 +22,7 @@ points and wall-floor corners.
 Use the **View** selector at the top of the panel to choose a specific view.
 Its choices come from the renderer's configured features, including custom
 features. The default list includes Scene, AO, Raw AO, Scene depth, Cluster
-occupancy, Exposure meter, Exposure adaptation, Focus / CoC, DoF tiles,
+occupancy, SMAA edges and weights, motion vectors, Exposure meter, Exposure adaptation, Focus / CoC, DoF tiles,
 Near bokeh, Far bokeh, Bloom highlights and Bloom glow. Longer lists have
 page buttons.
 F2/F3/F4 remain available and keep the
@@ -39,8 +39,9 @@ For a project with [surface GI](../features/gi/README.md), launch with
 The setting accepts a registered view ID and applies once on startup. F4
 still returns to the scene. The renderer logs an unknown view ID.
 
-Use `--config=drp_debug.start_feature=bloom` to select the Bloom controls at
-startup and `--config=drp_debug.start_hidden=1` to hide the panel until F1.
+Use `--config=drp_debug.start_hidden=1` to keep the panel hidden until F1.
+Use `--config=drp_debug.start_feature=textures` to open a specific feature tab.
+An unknown or excluded feature falls back to the first tab.
 If DRP should also draw your game's ordinary `gui` materials, set
 `draw_gui = 1` under `[drp]`. That pass runs before the debug panel and
 stays visible when you hide the panel. Leave it off if your own renderer
@@ -73,7 +74,7 @@ can be open at a time.
 ## Live controls
 
 Tabs are generated from the renderer's included features and their property
-schemas. The default preset provides **AO**, **Clustered**, **HDR**,
+schemas. The default preset provides **AO**, **Clustered**, **HDR**, **AA**, **Textures**,
 **Exposure**, **DoF**, **Bloom**, **Grading** and **Film**. A custom pipeline shows
 its own set. Select a tab to edit that feature while the scene is running.
 Checkboxes enable features, sliders adjust numeric settings,
@@ -103,6 +104,18 @@ adjust edge darkening and its center. In **Grain**, turn off **Animate at
 24 fps** to inspect a fixed pattern. **Dither** adds a subtle, stable
 pattern to reduce 8-bit banding. Check the final scene with HDR enabled.
 Restoring Film settings resets all three groups.
+
+**AA** selects Off, SMAA or TAA and the High or Ultra preset. When AA runs, the
+footer shows its resolution and memory estimate. Select **SMAA edges** or
+**SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
+In TAA, **Model motion** toggles the model pass. Select **Motion vectors**
+to see each pixel's direction and speed. Stationary geometry stays black.
+See [AA setup](../features/aa/README.md#motion-vectors) for runtime requirements.
+
+**Textures** cycles between material defaults, bilinear, trilinear and
+2× through 16× anisotropic filtering. The footer counts the affected
+samplers. [Build mipmaps](../features/textures/README.md) first to see the
+difference on distant surfaces.
 
 **Clustered lighting** switches between Forward+ and the forward fallback.
 Turning it off keeps scene lights enabled; the fallback shaders evaluate up to

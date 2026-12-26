@@ -71,3 +71,46 @@ entries then, before any draw closes Defold's render list.
   A direct display target or unsupported device can leave it unavailable.
   The graph releases unused attachments after preparation. Keep temporal
   history separate from temporary targets and clear it on discontinuities.
+
+## Combining camera effects
+
+This example uses the integrated branch. A game can configure AA and the
+lens independently, including switching either off during play.
+
+```lua
+assert(drp.initialize({
+    quality = "high",
+    pipeline = {
+        aa = { method = "taa", quality = "ultra", motion_vectors = true },
+        hdr = true,
+        exposure = true,
+        dof = { enabled = true, focus_distance = 3, aperture = 2.8 },
+        bloom = true,
+    },
+}))
+```
+
+| Input | Producer | Typical readers |
+| --- | --- | --- |
+| `scene.linear_depth` | Linear prepass | GTAO and compatible clustered depth reduction |
+| `scene.color`, `scene.depth` | Shared scene draw | Temporal resolve and lens |
+| `scene.motion` | Model velocity pass | Temporal resolve and custom motion consumers |
+| `scene.resolved` | Temporal resolve | Exposure, lens and bloom |
+| `scene.lens` | DoF composite | Bloom and presentation |
+| `display.color` | HDR presentation | SMAA |
+
+The graph selects sampleable scene depth once when TAA or DoF needs it.
+TAA falls back to camera reprojection without model history. A jittered
+projection uses raster cluster depths because the unjittered prepass can put
+a surface in a different tile. The same projection is restored after GI draws.
+
+Exposure meters sharp color. DoF composites its two gathers before bloom.
+The three temporary levels used by each gather share storage once the graph
+has scheduled their last reader. The four debug sources remain available
+through presentation. Grading, vignette, film grain and dithering share
+the final HDR draw. SMAA runs on display color. Debug views and GUI follow.
+
+To verify a configuration, inspect `drp.get_render_graph().resources["scene.depth"].readers`
+after starting a frame. Changing the focus distance keeps the same plan.
+Turning off TAA drops the velocity pass if no other effect needs it. Turning
+off both depth consumers restores ordinary hardware depth.

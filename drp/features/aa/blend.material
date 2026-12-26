@@ -1,0 +1,20 @@
+name: "drp_smaa_blend"
+tags: "drp_smaa_blend"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/aa/blend.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "aa_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "aa_color"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "aa_weights"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

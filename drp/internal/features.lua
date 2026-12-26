@@ -2,6 +2,7 @@ local utils = require("drp.internal.utils")
 
 local graph = require("drp.internal.render_graph")
 local scene = require("drp.internal.scene")
+local motion = require("drp.internal.motion")
 local depth = require("drp.internal.linear_depth")
 local post = require("drp.internal.post")
 local targets = require("drp.internal.scene_targets")
@@ -204,6 +205,7 @@ end
 local function compile(settings)
 	local builder = graph.new(settings)
 	depth.build(builder)
+	motion.build(builder)
 	for _, feature in ipairs(feature_modules) do builder:feature_passes(feature) end
 	builder:pass({
 		name = "scene.draw", stage = "scene", keep = true,
@@ -242,8 +244,10 @@ function M.begin_frame(context, compiled)
 	frame = { required = plan.required, lifetimes = plan.info.resources }
 	post.begin_frame()
 	targets.begin_frame()
+	frame.motion_requested = plan:needed("scene.motion", context, true)
 	plan:run("begin_frame", context, frame, frame)
 	depth.begin_frame(plan:needed("scene.linear_depth", context))
+	motion.trim(plan:needed("scene.motion", context), plan.required["scene.motion"])
 	targets.trim()
 	post.trim()
 end
@@ -308,6 +312,7 @@ function M.finalize(context)
 			hook(context)
 		end
 	end
+	motion.finalize()
 	depth.finalize()
 	targets.finalize()
 	post.finalize()

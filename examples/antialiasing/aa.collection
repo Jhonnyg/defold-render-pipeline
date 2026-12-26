@@ -1,0 +1,20 @@
+name: "antialiasing"
+embedded_instances {
+  id: "bridge"
+  data: "components { id: \"bridge\" component: \"/bridge.model\" }\n"
+}
+embedded_instances {
+  id: "plane"
+  position { x: -12.0 z: -9.0 }
+  data: "components { id: \"plane\" component: \"/plane.model\" }\n"
+}
+embedded_instances {
+  id: "camera"
+  data: "embedded_components {\n"
+  "  id: \"camera\"\n"
+  "  type: \"camera\"\n"
+  "  data: \"aspect_ratio: 1.5\\nfov: 0.9272952\\nnear_z: 0.1\\nfar_z: 100.0\\nauto_aspect_ratio: 1\\n\"\n"
+  "}\n"
+  "components { id: \"controls\" component: \"/controls.script\" }\n"
+  "components { id: \"hud\" component: \"/hud.gui\" }\n"
+}

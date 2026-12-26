@@ -1,0 +1,5 @@
+mesh: "/bridge.glb"
+materials {
+  name: "Dusk"
+  material: "/drp/materials/clustered_opaque.material"
+}

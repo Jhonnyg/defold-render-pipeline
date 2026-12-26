@@ -1,3 +1,4 @@
+local frame_camera = require("drp.internal.camera")
 local native = require("drp.internal.native")
 
 local M = {}
@@ -73,7 +74,7 @@ function M.begin(context, pass)
 
 	render.set_render_target(pass.target)
 	render.set_viewport(0, 0, width, height)
-	render.set_camera(context.camera.component, { use_frustum = true })
+	frame_camera.bind(context, pass)
 	render.disable_material()
 	-- Depth clears honor the write mask on several backends. The preceding
 	-- frame's transparent/fullscreen pass leaves writes disabled.
@@ -101,7 +102,7 @@ local function draw_surface(pass, predicate, material, sort_order)
 	-- Different features must reserve distinct descriptor slots, not reassign
 	-- the same slot between queued passes. Texture bindings below are queued.
 	bind_storage_buffers(pass)
-	render.draw(predicate, { constants = pass.constants, sort_order = sort_order })
+	render.draw(predicate, { constants = pass.constants, sort_order = sort_order, frustum = pass.frustum })
 	if material then
 		render.disable_material()
 	end
@@ -169,7 +170,7 @@ local function draw_scene(context, pass, opaque_only)
 	-- obscured by rigid actors and skinned receivers.
 	if pass.gi_background then
 		draw_models(pass)
-		pass.gi_hybrid.background(context)
+		pass.gi_hybrid.background(context, pass)
 	end
 	draw_surface(pass, state.moving, opaque_material, render.SORT_FRONT_TO_BACK)
 	local skinned = pass.surface_gi and probe_material(pass, "skinned")
@@ -201,7 +202,7 @@ function M.render(context, pass)
 		pass.gi_atlas.draw()
 		-- The scene target was cleared in begin. Restore the camera and
 		-- destination here without clearing a second time.
-		render.set_camera(context.camera.component, { use_frustum = true })
+		frame_camera.bind(context, pass)
 		if not pass.gi_hybrid then
 			render.set_render_target(pass.target)
 			render.set_viewport(0, 0, context.viewport.width, context.viewport.height)
@@ -211,6 +212,7 @@ function M.render(context, pass)
 	-- Finish all writes before binding the resulting color texture for reading.
 	if pass.reflection_passes then
 		for _, stage in ipairs(pass.reflection_passes) do
+			stage.projection = pass.projection
 			M.begin(context, stage)
 			draw_scene(context, stage, true)
 		end

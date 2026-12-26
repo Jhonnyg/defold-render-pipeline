@@ -2,6 +2,7 @@
 -- opaque draw. Trace and filter at half width and half height, then resolve
 -- at full size to retain the original silhouettes.
 local native = require("drp.internal.native")
+local frame_camera = require("drp.internal.camera")
 local M = {}
 local scene, hits, filtered, width, height, trace, blur, resolve
 local rough_pass, rough_resolve, background, probe_only
@@ -153,7 +154,7 @@ end
 
 -- The blur target is idle until the trace finishes. Reuse its RGBA16F
 -- texels for the static radiance and linear view depth, then overwrite them.
-function M.background(context)
+function M.background(context, pass)
 	render.set_camera()
 	render.set_depth_mask(false)
 	render.disable_state(graphics.STATE_DEPTH_TEST)
@@ -163,7 +164,7 @@ function M.background(context)
 	render.enable_texture("gi_radiance",scene,graphics.BUFFER_TYPE_COLOR1_BIT)
 	render.enable_material("drp_gi_hybrid_background")
 	local constants = render.constant_buffer()
-	constants.drp_ao_projection = context.camera.projection
+	constants.drp_ao_projection = pass.projection or context.camera.projection
 	render.draw(background,{ constants = constants })
 	render.disable_material()
 	render.disable_texture("gi_radiance")
@@ -171,7 +172,7 @@ function M.background(context)
 	-- Preserve both opaque color and depth on return to the same MRT.
 	render.set_render_target(scene)
 	render.set_viewport(0,0,width,height)
-	render.set_camera(context.camera.component,{ use_frustum = true })
+	frame_camera.bind(context, pass)
 	render.set_depth_mask(true)
 	render.enable_state(graphics.STATE_DEPTH_TEST)
 end
@@ -182,7 +183,7 @@ function M.composite(context, pass)
 	local gain = pass.linear_output and -1 or 0
 	if pass.constants.gi_settings.y == 4 then gain = pass.constants.gi_gloss.y end
 	constants.gi_screen = vmath.vector4(gain,1/width,1/height,camera.near)
-	constants.drp_ao_projection = camera.projection
+	constants.drp_ao_projection = pass.projection or camera.projection
 	local rough = pass.gi_rough
 	constants.gi_trace_scale = vmath.vector4(rough and 1 or 0.5, pass.gi_background and 1 or 0, pass.gi_feather and 1 or 0, 0)
 	if rough then
@@ -246,7 +247,7 @@ function M.composite(context, pass)
 	end
 	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
 	render.set_depth_mask(false)
-	render.set_camera(camera.component,{ use_frustum = true })
+	frame_camera.bind(context, pass)
 end
 
 return M

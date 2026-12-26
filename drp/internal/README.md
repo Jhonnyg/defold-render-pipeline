@@ -69,6 +69,8 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | --- | --- | --- |
 | `target` | Backbuffer | Output feature selects the scene render target. |
 | `linear_output` | `false` | Requests linear shader output for later presentation. |
+| `display_target` | `nil` | Optional destination for HDR tone mapping, supplied by AA. |
+| `display_ready` | `nil` | HDR marks the display conversion complete before AA reads it. |
 | `lighting_path` | `"forward"` | A ready lighting feature selects `"clustered"`. |
 | `override_model_material` | `false` | Requests DRP's glTF override for the conventional opaque `model` predicate. Linear output also requires this override. |
 | `constants` | New render constant buffer | Features write their named shader constants. Scene owns `drp_output_settings`. |
@@ -109,7 +111,7 @@ resources. A feature can implement these optional hooks:
   `texture` or `scene`. The registry attaches the feature name.
 - `get_debug_source(context, id)` returns the current frame's source, or
   `nil, reason` when it was not produced. A texture source supplies
-  `{ target, attachment, width, height, mode }`. Modes include `visibility`,
+  `{ target, attachment, width, height, mode }`. Modes include AA edges, weights, raw and dilated motion, `visibility`,
   `hdr` and `depth` (with the positive camera `far` plane). A scene source
   confirms completion of its visualization and may supply dimensions.
 

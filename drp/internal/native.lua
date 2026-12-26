@@ -72,6 +72,22 @@ function M.submit_fullscreen(material_path)
 	return backend.submit_fullscreen(material_path)
 end
 
+---Old native bridges can still run the scene with SMAA disabled.
+function M.has_lookup_textures()
+	local backend = get_backend()
+	return backend and type(backend.create_lookup_texture) == "function"
+		and type(backend.delete_lookup_texture) == "function"
+end
+
+---Upload tightly packed RGBA8 bytes and return a handle for render.enable_texture.
+function M.create_lookup_texture(width, height, rgba)
+	return require_backend().create_lookup_texture(width, height, rgba)
+end
+
+function M.delete_lookup_texture(texture)
+	require_backend().delete_lookup_texture(texture)
+end
+
 ---Creates a storage buffer. Call only from the render script.
 ---@param size integer Buffer size in bytes; must be non-zero and four-byte aligned.
 ---@param usage integer|nil One of the `BUFFER_USAGE_*` constants. Defaults to dynamic.

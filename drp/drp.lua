@@ -1,5 +1,6 @@
 local pipeline = require("drp.internal.pipeline")
 local quality = require("drp.internal.quality")
+local taa = require("drp.features.aa.taa")
 
 ---@class drp.CapabilityRecord
 ---@field platform string Normalized platform name, such as `macos`, `windows`, or `html5`.
@@ -143,6 +144,29 @@ local quality = require("drp.internal.quality")
 ---@field dither_strength number Fraction of the full 8-bit dither amplitude.
 ---@field passes integer Additional fullscreen draws.
 ---@field target_bytes integer Additional render target bytes.
+
+---@class drp.TextureDiagnostics
+---@field available boolean Whether the selected sampler policy was applied.
+---@field reason string|nil Why a requested policy could not be applied.
+---@field filtering string Material defaults, bilinear, trilinear or a requested anisotropy level.
+---@field max_anisotropy integer|nil Requested limit before device clamping. Nil for material defaults.
+---@field sampler_count integer Overridden surface samplers across all loaded passes.
+---@field texture_profile string Build profile path. Does not indicate the mip count of any individual image.
+
+---@class drp.AADiagnostics
+---@field enabled boolean Whether the profile requests anti-aliasing.
+---@field available boolean Whether the effective method ran this frame.
+---@field reason string|nil Why AA is inactive.
+---@field fallback_reason string|nil Why TAA fell back to SMAA.
+---@field method string Effective method, "off", "smaa" or "taa".
+---@field quality string Selected preset, "high" or "ultra".
+---@field history_samples integer|nil Temporal samples accumulated, capped at the sequence length.
+---@field motion_vectors boolean Whether this frame used per-model motion vectors.
+---@field motion_reason string|nil Why TAA used camera motion alone.
+---@field width integer Allocated width in physical pixels.
+---@field height integer Allocated height in physical pixels.
+---@field target_bytes integer Estimated extra AA render-target storage in bytes.
+---@field lookup_bytes integer Cached lookup data in bytes.
 
 ---@class drp.GTAODiagnostics
 ---@field enabled boolean Whether the profile requests screen-space AO.
@@ -291,10 +315,15 @@ end
 ---The GI record estimates resident GPU payload and compares it to the active
 ---profile's budget. Read it in the render script after drawing a frame.
 ---@param name string Registered feature name.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|nil diagnostics
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
+end
+
+---Discard temporal history on a camera cut. Call before begin_frame in the render script.
+function M.reset_aa_history()
+	taa.reset()
 end
 
 ---Requests a quality profile.

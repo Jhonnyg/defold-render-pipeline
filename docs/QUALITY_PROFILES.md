@@ -174,6 +174,22 @@ The switches `film.vignette_enabled`, `film.grain_enabled` and
 enable any combination. For example, set `film_dither_enabled = 1` under `[drp]` in
 `game.project` to reduce banding without adding animated grain.
 See [film effects](../drp/features/film/README.md) for defaults and ranges.
+## Anti-aliasing settings
+
+Set `antialiasing.method` to `"off"`, `"smaa"` or `"taa"` and `antialiasing.quality` to
+`"high"` or `"ultra"` in the profile's settings. The bundled profiles inherit
+`drp.aa_method` and `drp.aa_quality` from `game.project`, defaulting to Off and
+High. The preset is independent of the lighting tier. TAA uses model motion
+when the runtime supports it. Set `antialiasing.motion_vectors = false` in a
+profile or `aa_motion_vectors = 0` under `[drp]` to use only camera motion. See
+[anti-aliasing](../drp/features/aa/README.md) for costs and fallbacks.
+
+## Texture filtering settings
+
+All lighting tiers inherit `drp.texture_filtering` from `game.project`.
+Set `textures.filtering` in a profile to select `"material"` (the default),
+`"bilinear"`, `"trilinear"`, `"2x"`, `"4x"`, `"8x"` or `"16x"`. The last five
+choices need [mipmaps built into the images](../drp/features/textures/README.md).
 
 ## Ambient occlusion settings
 

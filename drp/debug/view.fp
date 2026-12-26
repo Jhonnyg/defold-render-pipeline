@@ -3,10 +3,13 @@
 in vec2 var_texcoord0;
 out vec4 out_fragColor;
 uniform sampler2D drp_debug_texture;
+uniform sampler2D drp_debug_depth;
+#include "/drp/features/aa/dilation.glsl"
 uniform fs_debug_uniforms
 {
-    // x: 0 = AO, 1 = depth, 6 = HDR, 7/8 = exposure, 9/10 = DoF radii/tiles.
-    // y: camera far plane or maximum blur radius. zw: source dimensions.
+    // x selects AO, depth, SMAA edges/weights, raw/dilated motion, HDR,
+    // meter/history or DoF radii/tiles. y is the far plane, quality flag
+    // or maximum blur radius. zw holds source dimensions.
     vec4 drp_debug_settings;
 };
 
@@ -38,13 +41,19 @@ void main()
 #ifdef EDITOR
     discard;
 #else
-    vec3 data = texture(drp_debug_texture, var_texcoord0).rgb;
+    vec2 uv = var_texcoord0;
+    if (drp_debug_settings.x > 4.5 && drp_debug_settings.x < 5.5)
+    {
+        float depth = textureLod(drp_debug_depth, uv, 0.0).r;
+        uv = nearestSurface(drp_debug_depth, uv, 1.0 / drp_debug_settings.zw, depth, drp_debug_settings.y > 0.5).xy;
+    }
+    vec4 data = textureLod(drp_debug_texture, uv, 0.0);
     if (drp_debug_settings.x > 8.5)
     {
         if (drp_debug_settings.x > 9.5)
         {
             ivec2 size = textureSize(drp_debug_texture, 0);
-            data = texelFetch(drp_debug_texture, min(ivec2(var_texcoord0 * vec2(size)), size - 1), 0).rgb;
+            data.rgb = texelFetch(drp_debug_texture, min(ivec2(var_texcoord0 * vec2(size)), size - 1), 0).rgb;
         }
         vec2 amount = sqrt(clamp(data.rg / max(drp_debug_settings.y, 0.001), 0.0, 1.0));
         vec3 color = amount.x * vec3(1.0, 0.33, 0.04) + amount.y * vec3(0.06, 0.57, 1.0);
@@ -53,7 +62,7 @@ void main()
     }
     if (drp_debug_settings.x > 7.5)
     {
-        out_fragColor = vec4(exposureScale(data, var_texcoord0), 1.0);
+        out_fragColor = vec4(exposureScale(data.rgb, var_texcoord0), 1.0);
         return;
     }
     if (drp_debug_settings.x > 6.5)
@@ -65,7 +74,22 @@ void main()
     }
     if (drp_debug_settings.x > 5.5)
     {
-        out_fragColor = vec4(drp_tonemap(data, 0.0), 1.0);
+        out_fragColor = vec4(drp_tonemap(data.rgb, 0.0), 1.0);
+        return;
+    }
+    if (drp_debug_settings.x > 3.5)
+    {
+        vec2 v = data.rg * drp_debug_settings.zw;
+        // One pixel of motion is half brightness. Stationary history is black.
+        vec3 color = max(v.x, 0.0) * vec3(1,0,0) + max(-v.x, 0.0) * vec3(0,1,1)
+                   + max(v.y, 0.0) * vec3(0,1,0) + max(-v.y, 0.0) * vec3(1,0,1);
+        out_fragColor = vec4(color / (1.0 + length(v)), 1.0);
+        return;
+    }
+    if (drp_debug_settings.x > 1.5)
+    {
+        vec2 axes = drp_debug_settings.x > 2.5 ? 2.0 * vec2(max(data.b, data.a), max(data.r, data.g)) : data.rg;
+        out_fragColor = vec4(axes, 0.0, 1.0);
         return;
     }
     float value = data.r;

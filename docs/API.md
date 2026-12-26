@@ -209,7 +209,7 @@ capabilities.
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
 supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"dof"`, `"bloom"`,
-`"grading"`, `"film"` and `"gtao"`. The clustered record contains the grid,
+`"grading"`, `"film"`, `"gtao"`, `"aa"`, `"textures"` and `"gi"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
 
@@ -390,6 +390,44 @@ After rendering, `drp.get_feature_diagnostics("film")` reports `enabled`
 when any switch is on and `available` when the feature supplied settings
 to this frame's HDR draw. Check `reason` if the effects are inactive.
 See [film effects](../drp/features/film/README.md) for all controls.
+
+## Anti-aliasing
+
+All bundled renderers support optional [SMAA 1x and TAA](../drp/features/aa/README.md).
+Use these properties in the render script to queue changes for the next frame.
+
+```lua
+assert(drp.set_feature_property("aa.method", "taa"))   -- off, smaa or taa
+assert(drp.set_feature_property("aa.quality", "high")) -- high or ultra
+assert(drp.set_feature_property("aa.motion_vectors", true))
+```
+
+After rendering, `drp.get_feature_diagnostics("aa")` reports `enabled` for the
+request, `available` for this frame, the effective `method`, selected `quality`
+and a `reason` when inactive. The record also includes allocated `width` and
+`height`, estimated `target_bytes` including any LDR depth, and cached
+`lookup_bytes`. Use `drp.clear_runtime_overrides("antialiasing")` to restore
+the profile and project settings.
+
+TAA reports `history_samples` up to the jitter cycle length. The boolean
+`motion_vectors` reports use of the model pass. If false during TAA,
+`motion_reason` explains why only camera motion was available.
+See [model history requirements](../drp/features/aa/README.md#motion-vectors).
+If the effective
+method is SMAA after requesting TAA, check `fallback_reason`. On a camera cut,
+call `drp.reset_aa_history()` in the render script before `begin_frame`, or send
+`msg.post("@render:", "drp_reset_aa_history")` from the game script.
+
+## Texture filtering
+
+Use `drp.set_feature_property("textures.filtering", "4x")` after initialization.
+The [Textures feature](../drp/features/textures/README.md) applies changes at
+the next frame boundary. Use `drp.clear_runtime_overrides("textures")` to reset.
+
+`drp.get_feature_diagnostics("textures")` reports `available`, `reason`, active
+`filtering`, the requested `max_anisotropy` before hardware limits, the number
+of overridden samplers in `sampler_count` and the configured `texture_profile`
+path. It cannot inspect individual textures' mip counts.
 
 ## Ambient occlusion
 

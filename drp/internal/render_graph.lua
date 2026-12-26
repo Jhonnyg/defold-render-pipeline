@@ -173,11 +173,12 @@ function Plan:describe()
 	return utils.copy(self.info)
 end
 
-function Plan:needed(name, context)
+function Plan:needed(name, context, preparing)
 	local readers = self.readers[name]
 	if readers then
 		for _, reader in ipairs(readers) do
-			if not reader.ready or reader.ready(context) then return true end
+			if (preparing or not reader.ready or reader.ready(context)) and
+				(not reader.accepts or reader.accepts(name, context, preparing)) then return true end
 		end
 	end
 	return false
