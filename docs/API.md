@@ -12,7 +12,7 @@ Modules under `drp/internal/` are implementation details, not public API.
 
 ### `drp.initialize(options)`
 
-Initializes the singleton pipeline state. Repeated calls without `features`
+Initializes the singleton pipeline state. Repeated calls without `pipeline` or `features`
 return the current state. Feature selection is startup-only in the render script;
 attempting to supply a new feature list after initialization returns an error.
 
@@ -20,7 +20,8 @@ Supported options:
 
 | Field | Type | Purpose |
 | --- | --- | --- |
-| `features` | table[] | Ordered feature modules; omitted uses the default preset, `{}` selects none. Configure in the render script. |
+| `pipeline` | table | [Feature properties](RENDER_GRAPH.md) applied above profile defaults and below runtime settings. |
+| `features` | table[] | Registered feature modules; omitted uses the default preset, `{}` selects none. Configure in the render script. |
 | `quality` | string | Initial requested profile. |
 | `platform` | string | Overrides platform detection. Useful in tests. |
 | `capabilities` | table | Capability fields applied over native detection, primarily for tests or application-enforced limits. |
@@ -31,6 +32,12 @@ Returns a state table, or `nil, error`. State includes `features`, an ordered li
 of included feature names, labels, and capability requirements. See
 [project feature selection](../drp/features/README.md#selecting-features-in-a-project)
 for render-script and resource setup.
+
+### `drp.get_render_graph()`
+
+After the first frame begins, returns a defensive snapshot of passes, resources,
+culled passes and plan generation. See [the render graph](RENDER_GRAPH.md).
+Returns `nil` outside an active frame sequence.
 
 ### `drp.begin_frame(dt)`
 

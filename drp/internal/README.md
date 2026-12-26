@@ -1,14 +1,9 @@
 # Scene rendering and feature stages
 
 `pipeline.lua` schedules feature work around the shared scene renderer in
-`scene.lua`. Feature modules own their GPU resources and preparation passes;
-they do not import one another or own the complete scene draw sequence.
-
-The clustered feature supplies depth ranges, light assignment, shader constants
-and buffer bindings. HDR supplies a scene target and linear-output requirement,
-then presents the completed scene. `scene.lua` owns camera/viewport setup,
-clearing, material selection, shared bindings and the opaque, masked, model and
-transparent draws for both lighting paths.
+`scene.lua`. The [render graph](../../docs/RENDER_GRAPH.md) schedules
+feature passes and owns shared frame targets. The renderer owns the camera,
+clear, bindings and opaque, masked, model and transparent draws.
 
 ## Frame stages
 
@@ -34,14 +29,13 @@ transparent draws for both lighting paths.
 8. Draw the scene using its constants and bindings. Restore depth writes for
    opaque/masked geometry, then disable them and blend transparent geometry
    back-to-front. Unbind named textures and mark the pass `rendered`.
-9. Call `render_after_scene(context, pass)`. HDR presents only if its target was
+9. Run `resolve_scene` on completed scene inputs, then `render_after_scene(context, pass)`. HDR presents only if its target was
    selected and the scene was rendered, once per pass.
 10. Query and present the selected debug source directly on the backbuffer,
     then draw the optional `drp_debug_overlay` GUI and reply to status requests.
 
-Hooks are optional. Registration order in `features.lua` orders features within
-each stage. The existing initialize, profile-change, resize, message and finalize
-hooks remain; finalization runs features in reverse registration order.
+The graph schedules render hooks by stage and dependency. Setup, resize,
+profile and message callbacks keep registration order. Finalization runs in reverse.
 
 ## Per-scene data
 
@@ -62,7 +56,7 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `storage_buffers` | Empty array | Append `{ handle, set, binding }` for scene-wide storage bindings. |
 | `rendered` | `false` | Only the scene renderer marks completion; output features inspect it. |
 
-There is one scene-output owner. Features use distinct constant/sampler names
+The graph manages the shared scene target. Features use distinct constant/sampler names
 and descriptor slots. A feature that is unavailable leaves the default target
 or lighting path selected, omits its resource bindings and supplies neutral
 constants when its shader interface requires them. Thus missing optional

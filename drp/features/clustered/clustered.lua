@@ -681,4 +681,12 @@ function M.finalize()
 	reset_allocations()
 end
 
+function M.build(graph)
+	graph:hook("begin_frame")
+	graph:hook("prepare_scene", {
+		observes = { "scene.linear_depth" }, optional = { "gi.proxies", "scene.projection" },
+		writes = { "scene.lighting" },
+	})
+end
+
 return M

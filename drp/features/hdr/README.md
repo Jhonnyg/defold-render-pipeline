@@ -46,7 +46,7 @@ exposure again, or pass `nil` (or no argument) to clear all overrides.
 
 ## Integration and fallback
 
-- The HDR module owns target allocation, presentation, and cleanup. Its
+- The graph allocates and releases the shared scene target. HDR presents it. Its
   `configure_scene` hook supplies the target and linear-output requirement to
   the pipeline's scene pass. The shared scene renderer selects the target and
   passes `drp_output_settings` to materials. HDR's `render_after_scene` hook

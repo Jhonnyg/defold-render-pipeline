@@ -647,4 +647,13 @@ function M.get_diagnostics()
 	}
 end
 
+function M.build(graph)
+	graph:hook("begin_frame")
+	graph:hook("render_before_scene", { writes = { "gi.indirect" } })
+	graph:hook("configure_scene", { reads = { "gi.indirect" }, writes = { "gi.proxies" },
+		optional = { "scene.target", "scene.projection" } })
+	graph:hook("prepare_scene", { reads = { "gi.proxies" }, optional = { "scene.lighting" },
+		writes = { "scene.gi" } })
+end
+
 return M

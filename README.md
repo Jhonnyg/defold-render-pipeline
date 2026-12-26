@@ -38,6 +38,8 @@ OpenGL. The first build needs access to a Defold native extension build server.
 The root `game.project` defines the library. See [Examples](examples/README.md)
 to run Gallery, explore the Cornell box or compare materials in Material Studio.
 
+For development builds, see [pipeline settings and render passes](docs/RENDER_GRAPH.md).
+
 ## Library packaging
 
 The reusable library lives in `drp/`. Its `ext.manifest` and `src/` directory

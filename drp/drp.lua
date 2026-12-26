@@ -26,7 +26,7 @@ local quality = require("drp.internal.quality")
 
 ---@class drp.State
 ---@field initialized boolean Whether the pipeline has been initialized.
----@field features table[] Included feature descriptors (name, label, requirements), in render-stage order.
+---@field features table[] Included feature descriptors (name, label, requirements), in registration order.
 ---@field frame integer Number of frames begun through `drp.begin_frame()`.
 ---@field requested_quality string|nil Latest requested profile, including a pending request.
 ---@field effective_quality string|nil Currently active effective profile.
@@ -111,7 +111,8 @@ local quality = require("drp.internal.quality")
 ---@field current drp.QualityResolution Newly active resolution.
 
 ---@class drp.InitializeOptions
----@field features table[]|nil Ordered feature modules, selected only in render-script initialization. An empty list includes no features.
+---@field pipeline table|nil Overrides by feature and property, applied above the quality profile and below runtime changes.
+---@field features table[]|nil Registered feature modules, selected only in render-script initialization. An empty list includes no features.
 ---@field quality string|nil Initial requested profile. Defaults to `drp.default_profile`.
 ---@field platform string|nil Platform override, primarily useful for tests.
 ---@field capabilities table|nil Capability values supplied by a native provider or test.
@@ -353,6 +354,13 @@ end
 ---@return string|nil error
 function M.set_clustered_lights(lights)
 	return require("drp.features.clustered.lights").set(lights)
+end
+
+---Returns the current compiled passes, logical resources and consumers.
+---The defensive snapshot is available after the first frame begins.
+---@return table|nil
+function M.get_render_graph()
+	return pipeline.get_render_graph()
 end
 
 return M

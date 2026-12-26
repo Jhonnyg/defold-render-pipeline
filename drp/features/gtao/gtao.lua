@@ -16,10 +16,10 @@ local state = {
 }
 
 local function release_targets()
-	if state.depth_target or state.raw_target or state.filtered_target then
+	if state.raw_target or state.filtered_target then
 		render.set_render_target(render.RENDER_TARGET_DEFAULT)
 	end
-	for _, key in ipairs({ "depth_target", "raw_target", "filtered_target" }) do
+	for _, key in ipairs({ "raw_target", "filtered_target" }) do
 		if state[key] then
 			render.delete_render_target(state[key])
 			state[key] = nil
@@ -97,7 +97,7 @@ local function camera_valid(camera)
 		and camera.far < math.huge
 end
 
-local function create_target(name, width, height, format, depth)
+local function create_target(name, width, height, format)
 	local attachments = {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
 			format = format,
@@ -110,13 +110,6 @@ local function create_target(name, width, height, format, depth)
 			flags = render.TEXTURE_BIT,
 		},
 	}
-	if depth then
-		attachments[graphics.BUFFER_TYPE_DEPTH_BIT] = {
-			format = graphics.TEXTURE_FORMAT_DEPTH,
-			width = width,
-			height = height,
-		}
-	end
 	local ok, target = pcall(render.render_target, name, attachments)
 	if not ok or not target then
 		return nil, tostring(target)
@@ -152,7 +145,7 @@ local function configure(context)
 		state.reason = state.failure.reason
 		return
 	end
-	if state.depth_target and state.width == width and state.height == height
+	if state.raw_target and state.width == width and state.height == height
 		and state.raw_width == raw_width and state.raw_height == raw_height then
 		state.ready = true
 		return
@@ -160,15 +153,11 @@ local function configure(context)
 
 	release_targets()
 	local err
-	state.depth_target, err = create_target("drp_gtao_depth", width, height,
-		graphics.TEXTURE_FORMAT_R32F, true)
-	if state.depth_target then
-		state.raw_target, err = create_target("drp_gtao_raw", raw_width, raw_height,
-			graphics.TEXTURE_FORMAT_RGBA, false)
-	end
+	state.raw_target, err = create_target("drp_gtao_raw", raw_width, raw_height,
+		graphics.TEXTURE_FORMAT_RGBA)
 	if state.raw_target then
 		state.filtered_target, err = create_target("drp_gtao_filtered", width, height,
-			graphics.TEXTURE_FORMAT_RGBA, false)
+			graphics.TEXTURE_FORMAT_RGBA)
 	end
 	if not state.filtered_target then
 		release_targets()
@@ -182,10 +171,18 @@ local function configure(context)
 	state.ready = true
 end
 
+function M.build(graph)
+	graph:hook("begin_frame")
+	if graph:setting("post", "gtao") == true then
+		graph:hook("render_before_scene", {
+			reads = { "scene.linear_depth" }, writes = { "ao.filtered" },
+			ready = function() return state.ready end,
+		})
+	end
+	graph:hook("configure_scene", { optional = { "ao.filtered" }, writes = { "scene.ao" } })
+end
+
 function M.initialize()
-	assert(resources.declare("gtao.depth", {
-		type = "render_target", owner = "gtao", color = "r32f", depth = true,
-	}))
 	assert(resources.declare("gtao.raw", {
 		type = "render_target", owner = "gtao", color = "rgba8",
 	}))
@@ -194,17 +191,9 @@ function M.initialize()
 	}))
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 	if state.render_available then
-		state.opaque = render.predicate({ "drp_cluster_opaque" })
-		state.moving = render.predicate({ "drp_cluster_moving" })
-		state.mask = render.predicate({ "drp_cluster_mask" })
-		state.model = render.predicate({ "model" })
 		state.ao = render.predicate({ "drp_gtao" })
 		state.blur = render.predicate({ "drp_gtao_blur" })
 		state.constants = render.constant_buffer()
-		state.clear = {
-			[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0),
-			[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
-		}
 	end
 end
 
@@ -231,30 +220,6 @@ function M.begin_frame(context)
 	end
 end
 
-local function render_depth(camera)
-	render.set_render_target(state.depth_target)
-	render.set_viewport(0, 0, state.width, state.height)
-	render.set_camera(camera.component, { use_frustum = true })
-	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.disable_state(graphics.STATE_BLEND)
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.enable_state(graphics.STATE_DEPTH_TEST)
-	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
-	render.set_depth_mask(true)
-	render.set_color_mask(true, true, true, true)
-	render.clear(state.clear)
-
-	-- The glTF coverage test preserves alpha cutoff and double-sided materials.
-	-- Transparent surfaces do not belong in a single-layer depth representation.
-	render.enable_material("drp_gtao_depth_opaque")
-	render.draw(state.opaque, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.draw(state.moving, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.draw(state.model, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.enable_material("drp_gtao_depth_mask")
-	render.draw(state.mask, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.disable_material()
-end
-
 local function prepare_fullscreen()
 	render.set_camera()
 	render.set_view(vmath.matrix4())
@@ -267,10 +232,16 @@ local function prepare_fullscreen()
 	render.set_color_mask(true, true, true, true)
 end
 
-function M.render_before_scene(context)
+function M.render_before_scene(context, _, frame)
 	if not state.ready then
 		return
 	end
+	local depth = frame["scene.linear_depth"]
+	if not depth then
+		state.reason = frame.depth_error or "scene depth unavailable"
+		return
+	end
+	state.depth_target = depth.target -- borrowed through this frame’s debug draws
 	local settings = state.settings
 	local constants = state.constants
 	constants.gtao_inverse_projection = vmath.inv(context.camera.projection)
@@ -284,7 +255,6 @@ function M.render_before_scene(context)
 	constants.gtao_quality = vmath.vector4(settings.slices, settings.steps, 0.5, 128)
 	constants.gtao_filter_settings = vmath.vector4(settings.radius, 8, 0, 0)
 
-	render_depth(context.camera)
 	prepare_fullscreen()
 	render.set_render_target(state.raw_target)
 	render.set_viewport(0, 0, state.raw_width, state.raw_height)
@@ -327,15 +297,6 @@ function M.configure_scene(context, pass)
 		attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
 	pass.override_model_material = true
-	-- Borrow this frame's linear R32F attachment only through prepare_scene.
-	-- The target remains owned by GTAO, including resize and shutdown.
-	if state.produced_frame == context.frame then
-		pass.linear_depth = {
-			target = state.depth_target,
-			width = state.width, height = state.height,
-			camera = state.produced_camera, frame = state.produced_frame,
-		}
-	end
 end
 
 function M.get_properties()
@@ -476,9 +437,8 @@ function M.finalize()
 	state.settings = config.resolve()
 	state.render_available = false
 	state.failure, state.reason = nil, nil
-	state.opaque, state.moving, state.mask, state.model = nil, nil, nil, nil
-	state.ao, state.blur, state.constants, state.clear = nil, nil, nil, nil
-	resources.remove("gtao.depth")
+	state.depth_target = nil
+	state.ao, state.blur, state.constants = nil, nil, nil
 	resources.remove("gtao.raw")
 	resources.remove("gtao.filtered")
 end

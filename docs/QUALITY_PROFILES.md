@@ -8,9 +8,9 @@ DRP resolves configuration in this order:
 extension defaults
     -> selected profile inheritance
     -> platform override
-    -> capability fallback
+    -> pipeline properties
     -> runtime settings overrides
-    -> camera overrides (future)
+    -> capability check and fallback to another profile if needed
 ```
 
 The requested profile expresses the application's intent. The effective profile
