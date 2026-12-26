@@ -1,0 +1,23 @@
+name: "drp_motion_blur_tiles"
+tags: "drp_motion_blur_tiles"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/motion_blur/tiles.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "blur_reprojection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "blur_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "blur_viewport" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "blur_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "blur_depth"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "blur_motion"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

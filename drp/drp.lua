@@ -1,6 +1,7 @@
 local pipeline = require("drp.internal.pipeline")
 local quality = require("drp.internal.quality")
 local taa = require("drp.features.aa.taa")
+local motion_blur = require("drp.features.motion_blur.motion_blur")
 
 ---@class drp.CapabilityRecord
 ---@field platform string Normalized platform name, such as `macos`, `windows`, or `html5`.
@@ -96,6 +97,18 @@ local taa = require("drp.features.aa.taa")
 ---@field center_weight number Mix between average and center-weighted metering.
 ---@field passes integer Additional fullscreen draws this frame.
 ---@field target_bytes integer Estimated meter and history allocation in bytes.
+
+---@class drp.MotionBlurDiagnostics
+---@field enabled boolean Whether motion blur was requested.
+---@field available boolean Whether the camera was sampled this frame.
+---@field reason string|nil Why motion blur is inactive.
+---@field history_valid boolean Whether the previous camera was usable.
+---@field motion_vectors boolean Whether model motion is available in addition to camera motion.
+---@field motion_reason string|nil Why only camera motion is available.
+---@field shutter_angle number Shutter angle in degrees.
+---@field max_radius number Half-trail limit in pixels at 1080p.
+---@field passes integer Additional fullscreen draws.
+---@field target_bytes integer Estimated storage excluding shared depth and model motion.
 
 ---@class drp.DoFDiagnostics
 ---@field enabled boolean Whether the profile requests depth of field.
@@ -315,7 +328,7 @@ end
 ---The GI record estimates resident GPU payload and compares it to the active
 ---profile's budget. Read it in the render script after drawing a frame.
 ---@param name string Registered feature name.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
+---@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.MotionBlurDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
@@ -324,6 +337,11 @@ end
 ---Discard temporal history on a camera cut. Call before begin_frame in the render script.
 function M.reset_aa_history()
 	taa.reset()
+end
+
+---Keep the next frame sharp after a camera cut. Call before begin_frame.
+function M.reset_motion_blur()
+	motion_blur.reset()
 end
 
 ---Requests a quality profile.

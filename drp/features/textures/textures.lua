@@ -11,6 +11,7 @@ local state = {}
 -- even if a model using a particular surface is spawned later.
 local materials = {
 	"features/aa/motion_mask",
+	"features/aa/motion_transparent",
 	"features/gi/atlas_mask",
 	"features/gi/atlas_model",
 	"features/gi/atlas_opaque",

@@ -2,7 +2,7 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR, auto exposure, depth of field, bloom, color grading
+clustered lighting, HDR, auto exposure, motion blur, depth of field, bloom, color grading,
 film effects, AA and texture filtering.
 The compatibility preset omits clustered lighting.
 Features contribute to the [shared scene stages](../internal/README.md); the
@@ -61,6 +61,9 @@ geometry requires no scene helper.
 
 [Auto exposure](exposure/README.md) meters linear scene color before bloom,
 updates a pair of 1 × 1 history targets and supplies automatic EV to HDR.
+
+[Motion blur](motion_blur/README.md) combines camera reprojection with
+optional shared model velocities after exposure metering and before DoF.
 
 [Depth of field](dof/README.md) reads the HDR depth texture and writes a
 full-resolution linear result to `pass.resolved_color`.

@@ -101,22 +101,24 @@ reports `features.model_history` when the SDK advertises
 No per-object scripts, registration or asset conversion are needed.
 
 With TAA active, model motion defaults to on. Set `aa_motion_vectors = 0`
-under `[drp]` or turn off **AA → Model motion** to skip the pass. It adds
-one geometry pass, a fourth resolve sampler and an RGBA16F target with
+under `[drp]` or turn off **AA → Model motion** to stop using it for AA.
+[Motion blur](../motion_blur/README.md) can still request the same pass.
+The shared model path adds one geometry pass, a fourth resolve sampler and
+an RGBA16F target with
 depth, about 23.7 MiB more at 1080p. Total estimated AA target storage at
 1080p is 55.4 MiB in HDR or 71.2 MiB in LDR. This excludes the engine's
 per-mesh history and the extra pose texture for animated models. If allocation
 or submission fails, TAA continues with camera motion. Inspect
 `motion_vectors` and `motion_reason` in the AA diagnostics.
 
-The pass covers the stock `model`, `drp_cluster_opaque`, `drp_cluster_mask`
+The pass covers the stock `model`, `drp_cluster_opaque`, `drp_cluster_moving`, `drp_cluster_mask`
 and `drp_gi_receiver_skinned` tags. It repeats sidedness and alpha testing,
 then compares the result with visible scene depth. Local, non-instanced
 override materials read `mtx_world_previous` and `model_history_valid`.
 Skinned receivers also use `animation_data_previous` and
 `pose_matrix_cache_previous`. First draws and gaps reject history.
-Transparent draws still use the surface behind them. Morph targets and
-custom vertex displacement have no previous deformation data.
+TAA alone uses the underlying surface for transparent draws. Morph targets
+and custom vertex displacement have no previous deformation data.
 
 Both clip positions use the unjittered projection. The buffer stores
 current UV minus previous UV in RG, previous view depth in B and current
@@ -127,6 +129,13 @@ surfaces are black, including during subpixel jitter. **Dilated motion**
 (`aa.motion_dilated`) samples the same buffer at the nearest scene depth for
 the selected quality. It shows model vectors before history rejection. Both
 views need model motion. Camera-only TAA still uses depth dilation.
+
+When [transparent motion blur](../motion_blur/README.md#transparent-surfaces)
+is active, the same pass can store a blended fragment. Negative A marks its
+negated depth. B stores opacity, with negative B still indicating invalid
+motion. TAA never treats opacity as depth. It rejects history for moving
+blended pixels above 0.75 pixels per frame and uses camera reprojection
+for slower ones.
 
 Custom renderers supporting this pass must also include `drp_taa_motion`,
 `drp_taa_motion_mask`, `drp_taa_motion_skinned` and `drp_taa_resolve_motion`

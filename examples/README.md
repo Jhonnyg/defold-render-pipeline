@@ -13,4 +13,4 @@ project and right-click its `.surfacegi` file. Choose **Bake and Enable
 Surface GI in DRP**, then build and run. Press **F1** to open the debug panel.
 
 See [Helios](post_effects/README.md) for the post-processing demo.
-See [Bridge](antialiasing/README.md) for the antialiasing demo.
+See [Bridge](antialiasing/README.md) for the anti-aliasing and [motion blur](antialiasing/README.md#motion-blur) demos.

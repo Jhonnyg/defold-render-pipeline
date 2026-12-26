@@ -36,6 +36,14 @@ vec3 exposureScale(vec3 data, vec2 uv)
     return color;
 }
 
+// One pixel of motion is half brightness. Stationary geometry is black.
+vec3 motionColor(vec2 v)
+{
+    vec3 color = max(v.x, 0.0) * vec3(1,0,0) + max(-v.x, 0.0) * vec3(0,1,1)
+               + max(v.y, 0.0) * vec3(0,1,0) + max(-v.y, 0.0) * vec3(1,0,1);
+    return color / (1.0 + length(v));
+}
+
 void main()
 {
 #ifdef EDITOR
@@ -48,6 +56,13 @@ void main()
         uv = nearestSurface(drp_debug_depth, uv, 1.0 / drp_debug_settings.zw, depth, drp_debug_settings.y > 0.5).xy;
     }
     vec4 data = textureLod(drp_debug_texture, uv, 0.0);
+    if (drp_debug_settings.x > 10.5)
+    {
+        ivec2 size = textureSize(drp_debug_texture, 0);
+        vec2 v = texelFetch(drp_debug_texture, min(ivec2(uv * vec2(size)), size - 1), 0).rg;
+        out_fragColor = vec4(motionColor(v), 1.0);
+        return;
+    }
     if (drp_debug_settings.x > 8.5)
     {
         if (drp_debug_settings.x > 9.5)
@@ -80,10 +95,7 @@ void main()
     if (drp_debug_settings.x > 3.5)
     {
         vec2 v = data.rg * drp_debug_settings.zw;
-        // One pixel of motion is half brightness. Stationary history is black.
-        vec3 color = max(v.x, 0.0) * vec3(1,0,0) + max(-v.x, 0.0) * vec3(0,1,1)
-                   + max(v.y, 0.0) * vec3(0,1,0) + max(-v.y, 0.0) * vec3(1,0,1);
-        out_fragColor = vec4(color / (1.0 + length(v)), 1.0);
+        out_fragColor = vec4(motionColor(v), 1.0);
         return;
     }
     if (drp_debug_settings.x > 1.5)

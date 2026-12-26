@@ -49,7 +49,11 @@ return M
 ```
 
 Use `graph:setting(group, key)` to read scalar settings that affect the
-declarations. Read uniforms from the current context in the callback.
+declarations. If only a threshold affects scheduling, pass a pure function
+as the third argument. For example, with `local function nonzero(v) return v > 0 end`,
+`graph:setting("motion_blur", "max_radius", nonzero)` can use the same plan
+for any positive radius. The graph compares the returned
+scalar when matching plans. Read uniforms from the current context in the callback.
 `graph:pass({ name, stage, execute, reads, writes })` takes named fields.
 Callbacks receive the context, scene pass and frame. During `begin_frame` the
 second argument is also the frame. Reserve targets and submit all fullscreen
@@ -74,8 +78,8 @@ entries then, before any draw closes Defold's render list.
 
 ## Combining camera effects
 
-This example uses the integrated branch. A game can configure AA and the
-lens independently, including switching either off during play.
+A game can configure AA, motion blur and the lens independently and switch
+any of them off during play.
 
 ```lua
 assert(drp.initialize({
@@ -84,6 +88,7 @@ assert(drp.initialize({
         aa = { method = "taa", quality = "ultra", motion_vectors = true },
         hdr = true,
         exposure = true,
+        motion_blur = { enabled = true, shutter_angle = 180 },
         dof = { enabled = true, focus_distance = 3, aperture = 2.8 },
         bloom = true,
     },
@@ -93,18 +98,21 @@ assert(drp.initialize({
 | Input | Producer | Typical readers |
 | --- | --- | --- |
 | `scene.linear_depth` | Linear prepass | GTAO and compatible clustered depth reduction |
-| `scene.color`, `scene.depth` | Shared scene draw | Temporal resolve and lens |
-| `scene.motion` | Model velocity pass | Temporal resolve and custom motion consumers |
-| `scene.resolved` | Temporal resolve | Exposure, lens and bloom |
+| `scene.color`, `scene.depth` | Shared scene draw | Temporal resolve, motion blur and lens |
+| `scene.motion` | Model velocity pass | Temporal resolve, motion blur and custom motion consumers |
+| `scene.resolved` | Temporal resolve | Exposure, motion blur, lens and bloom |
+| `scene.blurred` | Motion blur gather | Lens, bloom and presentation |
 | `scene.lens` | DoF composite | Bloom and presentation |
 | `display.color` | HDR presentation | SMAA |
 
-The graph selects sampleable scene depth once when TAA or DoF needs it.
+The graph selects sampleable scene depth once when TAA, motion blur or DoF needs it.
 TAA falls back to camera reprojection without model history. A jittered
 projection uses raster cluster depths because the unjittered prepass can put
 a surface in a different tile. The same projection is restored after GI draws.
 
-Exposure meters sharp color. DoF composites its two gathers before bloom.
+Exposure meters sharp color. [Motion blur](../drp/features/motion_blur/README.md)
+uses that color without changing temporal history. DoF composites its
+two gathers before bloom.
 The three temporary levels used by each gather share storage once the graph
 has scheduled their last reader. The four debug sources remain available
 through presentation. Grading, vignette, film grain and dithering share
@@ -113,4 +121,4 @@ the final HDR draw. SMAA runs on display color. Debug views and GUI follow.
 To verify a configuration, inspect `drp.get_render_graph().resources["scene.depth"].readers`
 after starting a frame. Changing the focus distance keeps the same plan.
 Turning off TAA drops the velocity pass if no other effect needs it. Turning
-off both depth consumers restores ordinary hardware depth.
+off all three depth consumers restores ordinary hardware depth.

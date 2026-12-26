@@ -1,6 +1,7 @@
 -- One model-velocity pass for all consumers, independent of temporal history.
--- Color stores pixel motion and coverage. Opaque/masked geometry has its own
--- depth test so it cannot change the hardware depth sampled by other effects.
+-- All surfaces depth-test against a private attachment. Optional blended
+-- fragments can replace motion without writing the hardware scene depth.
+local frame_camera = require("drp.internal.camera")
 local M = {}
 local state = {}
 
@@ -62,6 +63,7 @@ local function prepare(context, frame)
 			{ "drp_taa_motion_mask", render.predicate({ "drp_cluster_mask" }) },
 			{ "drp_taa_motion_skinned", render.predicate({ "drp_gi_receiver_skinned" }) },
 		}
+		state.transparent = render.predicate({ "drp_cluster_transparent" })
 		state.motion_constants = render.constant_buffer()
 	end
 	frame["motion.target"] = state.motion
@@ -71,7 +73,7 @@ local function execute(context, pass, frame)
 	if frame["scene.motion"] or not state.motion or not pass.rendered then return end
 	local camera, previous = context.camera, state.previous
 	local continuous = previous and previous.frame + 1 == context.frame
-		and previous.component == camera.component and not context.transition
+		and previous.component == camera.component and not frame_camera.profile_changed(context.transition)
 	state.motion_constants.motion_projection = camera.projection
 	state.motion_constants.motion_previous_view = continuous and previous.view or camera.view
 	render.set_camera()
@@ -94,6 +96,12 @@ local function execute(context, pass, frame)
 	for _, surface in ipairs(state.surfaces) do
 		render.enable_material(surface[1])
 		render.draw(surface[2], options)
+	end
+	if frame.transparent_motion_requested then
+		-- Depth writes select the nearest qualifying layer regardless of
+		-- draw order. It is tagged separately from opaque TAA history.
+		render.enable_material("drp_taa_motion_transparent")
+		render.draw(state.transparent, options)
 	end
 	render.disable_material()
 	state.previous = { view = camera.view, component = camera.component, frame = context.frame }

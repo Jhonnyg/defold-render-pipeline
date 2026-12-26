@@ -1,5 +1,6 @@
 -- The scene, motion and cluster grid share one jittered projection.
 -- History is on a stable output grid and never includes GUI or debug draws.
+local frame_camera = require("drp.internal.camera")
 local native = require("drp.internal.native")
 local targets = require("drp.internal.scene_targets")
 local resources = require("drp.internal.resources")
@@ -165,17 +166,6 @@ function M.begin_frame(context, quality, outputs)
 	state.use_motion = use_motion
 end
 
-local function camera_cut(camera, frame)
-	local old = state.previous
-	if not old or old.frame + 1 ~= frame or old.component ~= camera.component then return true end
-	local p, q = camera.projection, old.projection
-	if p.m00 ~= q.m00 or p.m11 ~= q.m11 or p.m22 ~= q.m22 or p.m23 ~= q.m23
-		or p.m02 ~= q.m02 or p.m12 ~= q.m12 or p.m03 ~= q.m03 or p.m13 ~= q.m13 then return true end
-	local relative = old.view * vmath.inv(camera.view)
-	return relative.m00 + relative.m11 + relative.m22 < 2.7
-		or relative.m03^2 + relative.m13^2 + relative.m23^2 > 4
-end
-
 function M.configure_scene(context, pass)
 	local camera, hdr = context.camera, state.hdr
 	if pass.display_target ~= nil or (hdr and (not pass.linear_output or pass.target ~= state.source))
@@ -183,7 +173,7 @@ function M.configure_scene(context, pass)
 		M.reset()
 		return "custom scene output"
 	end
-	if camera_cut(camera, context.frame) then M.reset() end
+	if frame_camera.is_cut(camera, context.frame, state.previous) then M.reset() end
 	local sequence = sequences[state.quality]
 	state.index = state.index % #sequence + 1
 	local offset = sequence[state.index]
@@ -192,14 +182,14 @@ function M.configure_scene(context, pass)
 	shift.m03, shift.m13 = 2 * dx, 2 * dy
 	local p = camera.projection
 	pass.projection = shift * p
-	local vp = p * camera.view
+	pass.jitter_x, pass.jitter_y = dx, dy
+	state.current = frame_camera.history(camera, context.frame)
 	local constants = state.constants
-	constants.taa_reprojection = state.previous and state.previous.vp * vmath.inv(vp) or vmath.matrix4()
+	constants.taa_reprojection = state.previous and state.previous.vp * vmath.inv(state.current.vp) or vmath.matrix4()
 	constants.taa_projection = vmath.vector4(p.m22, p.m23, p.m32, p.m33)
 	constants.taa_viewport = vmath.vector4(1 / state.width, 1 / state.height, dx, dy)
 	local weight = state.age / (state.age + 1)
 	constants.taa_settings = vmath.vector4(weight, hdr and 1 or 0, 1 - 1 / #sequence, state.quality == "ultra" and 1 or 0)
-	state.current = { frame = context.frame, component = camera.component, view = camera.view, projection = p, vp = vp }
 	state.pass = pass
 	pass.target = state.source
 end

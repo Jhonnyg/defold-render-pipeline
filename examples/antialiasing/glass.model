@@ -1,0 +1,5 @@
+mesh: "/glass.glb"
+materials {
+  name: "Glass"
+  material: "/drp/materials/clustered_transparent.material"
+}

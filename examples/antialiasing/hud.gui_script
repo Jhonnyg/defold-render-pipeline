@@ -11,9 +11,9 @@ function init(self)
 	self.status = label(-362, "SMAA 1x")
 	gui.set_color(self.status, vmath.vector4(1, 0.78, 0.44, 1))
 	gui.set_parent(self.status, self.bar)
-	local help = label(92, "1 Off  2/3 SMAA  4/5 Debug  6/7 TAA  8/9 Flow  M Fly  V Vectors  Space Pan  R Reset  H Hide")
-	gui.set_scale(help, vmath.vector3(0.9, 0.9, 1))
-	gui.set_parent(help, self.bar)
+	self.help = label(94, "")
+	gui.set_scale(self.help, vmath.vector3(0.84, 0.84, 1))
+	gui.set_parent(self.help, self.bar)
 end
 
 function on_message(self, id, message)
@@ -31,5 +31,13 @@ function on_message(self, id, message)
 		elseif message.mode == 9 then text = message.vectors and "DILATED" or "NO VECTORS"
 		elseif message.method == "taa" then text = "TAA " .. string.upper(message.quality) .. (message.vectors and " + MV" or " CAM") end
 		gui.set_text(self.status, text)
+		local blur = message.blur and (message.blur_vectors and "Blur + MV" or "Blur CAM") or "Blur off"
+		if message.stress then
+			gui.set_text(self.help, "1 Off  2 SMAA  6 TAA  B " .. blur
+				.. "  G Glass  M Fly  V MV  Space Pan  R Replay  H Hide")
+			return
+		end
+		gui.set_text(self.help, "1 Off  2/3 SMAA  4/5 Edges  6/7 TAA  8/9 Flow  B " .. blur
+			.. "  M Fly  V MV  Space Pan  R Reset  H Hide")
 	end
 end

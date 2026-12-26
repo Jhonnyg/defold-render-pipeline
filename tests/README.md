@@ -19,6 +19,20 @@ c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
 /tmp/drp-taa-math-spec
 ```
 
+`motion_blur_spec.lua` checks camera-only blur with AA excluded, the shared
+model pass, optional transparent draw, TAA jitter, camera cuts, control changes, sampler and depth limits,
+allocation failures, debug views and cleanup. `graph_effects_spec.lua` checks
+pass ordering, plan reuse and independent toggles. For a GPU check, use the
+[Bridge motion preset](../examples/antialiasing/README.md#motion-blur).
+Pause camera and plane movement and compare blur on and off with **B**.
+With the motion-vector engine, start just the plane and compare **V** on
+and off with AA disabled. Only the moving plane and its trail should change.
+Use [Crossing planes and glass](../examples/antialiasing/README.md#crossing-planes-and-glass)
+for the two-axis case. Compare the same crossing after **R** with each
+**G** setting. Check that the glass edges blur when moving, the cables
+remain visible through the tint and the horizontal trail continues past
+the vertical plane.
+
 `dof_spec.lua` checks both presets, lens controls, camera and sampler limits,
 debug views and target lifetime. It verifies that auto exposure meters the
 sharp scene and bloom reads the blurred result. `hdr_spec.lua` checks depth
