@@ -62,6 +62,27 @@ profile/capability fallback, allocation failures, and texture unbinding. The
 HDR C++ fixture compiles the actual GLSL tone curve and transfer function,
 including highlight values above 1 and the maximum half-float scene value.
 
+## DX12 cached GI
+
+On Windows, build Gallery with Bob's `--debug-output-hlsl true` option.
+Use a Visual Studio x64 developer prompt at the DRP root. Set `GALLERY` to
+the example's project directory.
+
+```bat
+cl /nologo /EHsc /std:c++17 /O2 tests\denoise_reuse_dx12.cpp d3d12.lib dxgi.lib
+denoise_reuse_dx12.exe "%GALLERY%\build\default\drp\features\gi\denoise.spc"
+```
+
+The test replays the compiled shader on DXGI adapter 0. Append an adapter
+index to select another GPU. Use real hardware. WARP passed even with the
+original bug on the RTX 3060 Ti (driver 610.88).
+
+All four cases should report `wrong 0` and the process should exit with 0.
+Only stride 2 with reuse off should change the 64 scratch entries. Stride 4
+must resolve lighting and mark history valid even on a cached frame.
+If the shader's buffer bindings or record layout change, update this fixture
+alongside `denoise.cp`, `active.glsl` and `graph.glsl`.
+
 ## Gallery package
 
 On Apple silicon, set the paths in the [Gallery guide](../examples/gallery/README.md)

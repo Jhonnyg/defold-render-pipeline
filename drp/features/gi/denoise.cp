@@ -89,7 +89,10 @@ bool near_proxy(uint id)
 
 void main()
 {
-    if (gi_reuse != 0u && gi_denoise.x == 2.0) return;
+    // On RTX 3060 Ti (DX12, driver 610.88), short-circuit && let stride two
+    // overwrite the cache on idle frames. Keep both tests eager and let
+    // stride four resolve history. See tests/denoise_reuse_dx12.cpp.
+    if (all(bvec2(gi_reuse != 0u, gi_denoise.x == 2.0))) return;
     uint id = gl_GlobalInvocationID.x;
     if (id >= gi_receiver_count()) return;
     uint stride = uint(gi_denoise.x);

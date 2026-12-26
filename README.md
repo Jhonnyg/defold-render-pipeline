@@ -5,14 +5,14 @@ materials, ambient occlusion, HDR tone mapping and diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
-## Try 0.2.0-rc.1
+## Try 0.2.0-rc.2
 
 Surface GI now supports up to four diffuse bounces and optional reflections.
 Lightbaker captures the room once. DRP updates its reflections as lights change
 and can add screen-space detail from moving objects.
 
-Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Gallery.zip) for reflections and moving lights
-or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/DRP-Cornell.zip) for diffuse lighting.
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.2/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.2/DRP-Cornell.zip) for diffuse lighting.
 
 1. Extract the example and open its `game.project` in Defold.
 2. Choose **Project → Fetch Libraries**, then reopen the project.
@@ -23,7 +23,7 @@ Start with **High** and **Auto** in Gallery. Change
 [GI quality](drp/features/gi/README.md#choosing-a-gi-profile) under **F1 → Surface GI**.
 The [GPU memory guide](docs/GI_MEMORY.md) shows the cost of each profile.
 
-For your own project, add the [DRP 0.2.0-rc.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.1/defold-render-pipeline-0.2.0-rc.1.zip)
+For your own project, add the [DRP 0.2.0-rc.2 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0-rc.2/defold-render-pipeline-0.2.0-rc.2.zip)
 and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
 links to **Project → Dependencies**. Fetch the libraries and reopen the project.
 Follow the [collection setup guide](drp/features/gi/README.md) and rebake
