@@ -101,7 +101,7 @@ production GLSL math and checks exposure, highlight preservation, finite output,
 monotonicity, and the sRGB boundary. The clustered integration test verifies
 that HDR scene draws receive linear-output constants before the final resolve.
 
-GPU smoke checks: run the cube or Sponza example, compare HDR off/on and EV
--2/0/+2, toggle the heatmap, switch quality, resize, and move the camera. Check
-cutout coverage and transparent objects over bright backgrounds. The initial
+In Gallery, compare HDR off/on and EV -2/0/+2, toggle the heatmap, switch
+quality, resize and move the camera. Use a scene with masked and transparent
+materials to check their coverage over bright backgrounds. The initial
 port was exercised on the Metal SSBO engine; other backends still need live QA.

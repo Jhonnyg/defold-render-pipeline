@@ -1,19 +1,22 @@
-## What's in 0.2.0
+## What's in 0.2.1
 
-Surface GI supports up to four diffuse bounces and optional reflections.
-Lightbaker captures the room once. DRP updates its reflections as lights change
-and can add screen-space detail from moving objects.
+This patch streamlines the [examples](https://github.com/Jhonnyg/defold-render-pipeline/tree/v0.2.1/examples).
+Gallery and Cornell remain available as standalone downloads.
+[Material Studio](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.1/examples/materials/README.md)
+is available in a Git checkout for testing roughness and reflections.
 
-Choose **Standard** for two diffuse bounces and probe reflections.
-**High** adds two more bounces and half-resolution screen-space reflections.
-**Ultra** adds a second layer behind moving objects to improve reflection coverage.
-DRP reuses lighting while a scene is still. This release fixes the gradual
-darkening seen on some DirectX 12 devices in RC1.
+The root `game.project` now exports only the DRP library. Open each demo
+from its own project. Removing Sponza, its duplicate assets and the older
+clustered lighting and quality API demos saves about 130 MiB in a checkout.
+Source archives now contain a single `game.project` so Defold can identify
+the library reliably.
+
+The renderer and bake format are unchanged from 0.2.0.
 
 ## Try the examples
 
-Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/DRP-Gallery.zip) for reflections and moving lights
-or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/DRP-Cornell.zip) for diffuse lighting.
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/DRP-Cornell.zip) for diffuse lighting.
 
 1. Extract the example and open its `game.project` in Defold.
 2. Choose **Project → Fetch Libraries**, then reopen the project.
@@ -25,15 +28,15 @@ under **F1 → Surface GI**. Cornell uses diffuse GI without reflection probes.
 
 ## Install or upgrade
 
-For your own project, add the [DRP 0.2.0 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/defold-render-pipeline-0.2.0.zip)
+For your own project, add the [DRP 0.2.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/defold-render-pipeline-0.2.1.zip)
 and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
 links to **Project → Dependencies**. Fetch the libraries and reopen the project.
-Follow the [Surface GI setup guide](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.0/drp/features/gi/README.md).
+Follow the [Surface GI setup guide](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.1/drp/features/gi/README.md).
 
 - **From 0.1.x**, restore the source project settings before updating.
   Then rebake with Lightbaker 0.3.0. Enable **Bake Reflections** in the
   `.surfacegi` file if you want reflections.
-- **From 0.2.0 RC1 or RC2**, update the DRP dependency, fetch libraries
+- **From 0.2.0 or either release candidate**, update the DRP dependency, fetch libraries
   and rebuild. Keep your existing Lightbaker 0.3.0 bakes.
 
 Surface GI requires compute shaders, storage buffers, float targets and a build

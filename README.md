@@ -5,14 +5,14 @@ materials, ambient occlusion, HDR tone mapping and diffuse
 global illumination to Defold. Surface GI combines a static surface bake
 with live lighting, shadows and moving objects.
 
-## Try 0.2.0
+## Try 0.2.1
 
 Surface GI now supports up to four diffuse bounces and optional reflections.
 Lightbaker captures the room once. DRP updates its reflections as lights change
 and can add screen-space detail from moving objects.
 
-Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/DRP-Gallery.zip) for reflections and moving lights
-or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/DRP-Cornell.zip) for diffuse lighting.
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/DRP-Cornell.zip) for diffuse lighting.
 
 1. Extract the example and open its `game.project` in Defold.
 2. Choose **Project → Fetch Libraries**, then reopen the project.
@@ -23,7 +23,7 @@ Start with **High** and **Auto** in Gallery. Change
 [GI quality](drp/features/gi/README.md#choosing-a-gi-profile) under **F1 → Surface GI**.
 The [GPU memory guide](docs/GI_MEMORY.md) shows the cost of each profile.
 
-For your own project, add the [DRP 0.2.0 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.0/defold-render-pipeline-0.2.0.zip)
+For your own project, add the [DRP 0.2.1 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.1/defold-render-pipeline-0.2.1.zip)
 and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
 links to **Project → Dependencies**. Fetch the libraries and reopen the project.
 Follow the [collection setup guide](drp/features/gi/README.md) and rebake
@@ -32,6 +32,11 @@ your source collection with Lightbaker 0.3.0 if upgrading from DRP 0.1.x.
 Surface GI requires compute shaders, storage buffers, float targets and a build
 with the DRP native extension. Both examples request OpenGL 4.3 for desktop
 OpenGL. The first build needs access to a Defold native extension build server.
+
+## Examples in this repository
+
+The root `game.project` defines the library. See [Examples](examples/README.md)
+to run Gallery, explore the Cornell box or compare materials in Material Studio.
 
 ## Library packaging
 
@@ -58,7 +63,7 @@ Consuming projects must use an engine/editor/Bob build containing the modular
 `/builtins/materials/gltf_*.glsl` shaders and apply the
 [project configuration](#project-configuration) below. DRP uses those built-in
 glTF shaders directly; no asset-pbr dependency is needed. Defold does not inherit
-a library's project settings. Vantage is only needed for this repository's examples.
+a library's project settings. Gallery uses Vantage for camera controls.
 See [shader integration](drp/shaders/README.md) for the engine/DRP boundary and
 material behavior when upgrading.
 
@@ -109,14 +114,14 @@ sun and spotlight. Moving models and animated characters can share eight
 spherical proxies for bounce and occlusion. Lightbaker's generated settings
 activate GI. Start with the [Cornell box](examples/cornell/README.md) to
 adjust one lamp and isolate its bounce. In the [standalone Gallery](examples/gallery/README.md)
-you can rotate the sun and launch moving objects with the local DRP engine.
+you can rotate the sun and launch moving objects.
 
-Devices without compute/SSBO support need a **compatibility build**: Defold loads
+Devices without compute/SSBO support need a **compatibility build**. Defold loads
 render and model shader resources before the Lua quality fallback can run.
-Generate a separate source tree that preserves scene and material paths:
+Point the exporter at a game project that contains its own `drp/` directory.
 
 ```sh
-python3 tools/prepare_compatibility.py --output /tmp/drp-compatibility
+python3 tools/prepare_compatibility.py --project /path/to/your-game --output /tmp/drp-compatibility
 ```
 
 Build that directory with Bob or open it in Defold. The exporter selects a
@@ -124,28 +129,18 @@ render resource without compute programs, replaces the three public clustered
 materials with conventional shaders, and locks the build to the low tier.
 The original project is unchanged. See [compatibility builds](docs/COMPATIBILITY.md).
 
-Read [the quality-profile documentation](docs/QUALITY_PROFILES.md) and
-[public API reference](docs/API.md) for details. Native bridge requirements and
-its internal Lua surface are documented in
-[the native bridge reference](docs/NATIVE_BRIDGE.md).
-
-> **TODO — native glTF surface modes:** Automatic opaque, alpha-mask, and
-> transparent classification should ultimately be provided by Defold's import,
-> material, and default PBR systems rather than implemented independently by
-> DRP. The proposed engine/extension boundary is recorded in
-> [Native glTF PBR Surface Modes](docs/GLTF_PBR_SURFACE_MODES.md). Until then,
-> DRP model material slots use explicit clustered surface variants.
-
-The runnable [Sponza clustered-shading example](examples/README.md) is the
-default bootstrap collection. Smaller cluster-assignment and quality API
-examples remain available for focused testing.
+See [quality profiles](docs/QUALITY_PROFILES.md) and the
+[Lua API](docs/API.md#capabilities) for how DRP checks device capabilities.
+When adding models to an example, choose an explicit [opaque, mask or
+transparent material](drp/shaders/README.md#surface-coverage) for each slot.
 
 ## Debug views
 
-The Sponza and clustered examples include a shared debug panel: **F1** shows or
-hides it, the **View** selector chooses a specific view, **F2/F3** cycle views,
-and **F4** restores normal rendering. Available views are filtered AO, raw AO, scene depth, and clustered-light occupancy.
-AO views show visibility directly: white is unoccluded, dark is occluded.
+In Gallery and Cornell, press **F1** to show or hide the debug panel.
+Use **View** to select a view, **F2/F3** to cycle views and **F4** to
+restore normal rendering. Views include filtered AO, raw AO, scene depth
+and clustered-light occupancy. In AO views, white is unoccluded and dark
+is occluded.
 An unavailable view reports why; selecting it does not enable a disabled feature
 or change runtime overrides. The panel also provides feature tabs with live
 checkboxes, sliders, and choices for AO, HDR, and clustered lighting. Control

@@ -35,14 +35,14 @@ specular treatment is scalar visibility, not directional specular occlusion.
 
 ## Debugging the result
 
-Sponza includes the shared [debug overlay](../../debug/README.md). Press **F2**
-once for filtered AO, again for raw AO, and again for the scene depth used by AO.
-**F3** moves backwards, **F4** restores scene shading, and **F1** hides the panel
-without changing the selected view. White AO pixels are unoccluded; dark pixels
+In Gallery or Cornell, press **F1** to open the [debug overlay](../../debug/README.md).
+Use **View** to select filtered AO, raw AO or scene depth. **F2** and **F3**
+cycle views and **F4** restores scene shading. **F1** hides the panel
+without changing the selected view. White AO pixels are unoccluded. Dark pixels
 show ambient occlusion. The views bypass display tone mapping, so exposure does
 not change the displayed visibility values.
 
-Look at pedestal bases, columns meeting the floor, and wall-floor corners. Raw
+Look at the Gallery pedestal, the Cornell box and wall-floor corners. Raw
 AO reveals sampling noise before filtering; depth reveals missing geometry or
 incorrect silhouettes. Depth is logarithmic: distant surfaces are brighter and
 background is black. Normal-map grooves do not appear in the depth prepass.
