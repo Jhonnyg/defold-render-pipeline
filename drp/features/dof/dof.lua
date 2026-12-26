@@ -5,7 +5,7 @@ local resources = require("drp.internal.resources")
 
 local M = { name = "dof", label = "DoF", requirements = { "float_render_targets", "sampleable_depth" } }
 local state = {}
-local stages = { "coc", "tiles", "dilate", "prefilter", "down", "gather", "composite" }
+local stages = { "coc", "tiles", "dilate", "prefilter", "down", "gather", "blur", "composite" }
 local controls = {
 	-- Key, label, default, minimum, maximum, step, slider scale.
 	{ "enabled", "Enabled", false },
@@ -44,6 +44,11 @@ function M.get_properties()
 		end
 		properties[i] = property
 	end
+	table.insert(properties, 2, {
+		id = "quality", type = "enum", path = "dof.quality", diagnostic_key = "quality",
+		default = config.string("drp.dof_quality", "high"):lower() == "low" and "low" or "high",
+		options = { "low", "high" }, ui = { label = "Quality" },
+	})
 	return properties
 end
 
@@ -70,8 +75,10 @@ local function prepare(context, outputs)
 		return "requires a perspective camera with a positive depth range"
 	end
 	local limits = (context.capabilities or {}).limits or {}
-	if (limits.max_textures_per_stage or 5) < 5 or (limits.max_samplers_per_stage or 5) < 5 then
-		return "depth of field requires five samplers"
+	local low = state.quality == "low"
+	local samplers = low and 4 or 5
+	if (limits.max_textures_per_stage or 5) < samplers or (limits.max_samplers_per_stage or 5) < samplers then
+		return low and "depth of field requires four samplers" or "depth of field requires five samplers"
 	end
 	local width, height = context.viewport.width, context.viewport.height
 	-- Thin lens, in metres. The projection already includes aspect and FOV.
@@ -83,30 +90,62 @@ local function prepare(context, outputs)
 	if state.focus_distance <= focal then return "focus must be beyond the focal length" end
 	local k = 0.5 * width * focal * focal / (sensor * state.aperture * (state.focus_distance - focal))
 	state.radius = math.min(64, state.max_blur_radius * height / 1080)
+	-- Full-resolution pixels per layer texel, layer texels per 16 px tile.
+	local stride = low and 4 or 2
+	state.grid = vmath.vector4(stride, 16 / stride, 0, 0)
+	-- The cap sets the maximum sample budget. Pulling focus never
+	-- changes the tap grid or the temporary target layout.
+	if low then
+		-- Each bilinear pair covers two quarter-resolution texels per side.
+		state.pairs = math.ceil(state.radius / 8)
+		state.taps, state.levels = 1 + 2 * state.pairs, 1
+	else
+		state.rings = math.max(5, math.ceil(state.radius / 8))
+		state.taps = 1 + 3 * state.rings * (state.rings + 1)
+		-- gather.fp crossfades at log2(spacing * 0.55). Only build levels
+		-- that can contribute at the widest spacing this frame.
+		local footprint = state.radius * 0.55 / (state.rings + 0.5)
+		state.levels = footprint > 2 and 3 or footprint > 1 and 2 or 1
+	end
 	state.lens = vmath.vector4(k * (1 - state.focus_distance / camera.far),
 		k * state.focus_distance * (1 / camera.near - 1 / camera.far),
 		state.foreground and -state.radius or 0, state.background and state.radius or 0)
-	if state.failure and state.failure.width == width and state.failure.height == height then
-		return state.failure.reason
+	-- Retry after a quality, level count or foreground change, even
+	-- when the viewport remains the same.
+	local failure = state.failure
+	if failure and failure.width == width and failure.height == height
+		and failure.quality == state.quality and failure.levels == state.levels
+		and failure.foreground == state.foreground then
+		return failure.reason
 	end
 	for _, stage in ipairs(stages) do
-		local ok, err = native.submit_fullscreen("/drp/features/dof/" .. stage .. ".materialc")
-		if not ok then return "DoF submission failed: " .. tostring(err) end
+		if (stage ~= "down" or state.levels > 1) and (stage ~= "gather" or not low)
+			and (stage ~= "blur" or low) then
+			local ok, err = native.submit_fullscreen("/drp/features/dof/" .. stage .. ".materialc")
+			if not ok then return "DoF submission failed: " .. tostring(err) end
+		end
 	end
 end
 
--- The two fields use independent premultiplied color pyramids. Never mix
--- foreground energy into a background mip, even at a one-pixel silhouette.
-local layout = {
+-- The two fields keep independent premultiplied color. Entries are target
+-- name, dimension divisor and (for reusable scratch) minimum level count.
+local high_layout = {
 	{ "coc", 2 }, { "tiles", 16 }, { "dilate", 16 },
-	{ "near1", 2 }, { "near2", 4 }, { "near3", 8 }, { "near", 2 },
-	{ "far1", 2 }, { "far2", 4 }, { "far3", 8 }, { "far", 2 }, { "result", 1 },
+	{ "near1", 2, 1 }, { "near2", 4, 2 }, { "near3", 8, 3 }, { "near", 2 },
+	{ "far1", 2, 1 }, { "far2", 4, 2 }, { "far3", 8, 3 }, { "far", 2 }, { "result", 1 },
+}
+
+local low_layout = {
+	{ "coc", 4 }, { "tiles", 16 }, { "dilate", 16 },
+	{ "near1", 4, 1 }, { "near2", 4, 1 }, { "near", 4 },
+	{ "far1", 4, 1 }, { "far2", 4, 1 }, { "far", 4 }, { "result", 1 },
 }
 
 function M.begin_frame(context, outputs)
 	local settings = context.profile.settings
 	local lens = type(settings.dof) == "table" and settings.dof or {}
 	state.enabled = (settings.post or {}).dof == true
+	state.quality = lens.quality == "low" and "low" or "high"
 	for i = 2, #controls do
 		local entry = controls[i]
 		local key = entry[1]
@@ -121,22 +160,25 @@ function M.begin_frame(context, outputs)
 	if state.reason then return end
 	local width, height = context.viewport.width, context.viewport.height
 	state.failure = nil
-	for _, entry in ipairs(layout) do
-		local w, h = math.ceil(width / entry[2]), math.ceil(height / entry[2])
-		local name = entry[1]
-		local lifetime = name:match("%d$") and outputs.lifetimes["dof." .. name] or nil
-		local target, reason, reused = post.acquire(w, h, graphics.TEXTURE_FORMAT_RGBA16F, lifetime)
-		if not target then
-			for key, t in pairs(state.targets) do
-				post.cancel(t)
-				state.targets[key] = nil
+	for _, entry in ipairs(state.quality == "low" and low_layout or high_layout) do
+		local name, divisor, level = unpack(entry)
+		if (state.foreground or not name:match("^near")) and (not level or level <= state.levels) then
+			local w, h = math.ceil(width / divisor), math.ceil(height / divisor)
+			local lifetime = level and outputs.lifetimes["dof." .. name] or nil
+			local target, reason, reused = post.acquire(w, h, graphics.TEXTURE_FORMAT_RGBA16F, lifetime)
+			if not target then
+				for key, t in pairs(state.targets) do
+					post.cancel(t)
+					state.targets[key] = nil
+				end
+				state.failure = { width = width, height = height, reason = reason,
+					quality = state.quality, levels = state.levels, foreground = state.foreground }
+				state.bytes, state.reason = 0, reason
+				return
 			end
-			state.failure = { width = width, height = height, reason = reason }
-			state.bytes, state.reason = 0, reason
-			return
+			state.targets[name] = target
+			if not reused then state.bytes = state.bytes + w * h * 8 end
 		end
-		state.targets[entry[1]] = target
-		if not reused then state.bytes = state.bytes + w * h * 8 end
 	end
 	state.source = outputs.linear_target
 end
@@ -147,6 +189,7 @@ local function draw(stage, dest, inputs, field)
 	local constants = state.constants[index] or render.constant_buffer()
 	state.constants[index] = constants
 	constants.dof_lens = state.lens
+	constants.dof_grid = state.grid
 	if field then constants.dof_field = field end
 	render.set_render_target(dest.target)
 	render.set_viewport(0, 0, dest.width, dest.height)
@@ -189,32 +232,55 @@ function M.build(graph)
 		draw("dilate", t.dilate, { dof_tiles = t.tiles.target })
 	end)
 
+	local low = graph:setting("dof", "quality") == "low"
 	local function field(layer, direction)
 		local a, b, c = layer .. "1", layer .. "2", layer .. "3"
 		stage(a, { "scene.color", "scene.depth", "dof.dilate" }, function(t, source)
-			-- A focus pull must never cross a discrete per-pixel quality threshold.
-			local rings = math.max(5, math.ceil(state.radius / 8))
-			state[layer] = vmath.vector4(direction, rings, 1 + 3 * rings * (rings + 1), 0)
+			if low then
+				state[layer] = vmath.vector4(direction, state.pairs, 1, 0)
+			else
+				state[layer] = vmath.vector4(direction, state.rings, state.taps, state.levels - 1)
+			end
 			draw("prefilter", t[a], { dof_source = source, dof_depth = state.source }, state[layer])
 		end, { "scene.resolved" })
+		if low then
+			stage(b, { "dof." .. a, "dof.coc", "dof.dilate" }, function(t)
+				draw("blur", t[b], {
+					dof_source = t[a].target, dof_coc = t.coc.target, dof_tiles = t.dilate.target,
+				}, state[layer])
+			end)
+			stage(layer, { "dof." .. b, "dof.coc", "dof.dilate" }, function(t)
+				draw("blur", t[layer], {
+					dof_source = t[b].target, dof_coc = t.coc.target, dof_tiles = t.dilate.target,
+				}, vmath.vector4(direction, state.pairs, 0, 1))
+			end)
+			return
+		end
 		stage(b, { "dof." .. a }, function(t)
-			draw("down", t[b], { dof_source = t[a].target })
+			if t[b] then draw("down", t[b], { dof_source = t[a].target }) end
 		end)
 		stage(c, { "dof." .. b }, function(t)
-			draw("down", t[c], { dof_source = t[b].target })
+			if t[c] then draw("down", t[c], { dof_source = t[b].target }) end
 		end)
 		stage(layer, { "dof." .. a, "dof." .. b, "dof." .. c, "dof.coc", "dof.dilate" }, function(t)
+			-- Keep every sampler bound even when the LOD cap excludes a level.
 			draw("gather", t[layer], {
-				dof_half = t[a].target, dof_quarter = t[b].target, dof_eighth = t[c].target,
+				dof_half = t[a].target, dof_quarter = (t[b] or t[a]).target, dof_eighth = (t[c] or t[b] or t[a]).target,
 				dof_coc = t.coc.target, dof_tiles = t.dilate.target,
 			}, state[layer])
 		end)
 	end
-	field("near", -1)
+	local inputs = { "scene.color", "scene.depth", "dof.far" }
+	if graph:setting("dof", "foreground") ~= false then
+		field("near", -1)
+		inputs[#inputs + 1] = "dof.near"
+	end
+	-- Even with background blur off, the far layer supplies focused color
+	-- behind the edges of blurred foreground objects.
 	field("far", 1)
-	stage("composite", { "scene.color", "scene.depth", "dof.near", "dof.far" }, function(t, source, pass, context)
+	stage("composite", inputs, function(t, source, pass, context)
 		draw("composite", t.result, {
-			dof_source = source, dof_depth = state.source, dof_near = t.near.target, dof_far = t.far.target,
+			dof_source = source, dof_depth = state.source, dof_near = (t.near or t.far).target, dof_far = t.far.target,
 		})
 		pass.resolved_color = t.result.target
 		state.produced = context.frame
@@ -239,6 +305,7 @@ local debug_targets = { coc = "coc", tiles = "dilate", near = "near", far = "far
 function M.get_debug_source(context, id)
 	if not state.produced or state.produced ~= context.frame then return nil, state.reason or "DoF did not run" end
 	local key = id:match("^dof%.(%a+)$")
+	if key == "near" and not state.foreground then return nil, "foreground blur disabled" end
 	local entry = state.targets[debug_targets[key]]
 	if not entry then return nil, "unknown DoF view" end
 	return { target = entry.target, width = entry.width, height = entry.height,
@@ -249,10 +316,17 @@ end
 function M.get_diagnostics()
 	local info = {
 		available = state.produced ~= nil, reason = state.reason, focal_length = state.focal_length,
-		passes = state.passes or 0, target_bytes = state.bytes or 0,
+		quality = state.quality, passes = state.passes or 0, target_bytes = state.bytes or 0,
 	}
 	if info.available then
-		info.debug_note = ("%.1f mm  |  %.1f px  |  %.1f MiB"):format(state.focal_length, state.radius, state.bytes / 1048576)
+		local unit = "taps"
+		if state.quality == "low" then
+			info.axis_taps, unit = state.taps, "taps/axis"
+		else
+			info.gather_taps, info.pyramid_levels = state.taps, state.levels
+		end
+		info.debug_note = ("%s  |  %.1f mm  |  %.1f px  |  %d %s  |  %.1f MiB"):format(
+			state.quality, state.focal_length, state.radius, state.taps, unit, state.bytes / 1048576)
 	end
 	for _, entry in ipairs(controls) do info[entry[1]] = state[entry[1]] end
 	return info

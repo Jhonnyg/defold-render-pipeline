@@ -327,12 +327,17 @@ lens settings live under `dof`. Focus distance is in metres.
 ```lua
 assert(drp.set_runtime_overrides({
     post = { dof = true },
-    dof = { focus_distance = 3, aperture = 2.8, sensor_width = 36 },
+    dof = { quality = "high", focus_distance = 3, aperture = 2.8, sensor_width = 36 },
 }))
+assert(drp.set_feature_property("dof.quality", "low"))
 ```
 
-After the next frame, `drp.get_feature_diagnostics("dof")` reports the
+Use `"low"` for a soft separable blur or `"high"` (default) for disc bokeh.
+Switching tiers preserves focus, aperture, radius cap and field settings.
+After the next frame, `drp.get_feature_diagnostics("dof")` reports `quality`, the
 derived `focal_length` in millimetres, `passes` and `target_bytes`.
+While active, Low reports the maximum color samples per axis in `axis_taps`.
+High reports `gather_taps` and `pyramid_levels` per field.
 If `available` is false, check `reason`. See
 [depth of field](../drp/features/dof/README.md).
 

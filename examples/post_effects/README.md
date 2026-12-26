@@ -113,9 +113,14 @@ java -jar "$BOB" --settings dof.settings resolve build
 | **1** / **2** | Turn depth of field off / on while keeping bloom unchanged. |
 | **3** / **4** / **5** | Focus on the front frame (0.47 m), core (0.78 m) or rear lights (1.18 m). Each stops the automatic focus pull. |
 | **6** | Start or pause a repeating focus pull between the three marks. |
+| **7** / **8** | Switch to Low (separable blur) / High (disc bokeh, default). |
 | **Space** | Pause or resume the camera movement independently. |
 | **R** | Stop both movements and return to the initial composition and core focus. |
 | **F1** / **H** | Toggle the lens controls / keyboard hints. |
+
+Press **R**, then alternate **7** and **8**. Look at the shape of the
+colored lights behind the sphere and the soft edges of the front frame.
+Use `--config=drp.dof_quality=low` to start on Low.
 
 Press **R**, then **5** to compare the shape of the lights with **4**.
 In the **DoF** panel, raise the aperture f-number to bring more of the

@@ -20,8 +20,10 @@ c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
 ```
 
 `dof_spec.lua` checks both presets, lens controls, camera and sampler limits,
-debug views and target lifetime. It verifies that auto exposure meters the
-sharp scene and bloom reads the blurred result. `hdr_spec.lua` checks depth
+debug views, live Low/High changes, quarter-resolution blur axes, target
+reuse, the 10- and 20-pixel pyramid thresholds and foreground pass removal.
+It verifies that auto exposure meters the sharp scene and bloom reads the
+blurred result. `hdr_spec.lua` checks depth
 texture allocation and fallback. For a GPU check, use the [DoF controls](../drp/debug/README.md#live-controls)
 to shift focus between near and far objects. Inspect silhouettes in the
 **Near bokeh** and **Far bokeh** views, then press **F4** to check the scene.

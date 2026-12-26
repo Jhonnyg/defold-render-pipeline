@@ -3,13 +3,11 @@ in vec2 var_texcoord0;
 out vec4 out_fragColor;
 uniform sampler2D dof_source;
 uniform sampler2D dof_depth;
-uniform fs_prefilter { vec4 dof_lens; vec4 dof_field; };
+uniform fs_prefilter { vec4 dof_lens; vec4 dof_grid; vec4 dof_field; };
 #include "/drp/features/dof/lens.glsl"
 
-void main()
+vec4 fieldSum(ivec2 base, ivec2 size)
 {
-    ivec2 size = textureSize(dof_depth, 0);
-    ivec2 base = dofOrigin(var_texcoord0, size);
     vec4 sum = vec4(0.0);
     for (int y = 0; y < 2; ++y)
     for (int x = 0; x < 2; ++x)
@@ -24,5 +22,20 @@ void main()
         float coverage = dofCoverage(-r);
         sum += vec4(color, 1.0) * (dof_field.x < 0.0 ? coverage : 1.0 - coverage);
     }
-    out_fragColor = sum * 0.25;
+    return sum;
+}
+
+void main()
+{
+    ivec2 size = textureSize(dof_depth, 0);
+    int stride = int(dof_grid.x);
+    ivec2 base = dofOrigin(var_texcoord0, size, stride);
+    vec4 sum = fieldSum(base, size);
+    if (stride == 4)
+    {
+        sum += fieldSum(base + ivec2(2, 0), size);
+        sum += fieldSum(base + ivec2(0, 2), size);
+        sum += fieldSum(base + ivec2(2, 2), size);
+    }
+    out_fragColor = sum * (stride == 4 ? 0.0625 : 0.25);
 }

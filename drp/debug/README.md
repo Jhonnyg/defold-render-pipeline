@@ -88,6 +88,8 @@ is active. The **Exposure adaptation** view plots the current automatic EV in
 cyan and the target in amber. The center line is zero, with one tick per stop.
 
 **DoF** controls focus distance, aperture, sensor width and blur radius.
+Switch **Quality** between **Low** and **High** to compare soft blur and disc
+bokeh at the same focus distance.
 With HDR and DoF enabled, select **Focus / CoC** and move **Focus (m)**
 until the subject appears black. Press **F4** to judge the result. A lower
 f-number increases blur. Toggle **Foreground** and **Background** separately

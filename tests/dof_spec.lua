@@ -8,19 +8,22 @@ local function check_controls()
 	_G.sys = { get_config_string = function(key, fallback) return project[key] or fallback end }
 	for _, mode in ipairs({ "1", "0" }) do
 		project["drp.clustered_resources"] = mode
+		project["drp.dof_quality"] = mode == "1" and "LOW" or "unsupported"
 		assert(pipeline.initialize({ quality = "low" }))
 		local function active() return pipeline.get_active_profile().settings end
 		local d = active().dof
 		assert(active().post.dof and d.focus_distance == 8.5 and d.aperture == 2.8 and d.sensor_width == 70)
 		assert(not d.foreground and d.background and d.max_blur_radius == 24)
+		assert(d.quality == (mode == "1" and "low" or "high"))
 		local paths = {}
 		for _, control in ipairs(controls.get_descriptors()) do
 			if control.feature == "dof" then paths[control.id] = control.path end
 		end
 		assert(paths["dof.enabled"] == "post.dof")
-		for _, key in ipairs({ "focus_distance", "aperture", "sensor_width", "max_blur_radius", "foreground", "background" }) do
+		for _, key in ipairs({ "quality", "focus_distance", "aperture", "sensor_width", "max_blur_radius", "foreground", "background" }) do
 			assert(paths["dof." .. key] == "dof." .. key)
 		end
+		assert(not pipeline.set_feature_property("dof.quality", "medium"))
 		assert(not pipeline.set_feature_property("dof.focus_distance", 0 / 0))
 		assert(pipeline.set_feature_property("dof.focus_distance", 20000))
 		assert(pipeline.set_feature_property("dof.enabled", false))
@@ -52,24 +55,49 @@ local function check_lens(context, info, lens)
 	assert(lens.w == (info.background and radius or 0))
 end
 
-local function check_field(draws, input, direction, source, scene, coc, tiles)
+local function check_field(draws, input, direction, source, scene, coc, tiles, info)
+	if info.quality == "low" then
+		local vertical = draws[input]
+		local horizontal = draws[vertical.inputs.dof_source]
+		local prefilter = draws[horizontal.inputs.dof_source]
+		assert(prefilter.name == "drp_dof_prefilter" and prefilter.constants.dof_field.x == direction)
+		assert(prefilter.inputs.dof_source == source and prefilter.inputs.dof_depth == scene)
+		for index, draw in ipairs({ horizontal, vertical }) do
+			local field = draw.constants.dof_field
+			assert(draw.name == "drp_dof_blur" and field.x == direction)
+			assert(field.z == 2 - index and field.w == index - 1)
+			assert(field.y * 2 + 1 == info.axis_taps)
+			assert(draw.inputs.dof_coc == coc and draw.inputs.dof_tiles == tiles)
+			assert(draw.width == prefilter.width and draw.height == prefilter.height)
+		end
+		return
+	end
 	local gather = draws[input]
 	assert(gather.name == "drp_dof_gather" and gather.constants.dof_field.x == direction)
 	local field = gather.constants.dof_field
 	local taps = 1
 	for ring = 1, field.y do taps = taps + 6 * ring end
 	assert(field.y >= 5 and field.y <= 8 and field.z == taps, "normalize by every tap, including the center")
+	assert(field.z == info.gather_taps and field.w == info.pyramid_levels - 1)
 	local inputs = gather.inputs
 	assert(inputs.dof_coc == coc and inputs.dof_tiles == tiles)
 	local half, quarter, eighth = draws[inputs.dof_half], draws[inputs.dof_quarter], draws[inputs.dof_eighth]
 	assert(half.name == "drp_dof_prefilter" and half.constants.dof_field.x == direction)
 	assert(half.inputs.dof_source == source and half.inputs.dof_depth == scene)
-	assert(quarter.name == "drp_dof_down" and quarter.inputs.dof_source == half.target)
-	assert(eighth.name == "drp_dof_down" and eighth.inputs.dof_source == quarter.target)
+	if info.pyramid_levels > 1 then
+		assert(quarter.name == "drp_dof_down" and quarter.inputs.dof_source == half.target)
+	else
+		assert(quarter == half)
+	end
+	if info.pyramid_levels > 2 then
+		assert(eighth.name == "drp_dof_down" and eighth.inputs.dof_source == quarter.target)
+	else
+		assert(eighth == quarter)
+	end
 	for _, dimension in ipairs({ "width", "height" }) do
 		assert(half[dimension] == gather[dimension])
-		assert(quarter[dimension] == math.ceil(half[dimension] / 2))
-		assert(eighth[dimension] == math.ceil(quarter[dimension] / 2))
+		assert(quarter == half or quarter[dimension] == math.ceil(half[dimension] / 2))
+		assert(eighth == quarter or eighth[dimension] == math.ceil(quarter[dimension] / 2))
 	end
 end
 
@@ -217,32 +245,61 @@ function M.run()
 		end
 		assert(bytes == info.target_bytes)
 		assert(allocated - deleted == 1 + count + glow.passes + (auto.available and 5 or 0))
+		local low = info.quality == "low"
+		local stride = low and 4 or 2
+		for i = first, last do
+			local grid = draws[i].constants.dof_grid
+			assert(grid.x == stride and grid.x * grid.y == 16)
+		end
 		local debug_targets = {}
 		for _, id in ipairs(views) do
-			local view = assert(features.get_debug_source(context, id))
-			local divisor = id == "dof.tiles" and 16 or 2
-			assert(seen[view.target] and view.attachment == graphics.BUFFER_TYPE_COLOR0_BIT)
-			assert(view.width == math.ceil(context.viewport.width / divisor))
-			assert(view.height == math.ceil(context.viewport.height / divisor))
-			debug_targets[id] = view.target
+			local view = features.get_debug_source(context, id)
+			if id == "dof.near" and not info.foreground then
+				assert(not view)
+			else
+				local divisor = id == "dof.tiles" and 16 or stride
+				assert(view and seen[view.target] and view.attachment == graphics.BUFFER_TYPE_COLOR0_BIT)
+				assert(view.width == math.ceil(context.viewport.width / divisor))
+				assert(view.height == math.ceil(context.viewport.height / divisor))
+				debug_targets[id] = view.target
+			end
 		end
 		local coc, tiles = debug_targets["dof.coc"], debug_targets["dof.tiles"]
 		assert(seen[coc].inputs.dof_depth == scene)
 		check_lens(context, info, seen[coc].constants.dof_lens)
 		assert(seen[tiles].name == "drp_dof_dilate" and seen[seen[tiles].inputs.dof_tiles].inputs.dof_coc == coc)
 		local composite = draws[last].inputs
-		assert(composite.dof_depth == scene and composite.dof_near == debug_targets["dof.near"])
-		assert(composite.dof_far == debug_targets["dof.far"] and composite.dof_far ~= composite.dof_near)
-		-- The near gather consumes its entire pyramid before the far prefilter.
-		local before_far = {}
-		for i = first, first + 6 do before_far[draws[i].target] = draws[i] end
-		for i = first + 3, first + 5 do assert(draws[i].target == draws[i + 4].target) end
-		assert(count == 9)
-		check_field(before_far, composite.dof_near, -1, source, scene, coc, tiles)
-		check_field(seen, composite.dof_far, 1, source, scene, coc, tiles)
-		local field = seen[composite.dof_near].constants.dof_field
-		assert(field.y == seen[composite.dof_far].constants.dof_field.y)
-		if info.max_blur_radius * context.viewport.height / 1080 >= 64 then
+		assert(composite.dof_depth == scene and composite.dof_far == debug_targets["dof.far"])
+		-- Low reuses two quarter-resolution targets between the two fields.
+		local levels = low and 2 or info.pyramid_levels
+		if low then
+			assert(not info.gather_taps and not info.pyramid_levels)
+			local radius = math.min(64, info.max_blur_radius * context.viewport.height / 1080)
+			assert(info.axis_taps == 1 + 2 * math.ceil(radius / 8))
+		else
+			assert(not info.axis_taps)
+		end
+		assert((submitted["/drp/features/dof/blur.materialc"] == true) == low)
+		assert((submitted["/drp/features/dof/gather.materialc"] == true) == not low)
+		local fields = info.foreground and 2 or 1
+		assert(info.passes == 4 + fields * (levels + 1))
+		assert(count == 4 + fields + levels)
+		assert((submitted["/drp/features/dof/down.materialc"] == true) == (not low and levels > 1))
+		if info.foreground then
+			assert(composite.dof_near == debug_targets["dof.near"] and composite.dof_far ~= composite.dof_near)
+			-- The far field can reuse every active level after the near gather.
+			local before_far = {}
+			for i = first, first + 3 + levels do before_far[draws[i].target] = draws[i] end
+			for i = first + 3, first + 2 + levels do
+				assert(draws[i].target == draws[i + levels + 1].target)
+			end
+			check_field(before_far, composite.dof_near, -1, source, scene, coc, tiles, info)
+		else
+			assert(composite.dof_near == composite.dof_far)
+		end
+		check_field(seen, composite.dof_far, 1, source, scene, coc, tiles, info)
+		local field = seen[composite.dof_far].constants.dof_field
+		if not low and info.max_blur_radius * context.viewport.height / 1080 >= 64 then
 			assert(field.y == 8 and field.z == 217)
 		end
 		return info
@@ -251,6 +308,7 @@ function M.run()
 	local d = settings.dof
 	assert(not frame(false).enabled and allocated == 1)
 	assert(not targets[scene].BUFFER_TYPE_DEPTH_BIT.flags)
+	assert(d.quality == "high")
 	assert(d.focus_distance == 3 and d.aperture == 2.8 and d.sensor_width == 36)
 	assert(d.foreground and d.background and d.max_blur_radius == 24)
 
@@ -280,7 +338,9 @@ function M.run()
 	assert(info.max_blur_radius == 48 and not info.foreground and info.background)
 	d.foreground, d.background = true, false
 	info = frame(true, "resolved")
-	assert(info.foreground and not info.background and attempts == before)
+	assert(info.foreground and not info.background and info.passes == 12)
+	-- The background fill still runs under blurred foreground silhouettes.
+	assert(info.pyramid_levels == 3 and info.gather_taps == 91)
 	d.foreground = false
 	assert(frame(false).enabled)
 	d.foreground, d.background, d.max_blur_radius = true, true, 0
@@ -292,6 +352,49 @@ function M.run()
 	context.viewport = { width = 3840, height = 2160 }
 	frame(true)
 	d.focus_distance, d.aperture, d.sensor_width, d.max_blur_radius = 4, 2, 36, 24
+
+	-- Test both sides of each reconstruction threshold and changing
+	-- foreground independently, including target trimming and debug views.
+	context.viewport = { width = 1920, height = 1080 }
+	for _, pair in ipairs({ { 10, 1 }, { 11, 2 }, { 20, 2 }, { 21, 3 }, { 24, 3 }, { 48, 3 } }) do
+		d.max_blur_radius = pair[1]
+		local both = frame(true)
+		assert(both.pyramid_levels == pair[2] and both.gather_taps == (pair[1] > 40 and 127 or 91))
+		d.foreground = false
+		local background = frame(true)
+		assert(both.target_bytes - background.target_bytes == 960 * 540 * 8)
+		assert(both.passes - background.passes == pair[2] + 1)
+		d.foreground = true
+	end
+	d.max_blur_radius = 24
+	local full = frame(true)
+	assert(full.passes == 12 and full.target_bytes == 34604160)
+	d.quality = "low"
+	local low = frame(true, "resolved")
+	assert(low.quality == "low" and low.passes == 10 and low.target_bytes == 21903360 and low.axis_taps == 7)
+	before = attempts
+	d.focus_distance, d.aperture, d.max_blur_radius = 1.18, 0.7, 48
+	assert(frame(true).axis_taps == 13 and attempts == before)
+	d.foreground = false
+	local far = frame(true)
+	assert(far.passes == 7 and low.target_bytes - far.target_bytes == 480 * 270 * 8)
+	d.foreground, d.background = true, false
+	assert(frame(true).passes == 10)
+	d.foreground = false
+	frame(false)
+	d.foreground, d.background = true, true
+	context.viewport = { width = 961, height = 541 }
+	settings.exposure.enabled, settings.bloom.enabled = true, true
+	frame(true, "resolved")
+	settings.exposure.enabled, settings.bloom.enabled = false, false
+	context.viewport = { width = 3840, height = 2160 }
+	assert(frame(true).axis_taps == 17)
+	d.focus_distance, d.aperture, d.max_blur_radius, d.quality = 4, 2, 24, "invalid"
+	assert(frame(true).quality == "high")
+	d.quality = "high"
+	context.viewport = { width = 1280, height = 720 }
+	assert(frame(true).passes == 10)
+	context.viewport = { width = 3840, height = 2160 }
 
 	-- Meter the sharp scene first, then bloom and present the blurred scene.
 	settings.exposure.enabled, settings.bloom.enabled = true, true
@@ -308,6 +411,11 @@ function M.run()
 	for _, key in ipairs({ "max_samplers_per_stage", "max_textures_per_stage" }) do
 		limits[key] = 4
 		frame(false, "resolved")
+		d.quality = "low"
+		frame(true, "resolved")
+		limits[key] = 3
+		frame(false, "resolved")
+		d.quality = "high"
 		limits[key] = 5
 	end
 	support.sampleable_depth = false
@@ -335,10 +443,31 @@ function M.run()
 	before, fail_at = attempts, nil
 	frame(false)
 	assert(attempts == before)
+	-- Changing the allocation layout must invalidate the failed lease.
+	d.foreground = false
+	assert(frame(true).passes == 7)
+	d.foreground = true
 	context.transition = {}
 	frame(true)
 	context.transition = nil
+	-- Both tiers use one source level here. A failed Low lease must
+	-- still be retried on High, even at the same viewport and cap.
+	d.max_blur_radius, d.quality = 6, "low"
+	context.viewport = { width = 805, height = 603 }
+	fail_at = attempts + 6
+	frame(false)
+	before, fail_at = attempts, nil
+	frame(false)
+	assert(attempts == before and allocated - deleted == 1)
+	d.quality = "high"
+	assert(frame(true).pyramid_levels == 1)
+	d.quality = "low"
+	fail_material = "/drp/features/dof/blur.materialc"
+	frame(false, "resolved")
+	fail_material = nil
 	context.viewport = { width = 1, height = 1 }
+	frame(true)
+	d.quality = "high"
 	frame(true)
 	settings.post.dof = false
 	frame(false, "resolved")

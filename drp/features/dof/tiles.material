@@ -3,6 +3,7 @@ tags: "drp_dof_tiles"
 vertex_program: "/drp/features/hdr/fullscreen.vp"
 fragment_program: "/drp/features/dof/tiles.fp"
 vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "dof_grid" type: CONSTANT_TYPE_USER }
 samplers {
   name: "dof_coc"
   wrap_u: WRAP_MODE_CLAMP_TO_EDGE
