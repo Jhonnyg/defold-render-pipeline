@@ -1,7 +1,7 @@
 # Cornell box with Surface GI
 
 Open [game.project](game.project) in this directory as a separate Defold
-project. It pins DRP 0.2.1 and Lightbaker 0.3.0 with its host tools.
+project. It pins DRP 0.2.2 and Lightbaker 0.3.0 with its host tools.
 
 1. Choose **Project → Fetch Libraries** and reopen the project.
 2. Right-click [cornell.surfacegi](cornell/cornell.surfacegi) and choose
