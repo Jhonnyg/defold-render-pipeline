@@ -1,6 +1,6 @@
 -- One model-velocity pass for all consumers, independent of temporal history.
--- All surfaces depth-test against a private attachment. Optional blended
--- fragments can replace motion without writing the hardware scene depth.
+-- Color stores pixel motion and coverage. Opaque/masked geometry has its own
+-- depth test so it cannot change the hardware depth sampled by other effects.
 local frame_camera = require("drp.internal.camera")
 local M = {}
 local state = {}
@@ -98,8 +98,8 @@ local function execute(context, pass, frame)
 		render.draw(surface[2], options)
 	end
 	if frame.transparent_motion_requested then
-		-- Depth writes select the nearest qualifying layer regardless of
-		-- draw order. It is tagged separately from opaque TAA history.
+		-- Only the private motion depth changes. The nearest qualifying
+		-- fragment wins and is tagged separately from opaque TAA history.
 		render.enable_material("drp_taa_motion_transparent")
 		render.draw(state.transparent, options)
 	end
