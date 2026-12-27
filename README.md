@@ -33,12 +33,19 @@ Surface GI requires compute shaders, storage buffers, float targets and a build
 with the DRP native extension. Both examples request OpenGL 4.3 for desktop
 OpenGL. The first build needs access to a Defold native extension build server.
 
+## Depth of field
+
+[Depth of field](drp/features/dof/README.md) is opt-in and requires HDR.
+Choose Low for a soft blur, High for disc bokeh or Cinematic for temporally
+stabilized bokeh. Cinematic can share motion vectors with
+[TAA](drp/features/aa/README.md) and also works with AA off.
+In the [Helios example](examples/post_effects/README.md#depth-of-field),
+press **R**, **9** and **M** to test stabilization on moving objects.
+
 ## Examples in this repository
 
 The root `game.project` defines the library. See [Examples](examples/README.md)
 to run Gallery, explore the Cornell box or compare materials in Material Studio.
-In the [Helios depth of field example](examples/post_effects/README.md#depth-of-field),
-press **R**, **9** and **M** to test Cinematic stabilization on moving objects.
 
 For development builds, see [pipeline settings and render passes](docs/RENDER_GRAPH.md).
 
@@ -97,24 +104,18 @@ render script.
 
 ## Built-in profiles
 
-- `low`: portable conventional-forward baseline.
-- `medium`: default Forward+ target.
-- `high`: higher light, shadow, and post-processing budgets.
-- `ultra`: experimental maximum-quality target.
+| Profile | Lighting | Default ambient occlusion |
+| --- | --- | --- |
+| `low` | Conventional forward | Off |
+| `medium` (default) | Forward+ with 96 px tiles and 16 depth slices | Medium GTAO |
+| `high` | Forward+ with 64 px tiles and 24 depth slices | High GTAO |
+| `ultra` (experimental) | Forward+ with 48 px tiles and 32 depth slices | Ultra GTAO |
 
-The `medium`, `high`, and `ultra` profiles activate clustered lighting. On a
-cluster-capable device, switching to `low` uses conventional glTF
-material overrides for the same scene. These profiles also enable HDR scene
-rendering and tone mapping automatically when using `/drp/drp.render`; no HDR
-game object is required. They also enable screen-space ambient occlusion with
-depth-aware filtering. Low defaults to LDR with AO off.
-
-[Depth of field](drp/features/dof/README.md) is opt-in and requires HDR.
-Choose Low for a soft blur, High for disc bokeh or Cinematic for temporally
-stabilized bokeh. Cinematic can share motion vectors with
-[TAA](drp/features/aa/README.md) and also works with AA off.
-See [HDR setup and controls](drp/features/hdr/README.md) and
-[GTAO setup and controls](drp/features/gtao/README.md).
+Medium, High and Ultra enable clustered lighting, HDR tone mapping and
+depth-aware ambient occlusion. Low uses conventional glTF materials and
+defaults to LDR with AO off. Selecting High or Ultra alone does not enable
+TAA or depth of field. Set `aa_method` and `dof_enabled` independently.
+Texture filtering defaults to the material's own sampler settings.
 
 For baked collections, [surface GI](drp/features/gi/README.md) adds
 diffuse bounce, adjustable fixed lights and shadow maps for the first live
