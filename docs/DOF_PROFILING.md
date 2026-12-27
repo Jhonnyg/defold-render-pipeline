@@ -2,6 +2,127 @@
 
 26 December 2026 · [Lens settings](../drp/features/dof/README.md) · [Helios controls](../examples/post_effects/README.md#depth-of-field)
 
+## Cinematic stabilization
+
+The Cinematic measurements use the same Helios lens as High at
+1920 × 1080 with a 24 px cap. Set focus to 0.78 m, f/1.1, motion on,
+rack focus off and AA off. Play the camera path at a fixed 1/60 s step.
+These runs used camera reprojection in a hidden Metal player on an M1 Pro.
+
+| Measurement | High | Cinematic |
+| --- | ---: | ---: |
+| Mean absolute change in lamp brightness between adjacent frames | 2.01% | 0.49% |
+| Median DoF fragment time during the pan | 3.48 ms | 3.90 ms |
+| DoF targets, excluding shared resources | 33.0 MiB | 56.7 MiB |
+| Fullscreen draws | 12 | 15 |
+
+For the brightness check, track the four lamps immediately to the right
+of the sphere and three cyan lamps above them. At each tenth frame from
+10 to 100, compare that frame with its predecessor. Use a 53 × 51 pixel
+window per lamp, moving the window with the row between pairs and keeping
+it fixed within a pair. Sum the positive part of display luma minus 32
+in 8-bit RGB (weights 0.2126, 0.7152, 0.0722). Average the absolute relative
+change across the 70 pairs. The mean lamp signal fell about 0.2%.
+The first version of Cinematic measured 0.28% variation but retained
+too much old color during object motion. The revised filter trades some
+smoothing for faster response.
+
+For the timings, run High, Cinematic, Cinematic, High in that order. Pool
+60 measured scene frames per run after 20 warm-up frames, using the
+fragment timestamps described below. No readbacks during timing. GPU load
+varied, so use the paired runs for comparison. The additional three draws
+write the surface guide and stabilize the two fields. Each field retains
+High's full spatial sampling budget.
+
+For an interactive check, press **9**, then **3**, **4** and **5**. Each
+jump should start with a single history sample. Press **6** and watch the
+history count stay warm through gradual pulls. Check for trails along the
+front frame. Repeat with TAA and use **8** for the spatial reference.
+
+### Moving objects and reflections
+
+Run the [Helios example](../examples/post_effects/README.md#depth-of-field)
+at the lens settings above with the camera fixed, HUD hidden and AA off.
+Compare High and Cinematic at the same 1/60 s steps, counting from frame 1.
+Set `dof_demo.subject` to `rig` for the moving frame and lamps or `light`
+for a moving blue reflection on stationary geometry. Motion starts after
+frame 12, stops at 42, then reverses after 54 and stops at 63.
+
+On the M1 Pro with the previous-transform engine changes, the motion
+buffer showed about +21 px/frame on the near frame, −71 on the return
+and zero during the holds. For each pixel, measure the largest absolute
+RGB channel difference from High in 8-bit display output. This measures
+departure from the spatial reference, including smoothing.
+
+| Check | Initial Cinematic | Revised Cinematic |
+| --- | ---: | ---: |
+| Newly uncovered pixels, 99th percentile | 4 | 2 |
+| Newly uncovered pixels, maximum | 21 | 6 |
+| First stationary frame after crossing (43), full-frame maximum | 36 | 10 |
+| First stationary frame after fast return (64), full-frame maximum | 31 | 7 |
+| Light reversal (55), 95th percentile on changing pixels | 25 | 0 |
+
+For the reveal check, use frames 20, 30, 42, 55, 62 and 63. Keep pixels
+where the preceding depth was at most 0.62 m and the new surface was
+at least 0.125 m farther away. The test player encoded view depth as
+8-bit values over 0–2 m (previous code ≤ 79 and increase ≥ 16). This gave
+349,858 samples. Camera-only Cinematic on stock Defold reached 1 at the
+99th percentile and 18 at worst. For the light reversal, keep the 12,034
+pixels where High changed by at least 32 levels in any channel from
+frame 54 to 55. The 99th percentile fell from 29 to 1.
+
+Repeat with TAA enabled on both tiers to include jitter and shared
+velocity. At frame 43 the revised rig test peaked at 13 levels with TAA.
+A small patch near the base can vary between runs even with High alone.
+Two High captures at frame 20 of the light test differed by up to 41
+levels there. Check a static pair before attributing an isolated difference
+to history. These measurements cover rigid motion and reflections in Helios.
+
+### Skinned animation and glass
+
+A temporary Helios test on the same M1 Pro used the glTF sample Fox
+(24 joints, Run clip) and a translucent pane with 25%, 50% and 75%
+opacity bands. The model root stayed fixed at 0.51 m. The pane moved
+at 0.36 m. The figure and pane were local test assets. The distributed
+example uses the rig and light described above.
+
+With the previous-transform engine, replay the same 64-frame sequence
+first on High, then on Cinematic in the same process. Hold the camera
+still, focus at 0.78 m and advance at 1/60 s. From frames 12 to 36,
+move the clip cursor from 0.125 to 0.775 and slide the pane 0.214 m
+across the shot. Hold through frame 44, return by 54 and hold again.
+For the stationary pane, keep it near the center throughout.
+
+| Case | Moving p99 | Moving maximum | First hold p99 | First hold maximum |
+| --- | ---: | ---: | ---: | ---: |
+| Animated model | 5 | 12 | 4 | 10 |
+| Moving pane | 1 | 7 | 1 | 5 |
+| Animation behind a fixed pane | 5 | 12 | 4 | 10 |
+| Both moving | 3 | 12 | 2 | 10 |
+
+AA was off. Compare the largest channel difference from High per pixel
+on the 0–255 scale. Pool frames 13, 14, 20, 25, 36, 45, 46, 50 and 54
+where High changed by at least 32 in any channel from the preceding
+frame. For the holds, use those same changing pixels from 36 and 54
+one frame later. With focus on the model at 0.51 m, the moving p99
+for both subjects was 1. With stock Defold and camera reprojection,
+the animated model reached 5 at p99 and 17 at worst.
+
+In the velocity capture, reproject the model silhouette onto the previous
+frame. Across 1.60 million moving-frame samples, 0.50% landed outside
+the preceding silhouette, down from 13.51% without reprojection. This
+check used velocity rounded to two-pixel increments. Both holds had
+zero velocity. Adding the pane left the captured motion and depth of the
+model unchanged. Glass inherits the focus and motion of the opaque scene.
+
+**Slow glass and TAA.** Repeat with a pane travel of 8.86 mm (roughly
+2 px/frame outward, 5 px/frame back). Compare frame 55 to 63, eight
+frames apart at the same jitter phase, on pixels changing by at least 32
+from 53 to 54. With AA off the largest change with Cinematic was 2.
+With TAA, a narrow strip at the pane edge continued to settle. The 99th
+percentile change was 77 with DoF off and 72 on both High and Cinematic.
+Comparing High to Cinematic alone would miss this shared TAA artifact.
+
 ## Low and High
 
 Choose **Low** for a soft blur at a lower cost. Keep **High** for disc-shaped

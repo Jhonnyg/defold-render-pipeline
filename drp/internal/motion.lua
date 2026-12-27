@@ -1,6 +1,7 @@
 -- One model-velocity pass for all consumers, independent of temporal history.
 -- Color stores pixel motion and coverage. Opaque/masked geometry has its own
 -- depth test so it cannot change the hardware depth sampled by other effects.
+local frame_camera = require("drp.internal.camera")
 local M = {}
 local state = {}
 
@@ -71,7 +72,7 @@ local function execute(context, pass, frame)
 	if frame["scene.motion"] or not state.motion or not pass.rendered then return end
 	local camera, previous = context.camera, state.previous
 	local continuous = previous and previous.frame + 1 == context.frame
-		and previous.component == camera.component and not context.transition
+		and previous.component == camera.component and not frame_camera.profile_changed(context.transition)
 	state.motion_constants.motion_projection = camera.projection
 	state.motion_constants.motion_previous_view = continuous and previous.view or camera.view
 	render.set_camera()

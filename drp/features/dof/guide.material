@@ -1,0 +1,20 @@
+name: "drp_dof_guide"
+tags: "drp_dof_guide"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/dof/guide.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "dof_viewport" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "dof_depth"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "dof_coc"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

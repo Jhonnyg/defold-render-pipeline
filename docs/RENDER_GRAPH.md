@@ -109,7 +109,11 @@ The three temporary levels used by each gather share storage once the graph
 has scheduled their last reader. On High, the radius cap and viewport
 determine which levels are needed each frame. Switching `dof.quality` to
 `"low"` replaces the disc gathers with two blur axes per field and two
-shared quarter-resolution scratch targets. Disabling foreground blur removes
+shared quarter-resolution scratch targets. Cinematic adds a depth and blur
+radius guide and one history pass per field. These passes optionally read
+`scene.motion` and own persistent buffers outside the temporary target pool.
+TAA and Cinematic can request the same motion pass independently.
+Disabling foreground blur removes
 the near passes from the graph. Active debug sources remain available
 through presentation. Grading, vignette, film grain and dithering share
 the final HDR draw. SMAA runs on display color. Debug views and GUI follow.

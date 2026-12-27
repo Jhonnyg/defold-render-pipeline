@@ -1,5 +1,6 @@
 local pipeline = require("drp.internal.pipeline")
 local quality = require("drp.internal.quality")
+local dof_history = require("drp.features.dof.temporal")
 local taa = require("drp.features.aa.taa")
 
 ---@class drp.CapabilityRecord
@@ -101,7 +102,12 @@ local taa = require("drp.features.aa.taa")
 ---@field enabled boolean Whether the profile requests depth of field.
 ---@field available boolean Whether this frame produced a depth-of-field result.
 ---@field reason string|nil Why depth of field is inactive.
----@field quality "low"|"high" Quarter-resolution separable blur or half-resolution disc gather.
+---@field quality "low"|"high"|"cinematic" Separable blur, disc gather or temporally stabilized discs.
+---@field temporal boolean Whether the Cinematic history passes ran.
+---@field temporal_reason string|nil Why Cinematic fell back to the spatial gather.
+---@field history_samples integer Consecutive accumulated frames, capped at eight.
+---@field history_bytes integer Persistent history storage in bytes.
+---@field motion_vectors boolean Whether model motion is available to Cinematic.
 ---@field axis_taps integer|nil Maximum color samples per axis and field when Low is active.
 ---@field gather_taps integer|nil Maximum color samples per field when High is active.
 ---@field pyramid_levels integer|nil Color levels per field when High is active.
@@ -323,6 +329,11 @@ end
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
+end
+
+---Discard DoF history before the first frame after a cut.
+function M.reset_dof_history()
+	dof_history.reset()
 end
 
 ---Discard temporal history on a camera cut. Call before begin_frame in the render script.

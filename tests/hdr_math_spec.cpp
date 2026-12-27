@@ -34,6 +34,9 @@ float smoothstep(float lo, float hi, float x) {
     const float t = clamp((x - lo) / (hi - lo), 0, 1);
     return t * t * (3 - 2 * t);
 }
+using std::abs;
+vec3 abs(vec3 v) { return vec3(abs(v.x), abs(v.y), abs(v.z)); }
+#include "../drp/features/dof/history.glsl"
 #include "../drp/features/bloom/filter.glsl"
 #include "../drp/features/exposure/exposure.glsl"
 #include "../drp/features/grading/grade.glsl"
@@ -41,6 +44,29 @@ float smoothstep(float lo, float hi, float x) {
 using uint = std::uint32_t;
 float fract(float x) { return x - std::floor(x); }
 #include "../drp/features/film/math.glsl"
+
+static void checkDofHistory() {
+    // A small change on a tracked feature should retain the full history
+    // budget. The same test applies to partially covered bokeh edges.
+    for (float a : {0.01f, 0.25f, 1.0f}) {
+        const vec3 base = vec3(0.1f, 0.2f, 0.4f) * a;
+        assert(dofHistoryTrust(base, a, base * 1.04f, a, 1) == 1);
+        // An independently moving glint changes only the blue channel.
+        const vec3 glint = vec3(0.1f, 0.2f, 0.65f) * a;
+        assert(dofHistoryTrust(base, a, glint, a, 0) == 0);
+        assert(dofHistoryTrust(glint, a, base, a, 0) == 0);
+        assert(dofHistoryTrust(base, a, base, a, 32) == 0);
+    }
+    // A dark edge can uncover a new surface without an RGB difference.
+    assert(dofHistoryTrust(vec3(0), 0.5f, vec3(0), 0.65f, 0) == 0);
+    float previous = 1;
+    for (int i = 0; i <= 100; ++i) {
+        float trust = dofHistoryTrust(vec3(0.1f), 1, vec3(0.1f + i * 0.001f), 1, 0);
+        assert(trust >= 0 && trust <= previous);
+        previous = trust;
+    }
+    assert(previous == 0);
+}
 
 static void checkVignette() {
     assert(drp_vignette(0.5f, 1, 0.5f, 0) == 1);
@@ -228,6 +254,7 @@ int main() {
     checkExposure();
     checkGrading();
     checkLutCoordinates();
+    checkDofHistory();
     checkVignette();
     checkGrain();
     checkDither();

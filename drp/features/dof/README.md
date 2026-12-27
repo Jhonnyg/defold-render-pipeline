@@ -4,7 +4,8 @@ The [Helios example](../../../examples/post_effects/README.md#depth-of-field)
 puts a metal sphere between a foreground frame and small, bright lamps.
 Press **1** or **2** to compare without and with depth of field (DoF),
 **3–5** to switch focus and **6** for a continuous focus pull.
-Press **7** for Low and **8** for High. Switching keeps the same lens.
+Press **7** for Low, **8** for High and **9** for Cinematic.
+Switching keeps the same lens.
 Toggle camera motion with **Space**. Use **F1 → DoF** to adjust the lens.
 
 ## Set up the lens
@@ -38,13 +39,14 @@ assert(drp.set_feature_property("dof.quality", "low"))
 | Runtime property | Default | Range and meaning |
 | --- | --- | --- |
 | `dof.enabled` | false | Switch the effect on or off. Maps to `post.dof` in a profile. |
-| `dof.quality` | `"high"` | `"low"` for a quarter-resolution separable blur or `"high"` for half-resolution disc bokeh. |
+| `dof.quality` | `"high"` | `"low"` for soft blur, `"high"` for disc bokeh or `"cinematic"` for temporally stabilized discs. |
 | `dof.focus_distance` | 3 | 0.1–10,000 metres along the camera's forward axis. One world unit represents one metre. |
 | `dof.aperture` | 2.8 | f/0.7–f/32. A smaller f-number increases defocus. Exposure stays independent. |
 | `dof.sensor_width` | 36 | 8–70 mm. A wider sensor at a fixed field of view gives a longer focal length. |
 | `dof.max_blur_radius` | 24 | 0–48 pixels at 1080p. Scales with viewport height up to 64 actual pixels. Zero bypasses DoF. |
 | `dof.foreground` | true | Allow objects in front of the focus plane to blur and cover their surroundings. |
 | `dof.background` | true | Allow objects behind the focus plane to blur. |
+| `dof.motion_vectors` | true | Let Cinematic use shared model motion when available. Set in code or in the project. |
 
 Use the property ID with its dot replaced by an underscore for project
 settings. For a larger disc, move the focus plane closer, narrow the
@@ -53,20 +55,54 @@ alone only affects discs that already reach it.
 
 ## Choosing a tier
 
-| At 1920 × 1080 with a 24 px cap | Low | High |
-| --- | --- | --- |
-| Blur | Two Gaussian passes per field | Concentric disc gather |
-| Maximum color samples per output texel per field | 7 per axis | 91 |
-| Peak fragment samplers | 4 | 5 |
-| Draws with both fields / background only | 10 / 7 | 12 / 8 |
-| Pooled targets with both fields / background only | 20.9 / 19.9 MiB | 33.0 / 29.0 MiB |
+| At 1920 × 1080 with a 24 px cap | Low | High | Cinematic |
+| --- | --- | --- | --- |
+| Blur | Two Gaussian passes per field | Disc gather | Disc gather plus history |
+| Maximum spatial color samples per texel per field | 7 per axis | 91 | 91 |
+| Peak fragment samplers | 4 | 5 | 5 |
+| Draws with both fields / background only | 10 / 7 | 12 / 8 | 15 / 10 |
+| Targets with both fields / background only | 20.9 / 19.9 MiB | 33.0 / 29.0 MiB | 56.7 / 44.9 MiB |
 
 Choose Low for a soft focus effect when GPU time or memory is limited.
 Choose High for large, round highlights, narrow foreground details and
 strong depth changes. Low can soften thin edges and spread a bright
 object into its neighbors. The tier is independent of the pipeline
-profile and the HDR requirement applies to both. The memory figures
-exclude the scene color and depth buffers.
+profile. All tiers require HDR. The memory figures exclude scene color,
+depth and shared model motion.
+
+## Cinematic stabilization
+
+Choose Cinematic to reduce flicker in small defocused highlights during
+camera motion. It uses High's spatial samples, then filters the foreground
+and background separately before the full-resolution composite. TAA is
+optional. Each field keeps its HDR color and coverage at half resolution.
+Two alternating sets of targets also store the nearest and farthest
+depths and both blur radii in each 2 × 2 footprint.
+
+The previous camera transform maps the current sample to the previous
+frame. The [model motion pass](../aa/README.md#motion-vectors) overrides
+that mapping on matching surfaces when supported. On stock Defold,
+camera reprojection works without model history. Independently moving
+objects can leave trails in this mode. On an engine with model history,
+skinned receivers tagged `drp_gi_receiver_skinned` use the previous
+bone pose even with TAA off.
+
+Each field rejects out-of-frame samples, depth changes and large blur
+changes. It clamps history to the current 3 × 3 neighborhood and reduces
+the weight when a color channel or the coverage changes. The color check
+accounts for partial coverage so even a thin highlight can reject stale
+history. Fast motion also reduces the weight. [Test both kinds of
+motion in Helios](../../../docs/DOF_PROFILING.md#moving-objects-and-reflections).
+
+History weight builds over eight frames and tops out at 87.5%. Smooth
+focus pulls retain valid history. Abrupt lens changes, camera cuts,
+profile changes, a skipped frame, pauses over 250 ms and viewport changes
+start fresh.
+
+For a scripted cut, call `drp.reset_dof_history()` before `begin_frame`
+or send `msg.post("@render:", "drp_reset_dof_history")` from game code.
+This leaves the AA history alone. If the history targets or materials
+are unavailable, the spatial High result still feeds the composite.
 
 ## How it works
 
@@ -104,7 +140,7 @@ radius = w × f² / (2 × sensorWidth × N × (s − f)) × (1 − s / z)
 4. Recalculate focus using full-resolution depth and composite foreground
    coverage over the background. Preserve the sharp scene in focus.
 
-In a custom pipeline, use all eight `drp_dof_*` material resources from
+In a custom pipeline, use all ten `drp_dof_*` material resources from
 the stock renderer. Register `drp.features.dof.dof`. The graph schedules
 the lens after exposure metering and before bloom. It reads the current
 scene resolve or HDR color and publishes a new linear `pass.resolved_color`.
@@ -145,14 +181,19 @@ disabled the far passes still supply focused color behind foreground edges.
 Check `drp.get_feature_diagnostics("dof")` for availability, the reason
 for bypass, focal length in mm, controls, pass count and target bytes.
 On an active frame, Low reports `axis_taps` for the maximum color samples
-per axis. High reports `gather_taps` and `pyramid_levels` per field.
+per axis. High and Cinematic report `gather_taps` and `pyramid_levels`
+per field. Check `temporal`, `temporal_reason`, `history_samples`,
+`history_bytes` and `motion_vectors` for the actual stabilization mode.
 See the [Helios GPU timings](../../../docs/DOF_PROFILING.md).
 An unsupported depth texture, orthographic camera, invalid focus distance
 at or inside the focal length, or failed allocation leaves the scene
 available to the rest of the pipeline. GTAO is optional.
 
-Both tiers use spatial filtering only. They cannot reconstruct fully
-hidden surfaces or stabilize a highlight missing from the source image.
+Low and High use spatial filtering only. Even Cinematic cannot reconstruct
+fully hidden surfaces or recover a highlight missing from the source image.
 Very small moving lights can still shimmer, and strong depth discontinuities
-can show edge artifacts. Blended surfaces do not write depth and inherit
-the depth behind them. Alpha-masked geometry writes its visible depth.
+can show edge artifacts. Blended surfaces inherit depth and
+motion from the opaque scene behind them. A pane cannot have a separate
+focus distance. With TAA on, a thin edge can take several frames to
+settle after moving glass stops. [See the animation and glass checks](../../../docs/DOF_PROFILING.md#skinned-animation-and-glass).
+Alpha-masked geometry writes its visible depth.

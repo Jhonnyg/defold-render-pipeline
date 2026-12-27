@@ -20,13 +20,21 @@ c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
 ```
 
 `dof_spec.lua` checks both presets, lens controls, camera and sampler limits,
-debug views, live Low/High changes, quarter-resolution blur axes, target
+debug views, live tier changes, temporal history allocation, invalidation,
+reprojection bindings, the skinned motion pass with TAA off, exclusion of
+blended surfaces from that pass, quarter-resolution blur axes, target
 reuse, the 10- and 20-pixel pyramid thresholds and foreground pass removal.
 It verifies that auto exposure meters the sharp scene and bloom reads the
 blurred result. `hdr_spec.lua` checks depth
 texture allocation and fallback. For a GPU check, use the [DoF controls](../drp/debug/README.md#live-controls)
 to shift focus between near and far objects. Inspect silhouettes in the
 **Near bokeh** and **Far bokeh** views, then press **F4** to check the scene.
+The HDR math test runs the DoF history filter on moving highlights, dark
+edges and fast motion. In the [DoF example](../examples/post_effects/README.md#depth-of-field),
+press **R**, **9**, then **M** to check moving occluders. Press **M** again
+to test a moving reflection with the camera and geometry still. See the
+[skinned animation and glass checks](../docs/DOF_PROFILING.md#skinned-animation-and-glass)
+for the GPU comparisons, including a DoF-off control for TAA.
 
 `film_spec.lua` checks both presets, grouped controls, grain timing and HDR
 fallback. It verifies that all four presentation shaders reuse their existing

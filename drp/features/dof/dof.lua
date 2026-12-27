@@ -1,6 +1,7 @@
 local config = require("drp.internal.config")
 local native = require("drp.internal.native")
 local post = require("drp.internal.post")
+local temporal = require("drp.features.dof.temporal")
 local resources = require("drp.internal.resources")
 
 local M = { name = "dof", label = "DoF", requirements = { "float_render_targets", "sampleable_depth" } }
@@ -26,6 +27,11 @@ local function number(v, entry)
 	return math.max(entry[4], math.min(entry[5], v))
 end
 
+local function quality(value)
+	if value == "cinematic" or value == "low" then return value end
+	return "high"
+end
+
 function M.get_properties()
 	local properties = {}
 	for i, entry in ipairs(controls) do
@@ -46,16 +52,24 @@ function M.get_properties()
 	end
 	table.insert(properties, 2, {
 		id = "quality", type = "enum", path = "dof.quality", diagnostic_key = "quality",
-		default = config.string("drp.dof_quality", "high"):lower() == "low" and "low" or "high",
-		options = { "low", "high" }, ui = { label = "Quality" },
+		default = quality(config.string("drp.dof_quality", "high"):lower()),
+		options = { "low", "high", "cinematic" }, ui = { label = "Quality" },
 	})
+	properties[#properties + 1] = {
+		id = "motion_vectors", type = "boolean", path = "dof.motion_vectors", ui = false,
+		default = config.boolean("drp.dof_motion_vectors", true),
+	}
 	return properties
 end
 
 function M.initialize()
-	assert(resources.declare("dof.layers", { type = "render_target", owner = "dof", color = "rgba16f" }))
+	for _, name in ipairs({ "dof.layers", "dof.history" }) do
+		assert(resources.declare(name, { type = "render_target", owner = "dof", color = "rgba16f" }))
+	end
 	state = { targets = {}, predicates = {}, constants = {} }
 	if _G.render and _G.graphics and _G.vmath then
+		state.predicates.guide = render.predicate({ "drp_dof_guide" })
+		state.predicates.temporal = render.predicate({ "drp_dof_temporal" })
 		for _, stage in ipairs(stages) do
 			state.predicates[stage] = render.predicate({ "drp_dof_" .. stage })
 		end
@@ -141,11 +155,33 @@ local low_layout = {
 	{ "far1", 4, 1 }, { "far2", 4, 1 }, { "far", 4 }, { "result", 1 },
 }
 
+local function reserve_history(context, outputs, lens)
+	if not context.camera.view then
+		temporal.release()
+		return nil, "missing camera view"
+	end
+	for _, stage in ipairs({ "guide", "temporal" }) do
+		local ok, err = native.submit_fullscreen("/drp/features/dof/" .. stage .. ".materialc")
+		if not ok then
+			temporal.release()
+			return nil, "DoF history submission failed: " .. tostring(err)
+		end
+	end
+	local history, reason = temporal.reserve(context, state.foreground)
+	if history then
+		state.use_motion = lens.motion_vectors ~= false and outputs["motion.target"] ~= nil
+		state.bytes = state.bytes + history.bytes
+	end
+	return history, reason
+end
+
 function M.begin_frame(context, outputs)
 	local settings = context.profile.settings
 	local lens = type(settings.dof) == "table" and settings.dof or {}
 	state.enabled = (settings.post or {}).dof == true
-	state.quality = lens.quality == "low" and "low" or "high"
+	state.quality = quality(lens.quality)
+	state.history, state.history_reason, state.use_motion = nil, nil, false
+	if state.quality ~= "cinematic" or not state.enabled then temporal.release() end
 	for i = 2, #controls do
 		local entry = controls[i]
 		local key = entry[1]
@@ -157,7 +193,7 @@ function M.begin_frame(context, outputs)
 	for key in pairs(state.targets) do state.targets[key] = nil end
 	if context.transition or not state.enabled then state.failure = nil end
 	state.reason = prepare(context, outputs)
-	if state.reason then return end
+	if state.reason then temporal.release() return end
 	local width, height = context.viewport.width, context.viewport.height
 	state.failure = nil
 	for _, entry in ipairs(state.quality == "low" and low_layout or high_layout) do
@@ -173,12 +209,16 @@ function M.begin_frame(context, outputs)
 				end
 				state.failure = { width = width, height = height, reason = reason,
 					quality = state.quality, levels = state.levels, foreground = state.foreground }
+				temporal.release()
 				state.bytes, state.reason = 0, reason
 				return
 			end
 			state.targets[name] = target
 			if not reused then state.bytes = state.bytes + w * h * 8 end
 		end
+	end
+	if state.quality == "cinematic" then
+		state.history, state.history_reason = reserve_history(context, outputs, lens)
 	end
 	state.source = outputs.linear_target
 end
@@ -191,6 +231,13 @@ local function draw(stage, dest, inputs, field)
 	constants.dof_lens = state.lens
 	constants.dof_grid = state.grid
 	if field then constants.dof_field = field end
+	if stage == "guide" or stage == "temporal" then
+		constants.dof_viewport = state.history.viewport
+		if stage == "temporal" then
+			constants.dof_reprojection = state.history.reprojection
+			constants.dof_jitter = state.history.jitter
+		end
+	end
 	render.set_render_target(dest.target)
 	render.set_viewport(0, 0, dest.width, dest.height)
 	for key, source in pairs(inputs) do
@@ -205,12 +252,25 @@ local function draw(stage, dest, inputs, field)
 end
 
 function M.build(graph)
-	graph:hook("begin_frame", { optional = { "hdr.target" } })
-	if not graph:setting("post", "dof") then return end
+	local enabled = graph:setting("post", "dof")
+	local tier = enabled and graph:setting("dof", "quality")
+	local cinematic = tier == "cinematic"
+	local velocity = cinematic and graph:setting("dof", "motion_vectors") ~= false
+	graph:hook("begin_frame", { optional = velocity and { "hdr.target", "motion.target" } or { "hdr.target" } })
+	if not enabled then return end
+
+	local function accepts(name, context, preparing)
+		if name ~= "scene.motion" then return true end
+		if not preparing then return state.use_motion end
+		local lens = context.profile.settings.dof
+		local limits = (context.capabilities or {}).limits or {}
+		return lens.max_blur_radius ~= 0 and (lens.foreground ~= false or lens.background ~= false)
+			and (limits.max_samplers_per_stage or 5) >= 5 and (limits.max_textures_per_stage or 5) >= 5
+	end
 
 	local function stage(name, reads, execute, optional)
 		graph:pass({
-			name = "dof." .. name, stage = "resolve_scene", reads = reads, optional = optional,
+			name = "dof." .. name, stage = "resolve_scene", reads = reads, optional = optional, accepts = accepts,
 			writes = { name == "composite" and "scene.lens" or "dof." .. name },
 			keep = name == "composite",
 			execute = function(context, pass, frame)
@@ -232,7 +292,15 @@ function M.build(graph)
 		draw("dilate", t.dilate, { dof_tiles = t.tiles.target })
 	end)
 
-	local low = graph:setting("dof", "quality") == "low"
+	if cinematic then
+		stage("guide", { "scene.depth", "dof.coc" }, function(t, source, pass, context)
+			if not state.history then return end
+			temporal.start(context, pass, state, state.use_motion)
+			draw("guide", state.history.write.guide, { dof_depth = state.source, dof_coc = t.coc.target })
+		end)
+	end
+
+	local low = tier == "low"
 	local function field(layer, direction)
 		local a, b, c = layer .. "1", layer .. "2", layer .. "3"
 		stage(a, { "scene.color", "scene.depth", "dof.dilate" }, function(t, source)
@@ -269,19 +337,36 @@ function M.build(graph)
 				dof_coc = t.coc.target, dof_tiles = t.dilate.target,
 			}, state[layer])
 		end)
+		if cinematic then
+			stage(layer .. "_history", { "dof." .. layer, "dof.guide" }, function(t, source, pass, context, frame)
+				local h = state.history
+				if not h then return end
+				local motion = state.use_motion and assert(frame["scene.motion"])
+				-- On seed frames bind valid current targets, never undefined history.
+				draw("temporal", h.write[layer], {
+					dof_source = t[layer].target, dof_guide = h.write.guide.target,
+					dof_history = h.previous and h.read[layer].target or t[layer].target,
+					dof_previous = h.previous and h.read.guide.target or h.write.guide.target,
+					dof_motion = motion or h.write.guide.target,
+				}, vmath.vector4(direction, h.weight, motion and 1 or 0, 0))
+			end, velocity and { "scene.motion" } or nil)
+		end
 	end
-	local inputs = { "scene.color", "scene.depth", "dof.far" }
+	local suffix = cinematic and "_history" or ""
+	local inputs = { "scene.color", "scene.depth", "dof.far" .. suffix }
 	if graph:setting("dof", "foreground") ~= false then
 		field("near", -1)
-		inputs[#inputs + 1] = "dof.near"
+		inputs[#inputs + 1] = "dof.near" .. suffix
 	end
 	-- Even with background blur off, the far layer supplies focused color
 	-- behind the edges of blurred foreground objects.
 	field("far", 1)
 	stage("composite", inputs, function(t, source, pass, context)
+		local layers = state.history and state.history.write or t
 		draw("composite", t.result, {
-			dof_source = source, dof_depth = state.source, dof_near = (t.near or t.far).target, dof_far = t.far.target,
+			dof_source = source, dof_depth = state.source, dof_near = (layers.near or layers.far).target, dof_far = layers.far.target,
 		})
+		if state.history then temporal.commit() end
 		pass.resolved_color = t.result.target
 		state.produced = context.frame
 	end, { "scene.resolved" })
@@ -307,6 +392,7 @@ function M.get_debug_source(context, id)
 	local key = id:match("^dof%.(%a+)$")
 	if key == "near" and not state.foreground then return nil, "foreground blur disabled" end
 	local entry = state.targets[debug_targets[key]]
+	if state.history and (key == "near" or key == "far") then entry = state.history.read[key] end
 	if not entry then return nil, "unknown DoF view" end
 	return { target = entry.target, width = entry.width, height = entry.height,
 		attachment = graphics.BUFFER_TYPE_COLOR0_BIT, far = state.radius,
@@ -316,6 +402,9 @@ end
 function M.get_diagnostics()
 	local info = {
 		available = state.produced ~= nil, reason = state.reason, focal_length = state.focal_length,
+		temporal = state.history ~= nil and state.produced ~= nil, temporal_reason = state.history_reason,
+		history_samples = state.history and state.produced and state.history.age or 0,
+		history_bytes = state.history and state.history.bytes or 0, motion_vectors = state.use_motion,
 		quality = state.quality, passes = state.passes or 0, target_bytes = state.bytes or 0,
 	}
 	if info.available then
@@ -325,14 +414,27 @@ function M.get_diagnostics()
 		else
 			info.gather_taps, info.pyramid_levels = state.taps, state.levels
 		end
-		info.debug_note = ("%s  |  %.1f mm  |  %.1f px  |  %d %s  |  %.1f MiB"):format(
-			state.quality, state.focal_length, state.radius, state.taps, unit, state.bytes / 1048576)
+		if info.temporal then
+			info.debug_note = ("cinematic  |  %.1f px  |  %.1f MiB\n%d samples  |  %s"):format(
+				state.radius, state.bytes / 1048576, info.history_samples,
+				state.use_motion and "model motion" or "camera only")
+		else
+			info.debug_note = ("%s  |  %.1f mm  |  %.1f px  |  %d %s  |  %.1f MiB"):format(
+				state.history_reason and "high fallback" or state.quality, state.focal_length,
+				state.radius, state.taps, unit, state.bytes / 1048576)
+		end
 	end
 	for _, entry in ipairs(controls) do info[entry[1]] = state[entry[1]] end
 	return info
 end
 
+function M.on_message(_, message_id)
+	if message_id == hash("drp_reset_dof_history") then temporal.reset() end
+end
+
 function M.finalize()
+	temporal.release()
+	resources.remove("dof.history")
 	resources.remove("dof.layers")
 	state = {}
 end
