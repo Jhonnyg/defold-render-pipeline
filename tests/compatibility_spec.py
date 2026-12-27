@@ -56,6 +56,12 @@ class RendererVariants(unittest.TestCase):
                 self.assertIn(f'tags: "{name}"', material)
                 fragment = "motion" if stage == "motion_skinned" else stage
                 self.assertIn(f'fragment_program: "/drp/features/aa/{fragment}.fp"', material)
+            for stage in ("coc", "tiles", "dilate", "prefilter", "down", "gather", "blur", "composite"):
+                name = "drp_dof_" + stage
+                self.assertEqual(renderer[name], f"/drp/features/dof/{stage}.material")
+                material = (ROOT / renderer[name].lstrip("/")).read_text()
+                self.assertIn(f'tags: "{name}"', material)
+                self.assertIn(f'fragment_program: "/drp/features/dof/{stage}.fp"', material)
         self.assertNotIn("drp_gi_gather", full)
         for family in ("opaque", "mask", "model", "skinned"):
             self.assertNotIn("drp_gi_adaptive_" + family, full)

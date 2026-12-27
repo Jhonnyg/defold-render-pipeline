@@ -18,6 +18,7 @@ bloom_threshold = 1.2
 exposure_enabled = 0
 grading_enabled = 0
 dof_enabled = 1
+dof_quality = high
 dof_focus_distance = 0.78
 dof_aperture = 1.1
 dof_sensor_width = 36

@@ -114,7 +114,11 @@ Exposure meters sharp color. [Motion blur](../drp/features/motion_blur/README.md
 uses that color without changing temporal history. DoF composites its
 two gathers before bloom.
 The three temporary levels used by each gather share storage once the graph
-has scheduled their last reader. The four debug sources remain available
+has scheduled their last reader. On High, the radius cap and viewport
+determine which levels are needed each frame. Switching `dof.quality` to
+`"low"` replaces the disc gathers with two blur axes per field and two
+shared quarter-resolution scratch targets. Disabling foreground blur removes
+the near passes from the graph. Active debug sources remain available
 through presentation. Grading, vignette, film grain and dithering share
 the final HDR draw. SMAA runs on display color. Debug views and GUI follow.
 

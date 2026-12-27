@@ -147,6 +147,9 @@ See [metering and adaptation](../drp/features/exposure/README.md).
 
 Depth of field defaults to off in every profile. Enable `post.dof` with HDR
 active, or set `dof_enabled = 1` under `[drp]` in `game.project`.
+The lens quality is independent of the pipeline profile. Set `dof_quality`
+to `low` for a quarter-resolution blur or keep the default `high` for disc
+bokeh. At runtime use `dof.quality`.
 By default the lens focuses at 3 m with a 36 mm sensor width and f/2.8
 aperture. `dof.max_blur_radius` defaults to 24 pixels at 1080p and scales
 with viewport height up to 64 pixels. `dof.foreground` and `dof.background`

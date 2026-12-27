@@ -114,6 +114,10 @@ local motion_blur = require("drp.features.motion_blur.motion_blur")
 ---@field enabled boolean Whether the profile requests depth of field.
 ---@field available boolean Whether this frame produced a depth-of-field result.
 ---@field reason string|nil Why depth of field is inactive.
+---@field quality "low"|"high" Quarter-resolution separable blur or half-resolution disc gather.
+---@field axis_taps integer|nil Maximum color samples per axis and field when Low is active.
+---@field gather_taps integer|nil Maximum color samples per field when High is active.
+---@field pyramid_levels integer|nil Color levels per field when High is active.
 ---@field focus_distance number Focus distance in metres.
 ---@field aperture number Lens f-number.
 ---@field sensor_width number Sensor width in millimetres.

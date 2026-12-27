@@ -93,6 +93,8 @@ including camera motion. **Motion blur result** isolates the blurred scene
 before DoF and bloom. See [motion blur](../features/motion_blur/README.md).
 
 **DoF** controls focus distance, aperture, sensor width and blur radius.
+Switch **Quality** between **Low** and **High** to compare soft blur and disc
+bokeh at the same focus distance.
 With HDR and DoF enabled, select **Focus / CoC** and move **Focus (m)**
 until the subject appears black. Press **F4** to judge the result. A lower
 f-number increases blur. Toggle **Foreground** and **Background** separately

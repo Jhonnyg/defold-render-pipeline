@@ -16,6 +16,7 @@ render_resources { name: "drp_dof_dilate" path: "/drp/features/dof/dilate.materi
 render_resources { name: "drp_dof_prefilter" path: "/drp/features/dof/prefilter.material" }
 render_resources { name: "drp_dof_down" path: "/drp/features/dof/down.material" }
 render_resources { name: "drp_dof_gather" path: "/drp/features/dof/gather.material" }
+render_resources { name: "drp_dof_blur" path: "/drp/features/dof/blur.material" }
 render_resources { name: "drp_dof_composite" path: "/drp/features/dof/composite.material" }
 render_resources { name: "drp_bloom_down" path: "/drp/features/bloom/down.material" }
 render_resources { name: "drp_bloom_up" path: "/drp/features/bloom/up.material" }

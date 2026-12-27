@@ -47,7 +47,16 @@ local function run()
 	local readers = {}
 	for _, name in ipairs(plan.resources["scene.depth"].readers) do readers[name] = true end
 	assert(readers["aa.resolve_scene"] and readers["motion_blur.tiles"] and readers["dof.coc"])
-	assert(plan.resources["scene.blurred"].writer == "motion_blur.gather")
+	-- Every tier must wait for motion blur and read its result for
+	-- both prefilters and the sharp input to the final composite.
+	local function check_blurred_input(plan)
+		local blurred = plan.resources["scene.blurred"]
+		assert(blurred.writer == "motion_blur.gather")
+		local consumers = {}
+		for _, name in ipairs(blurred.readers) do consumers[name] = true end
+		assert(consumers["dof.coc"] and consumers["dof.near1"] and consumers["dof.far1"] and consumers["dof.composite"])
+	end
+	check_blurred_input(plan)
 	assert(#plan.resources["scene.motion"].readers == 3)
 	assert(order["exposure.resolve_scene"] < order["grading.resolve_scene"])
 	assert(order["grading.resolve_scene"] < order["hdr.render_after_scene"])
@@ -57,6 +66,30 @@ local function run()
 	assert(drp.set_feature_property("motion_blur.max_radius", 12))
 	assert(drp.set_feature_property("motion_blur.transparent", false))
 	assert(frame().generation == plan.generation)
+	-- The cap changes frame-local leases. The foreground switch changes
+	-- graph dependencies and must leave the far fill available.
+	assert(drp.set_feature_property("dof.max_blur_radius", 6))
+	assert(frame().generation == plan.generation)
+	assert(order["dof.near3"] and order["dof.far3"])
+	assert(drp.set_feature_property("dof.quality", "low"))
+	local previous_generation = plan.generation
+	plan, order = frame()
+	assert(plan.generation ~= previous_generation and not order["dof.near3"] and not order["dof.far3"])
+	check_blurred_input(plan)
+	assert(order["dof.near1"] < order["dof.near2"] and order["dof.near2"] < order["dof.near"])
+	assert(order["dof.near"] < order["dof.far1"] and order["dof.far2"] < order["dof.far"])
+	assert(drp.set_feature_property("dof.focus_distance", 2))
+	assert(frame().generation == plan.generation)
+	assert(drp.set_feature_property("dof.foreground", false))
+	plan, order = frame()
+	assert(not order["dof.near"] and not order["dof.near1"] and order["dof.far"] < order["dof.composite"])
+	assert(not plan.resources["dof.near"])
+	assert(drp.set_feature_property("dof.foreground", true))
+	plan, order = frame()
+	assert(order["dof.near"] and order["dof.far"])
+	assert(drp.set_feature_property("dof.quality", "high"))
+	plan, order = frame()
+	assert(order["dof.near3"] and order["dof.far3"])
 	assert(drp.set_feature_property("aa.method", "smaa"))
 	plan, order = frame()
 	assert(order["motion.draw"] and not order["aa.resolve_scene"] and order["dof.coc"])
