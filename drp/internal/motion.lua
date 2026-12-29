@@ -63,6 +63,7 @@ local function prepare(context, frame)
 			{ "drp_taa_motion_mask", render.predicate({ "drp_cluster_mask" }) },
 			{ "drp_taa_motion_skinned", render.predicate({ "drp_gi_receiver_skinned" }) },
 		}
+		state.transparent = render.predicate({ "drp_cluster_transparent" })
 		state.motion_constants = render.constant_buffer()
 	end
 	frame["motion.target"] = state.motion
@@ -95,6 +96,12 @@ local function execute(context, pass, frame)
 	for _, surface in ipairs(state.surfaces) do
 		render.enable_material(surface[1])
 		render.draw(surface[2], options)
+	end
+	if frame.transparent_motion_requested then
+		-- Only the private motion depth changes. The nearest qualifying
+		-- fragment wins and is tagged separately from opaque TAA history.
+		render.enable_material("drp_taa_motion_transparent")
+		render.draw(state.transparent, options)
 	end
 	render.disable_material()
 	state.previous = { view = camera.view, component = camera.component, frame = context.frame }

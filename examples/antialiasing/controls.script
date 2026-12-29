@@ -14,18 +14,42 @@ local function select_mode(self, mode)
 	self.mode = mode
 end
 
+-- The near plane reaches the center at the same time as the far one.
+-- At 60 Hz they travel about 52 and 29 pixels per frame at 1080p.
+local function crossing(self)
+	local phase = (self.flight - 1 / 3) * 3.6
+	go.set_position(vmath.vector3(4.05 * math.sin(phase), 0, -9), "/plane")
+	go.set_position(vmath.vector3(0, 5.6 * math.sin(phase), -7), "/crossing")
+	local x = self.glass == 0 and -12 or self.glass == 1 and 0.5 or 0.5 - 2 * math.sin(phase)
+	go.set_position(vmath.vector3(x, 0, -5), "/glass")
+end
+
+local function reset_histories()
+	msg.post("@render:", "drp_reset_aa_history")
+	msg.post("@render:", "drp_reset_motion_blur")
+end
+
 function init(self)
 	msg.post(".", "acquire_input_focus")
 	self.phase = 0
 	self.flight = 0
-	self.vectors = require("drp.internal.config").boolean("drp.aa_motion_vectors", true)
-	self.moving = false
+	local config = require("drp.internal.config")
+	self.vectors = config.boolean("drp.aa_motion_vectors", true)
+	self.blur = config.boolean("drp.motion_blur_enabled", false)
+	self.demo = config.boolean("bridge.motion_demo", false)
+	self.stress = config.boolean("bridge.motion_stress", false)
+	self.moving, self.flying = self.demo, self.demo or self.stress
+	if self.stress then
+		self.glass = 1
+		go.set_rotation(vmath.quat_rotation_z(math.pi / 2), "/crossing")
+		crossing(self)
+	end
 	self.quality = "high"
 	-- Keep the unlit chart independent of the ambient occlusion pass.
 	control("gtao.enabled", false)
-	local temporal = sys.get_config_string("drp.aa_method", "smaa") == "taa"
+	local method = sys.get_config_string("drp.aa_method", "smaa")
 	local ultra = sys.get_config_string("drp.aa_quality", "high") == "ultra"
-	select_mode(self, (temporal and 6 or 2) + (ultra and 1 or 0))
+	select_mode(self, method == "off" and 1 or (method == "taa" and 6 or 2) + (ultra and 1 or 0))
 end
 
 function on_input(self, id, action)
@@ -37,31 +61,47 @@ function on_input(self, id, action)
 		self.moving = not self.moving
 	elseif id == hash("EXAMPLE_M") then
 		self.flying = not self.flying
+	elseif self.stress and id == hash("EXAMPLE_G") then
+		self.glass = (self.glass + 1) % 3
+		crossing(self)
+		reset_histories()
+	elseif id == hash("EXAMPLE_B") then
+		self.blur = not self.blur
+		control("motion_blur.enabled", self.blur)
 	elseif id == hash("EXAMPLE_V") then
 		self.vectors = not self.vectors
 		control("aa.motion_vectors", self.vectors)
+		control("motion_blur.motion_vectors", self.vectors)
 	elseif id == hash("EXAMPLE_R") then
 		self.moving, self.phase = false, 0
 		self.flying, self.flight = false, 0
-		go.set_position(vmath.vector3(-12, 0, -9), "/plane")
+		if self.stress then
+			self.flying = true
+			crossing(self)
+		else
+			go.set_position(vmath.vector3(-12, 0, -9), "/plane")
+		end
 		go.set_position(vmath.vector3())
-		msg.post("@render:", "drp_reset_aa_history")
+		reset_histories()
 	elseif id == hash("EXAMPLE_H") then
 		msg.post("#hud", "toggle")
 	end
 end
 
 function update(self, dt)
-	if self.flying then
+	if self.flying and self.stress then
 		self.flight = self.flight + dt
-		local x = (self.flight * 2.3 + 3.5) % 18 - 9
+		crossing(self)
+	elseif self.flying then
+		self.flight = self.flight + dt
+		local x = (self.flight * (self.demo and 9 or 2.3) + 3.5) % 18 - 9
 		local phase = self.flight * 1.8
 		go.set_position(vmath.vector3(x, 1.5 + 0.62 * math.sin(phase), -9), "/plane")
 		go.set_rotation(vmath.quat_rotation_z(0.18 * math.cos(phase)), "/plane")
 	end
 	if self.moving then
-		self.phase = self.phase + dt * 0.55
-		go.set_position(vmath.vector3(0.7 * math.sin(self.phase), 0.06 * math.sin(self.phase * 2), 0))
+		self.phase = self.phase + dt * (self.demo and 2.8 or 0.55)
+		go.set_position(vmath.vector3((self.demo and 1.8 or 0.7) * math.sin(self.phase), 0.06 * math.sin(self.phase * 2), 0))
 	end
 end
 
@@ -69,11 +109,16 @@ function on_message(self, id, message)
 	if id == hash("drp_debug_control") then
 		if message.id == "aa.motion_vectors" then
 			self.active_vectors = message.effective_value == true
+		elseif message.id == "motion_blur.enabled" then
+			self.blurring = message.feature_available and message.effective_value
+		elseif message.id == "motion_blur.motion_vectors" then
+			self.blur_vectors = message.effective_value
 		elseif message.id == "aa.method" then
 			self.method, self.available = message.effective_value, message.feature_available
 		end
 	elseif id == hash("drp_debug_controls_end") then
 		msg.post("#hud", "mode", { mode = self.mode, quality = self.quality,
-			method = self.method, available = self.available, vectors = self.active_vectors })
+			method = self.method, available = self.available, vectors = self.active_vectors,
+			stress = self.stress, blur = self.blurring, blur_vectors = self.blur_vectors })
 	end
 end

@@ -1,0 +1,11 @@
+[bootstrap]
+main_collection = /motion_stress.collectionc
+
+[bridge]
+motion_stress = 1
+
+[drp]
+aa_method = off
+motion_blur_enabled = 1
+motion_blur_shutter_angle = 360
+motion_blur_max_radius = 32

@@ -28,16 +28,7 @@ vec3 sceneColor(vec3 v) {
     return max(c, vec3(0.0)) / max(1.0 - taa_settings.y * v.x, 0.0001);
 }
 
-float viewDepth(float z) {
-    vec4 p = taa_projection;
-    return min(65000.0, abs((p.y - z * p.w) / (p.x - z * p.z)));
-}
-
-#ifdef TAA_MOTION
-bool matchesSurface(vec4 velocity, float depth) {
-    return velocity.a > 0.0 && abs(velocity.a - depth) <= max(depth * 0.005, 0.001);
-}
-#endif
+#include "/drp/shaders/motion.glsl"
 
 void main() {
     vec2 uv = var_texcoord0;
@@ -45,7 +36,7 @@ void main() {
     vec2 jitter = taa_viewport.zw;
     vec3 current = textureLod(taa_color, uv, 0.0).rgb;
     float raw = textureLod(taa_depth, uv, 0.0).r;
-    float depth = viewDepth(raw * 2.0 - 1.0);
+    float depth = drp_motion_depth(taa_projection, raw * 2.0 - 1.0);
     out_fragColor = vec4(current, depth);
     if (taa_settings.x <= 0.0) return;
 
@@ -54,18 +45,21 @@ void main() {
     bool ultra = taa_settings.w > 0.5;
     vec3 nearest = nearestSurface(taa_depth, uv, pixel, raw, ultra);
     float z = nearest.z * 2.0 - 1.0;
-    float front = viewDepth(z);
+    float front = drp_motion_depth(taa_projection, z);
     vec2 oldUV;
     float expected;
 #ifdef TAA_MOTION
     vec4 velocity = textureLod(taa_motion, uv, 0.0);
-    if (nearest.z < raw) {
+    // A blended layer has no single valid previous depth for both colors.
+    // Retain camera history on still panes and reject fast moving edges.
+    if (velocity.a < 0.0 && (velocity.b <= 0.0 || length(velocity.rg / pixel) > 0.75)) return;
+    if (velocity.a >= 0.0 && nearest.z < raw) {
         // A newly visible model must not inherit a neighbor's valid history.
-        if (velocity.b <= 0.0 && matchesSurface(velocity, depth)) return;
+        if (velocity.b <= 0.0 && drp_motion_matches(velocity, depth)) return;
         velocity = textureLod(taa_motion, nearest.xy, 0.0);
     }
     // Only the surface visible in the color pass may override camera motion.
-    if (matchesSurface(velocity, front)) {
+    if (drp_motion_matches(velocity, front)) {
         if (velocity.b <= 0.0) return;
         oldUV = uv - velocity.rg;
         expected = velocity.b;
@@ -73,10 +67,10 @@ void main() {
 #endif
     {
         // Camera-only fallback for uncovered samples and the sky.
-        vec4 prev = taa_reprojection * vec4((uv - jitter) * 2.0 - 1.0, z, 1.0);
+        vec4 prev = drp_previous_clip(taa_reprojection, uv, jitter, z);
         if (prev.w <= 0.0 || abs(prev.z) > prev.w * 1.00001) return;
         oldUV = (prev.xy / prev.w) * 0.5 + 0.5 + jitter;
-        expected = viewDepth(prev.z / prev.w);
+        expected = drp_motion_depth(taa_projection, prev.z / prev.w);
     }
     if (any(lessThan(oldUV, pixel * 0.5)) || any(greaterThan(oldUV, 1.0 - pixel * 0.5))) return;
 
@@ -87,7 +81,7 @@ void main() {
     float closest = expected;
     if (!ultra && motion < 0.7 && old.a < expected * 0.99) {
         float corner = nearestDiagonal(taa_depth, nearest, uv, pixel).z;
-        closest += viewDepth(corner * 2.0 - 1.0) - front;
+        closest += drp_motion_depth(taa_projection, corner * 2.0 - 1.0) - front;
     }
     float trust = historyTrust(old.a, expected + (depth - front), expected, closest, motion);
     if (trust <= 0.0) return;

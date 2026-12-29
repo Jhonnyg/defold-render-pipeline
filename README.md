@@ -1,11 +1,28 @@
 # Defold Render Pipeline
 
-Defold Render Pipeline (DRP) brings Forward+ clustered lighting, glTF PBR
-materials, ambient occlusion, HDR tone mapping and diffuse
-global illumination to Defold. Surface GI combines a static surface bake
-with live lighting, shadows and moving objects.
+Defold Render Pipeline (DRP) renders glTF scenes with Forward+ lighting,
+surface global illumination, anti-aliasing and HDR camera effects. Choose a
+quality profile and enable the effects you need. The [render graph](docs/RENDER_GRAPH.md)
+orders their passes and shares resources such as scene depth.
 
-## Try 0.2.2
+## What's in master
+
+| Area | Features |
+| --- | --- |
+| Scene rendering | [glTF PBR](drp/shaders/README.md) with opaque, masked and transparent surfaces, [clustered lights](drp/features/clustered/README.md), conventional forward rendering and [GTAO](drp/features/gtao/README.md). |
+| [Surface GI](drp/features/gi/README.md) | Up to four diffuse bounces, live lighting, sun and spot shadows, moving receivers, relightable reflection probes and optional screen-space reflections. |
+| [Texture filtering](drp/features/textures/README.md) | Build-time mipmaps and runtime bilinear, trilinear or 2×–16× anisotropic filtering for surface materials. |
+| [Anti-aliasing](drp/features/aa/README.md) | SMAA 1x or temporal AA with camera reprojection, velocity dilation, history rejection and optional model motion. |
+| Light and lens | [HDR tone mapping](drp/features/hdr/README.md), [automatic exposure](drp/features/exposure/README.md), [depth of field](drp/features/dof/README.md) with separate near and far bokeh, and [bloom](drp/features/bloom/README.md). |
+| Color and film | [Color grading and PNG LUTs](drp/features/grading/README.md), [vignette, film grain and dithering](drp/features/film/README.md). |
+| Development | [Pipeline settings and pass inspection](docs/RENDER_GRAPH.md), [live feature controls and debug views](drp/debug/README.md), and [regression tests](tests/README.md). |
+
+The render graph, AA, texture filtering controls and new camera effects
+arrived after 0.2.2. To use them, [run an example from a checkout](#examples-in-this-repository)
+or use the [master ZIP](https://github.com/Jhonnyg/defold-render-pipeline/archive/refs/heads/master.zip)
+as your DRP dependency. Rebuild the native extension when upgrading.
+
+## Try the 0.2.2 release
 
 Surface GI now supports up to four diffuse bounces and optional reflections.
 Lightbaker captures the room once. DRP updates its reflections as lights change
@@ -44,10 +61,17 @@ press **R**, **9** and **M** to test stabilization on moving objects.
 
 ## Examples in this repository
 
-The root `game.project` defines the library. See [Examples](examples/README.md)
-to run Gallery, explore the Cornell box or compare materials in Material Studio.
+The root `game.project` exports the library. Each [example](examples/README.md)
+has its own project. For Bridge and Helios, link or copy the checkout's
+`drp/` directory into the example directory before opening it in Defold.
 
-For development builds, see [pipeline settings and render passes](docs/RENDER_GRAPH.md).
+| Example | What to try |
+| --- | --- |
+| [Bridge](examples/antialiasing/README.md) | Pan across suspension cables and fly a biplane past them. Compare AA off, SMAA and TAA, or try the filtering presets. |
+| [Helios](examples/post_effects/README.md) | Compare bloom, exposure adaptation, LUTs, film effects and a moving focus pull against bright lamps. |
+| [Gallery](examples/gallery/README.md) | Rotate the sun, launch moving objects and switch reflection modes. |
+| [Cornell box](examples/cornell/README.md) | Isolate indirect light while adjusting a single lamp. |
+| [Material Studio](examples/materials/README.md) | Compare roughness and reflection modes on porcelain, silver and gold. |
 
 ## Library packaging
 
@@ -59,7 +83,7 @@ render script, the clustered and compatibility `.render` entry points, and the
 extension manifest. Supporting Lua modules live in `drp/internal/`; applications
 continue to use `require("drp.drp")`.
 
-The library export setting is:
+The root project exports the library with this setting.
 
 ```ini
 [library]
@@ -73,34 +97,74 @@ loaded as a project dependency.
 Consuming projects must use an engine/editor/Bob build containing the modular
 `/builtins/materials/gltf_*.glsl` shaders and apply the
 [project configuration](#project-configuration) below. DRP uses those built-in
-glTF shaders directly; no asset-pbr dependency is needed. Defold does not inherit
+glTF shaders directly without an asset-pbr dependency. Defold does not inherit
 a library's project settings. Gallery uses Vantage for camera controls.
 See [shader integration](drp/shaders/README.md) for the engine/DRP boundary and
 material behavior when upgrading.
 
-## Current API
+## Configuring a frame
+
+With a bundled renderer, add settings to the existing `[drp]` section of
+`game.project`. This example enables TAA, automatic exposure and bloom on
+the default HDR profile.
+
+```ini
+[drp]
+default_profile = medium
+aa_method = taa
+aa_quality = high
+exposure_enabled = 1
+bloom_enabled = 1
+```
+
+For a [custom render script](drp/features/README.md#selecting-features-in-a-project),
+pass a `pipeline` table at initialization. Use the same feature and property
+names as the debug panel. Keep the bundled script's frame callbacks.
 
 ```lua
 local drp = require("drp.drp")
 
-local state, err = drp.initialize({
-    quality = "medium",
-})
-
-assert(state, err)
-
--- Requests are validated immediately and activated by begin_frame().
-local request, request_err = drp.set_quality("high")
-assert(request, request_err)
-
-local transition = drp.begin_frame(1 / 60)
-print(drp.get_requested_quality())
-print(drp.get_effective_quality())
+function init(self)
+    assert(drp.initialize({
+        quality = "medium",
+        pipeline = {
+            aa = { method = "taa", quality = "high" },
+            exposure = true,
+            bloom = true,
+        },
+    }))
+end
 ```
 
-The bundled `/drp/drp.render` calls `drp.begin_frame()` at the start of each
-frame. Applications should normally not call it themselves when using that
-render script.
+In the render context, `drp.set_quality("high")` switches profiles and
+`drp.set_feature_property("bloom.intensity", 0.2)` adjusts one control.
+Changes take effect at the next `begin_frame()`, which the bundled script
+calls automatically. Inspect `drp.get_render_graph()` after the frame starts
+for pass order and resource readers. Check `drp.get_feature_diagnostics("aa")`
+after rendering for the method that actually ran and any fallback reason.
+
+### How effects combine
+
+TAA resolves scene color before the camera effects. Automatic exposure
+meters the sharp image. Depth of field shares the scene depth attachment
+with TAA, and bloom reads the lens result. HDR presentation combines the
+glow, exposure, grade, tone mapping and film effects in one draw. If you
+choose SMAA instead of TAA, it runs on display color. Debug views and the
+GUI draw last. The [graph guide](docs/RENDER_GRAPH.md) explains how to
+declare dependencies for custom features.
+
+AA and the additional HDR camera effects are opt-in. Two features depend
+on specific engine or build tool versions.
+
+- **Model motion** for rigid and skinned geometry requires the matching
+  [motion-vector engine and SDK](drp/features/aa/README.md#motion-vectors).
+  TAA falls back to camera motion without them, and to SMAA when temporal
+  rendering is unavailable and SMAA is supported.
+- **Mipmaps** come from the texture profile at build time. Start with
+  [standard PBR mipmaps and 4× filtering](drp/features/textures/README.md).
+  The optional surface profile for normal maps, linear-light color and
+  foliage alpha coverage requires Bob or an editor with the mip filters
+  proposed in [Defold #14164](https://github.com/defold/defold/issues/14164).
 
 ## Built-in profiles
 
@@ -147,18 +211,15 @@ transparent material](drp/shaders/README.md#surface-coverage) for each slot.
 
 In Gallery and Cornell, press **F1** to show or hide the debug panel.
 Use **View** to select a view, **F2/F3** to cycle views and **F4** to
-restore normal rendering. Views include filtered AO, raw AO, scene depth
-and clustered-light occupancy. In AO views, white is unoccluded and dark
-is occluded.
-An unavailable view reports why; selecting it does not enable a disabled feature
-or change runtime overrides. The panel also provides feature tabs with live
-checkboxes, sliders, and choices for AO, HDR, and clustered lighting. Control
-edits update runtime overrides; per-control and per-feature resets restore the
-profile's settings without clearing unrelated overrides.
+restore normal rendering. Use the feature tabs to tune lighting, AA,
+texture filtering and camera effects. Inspect scene depth, AO, cluster occupancy, GI, SMAA edges, model
+motion, the exposure meter, bokeh layers and bloom. An unavailable view
+reports why and leaves the feature's settings unchanged. Reset a control
+or a feature to clear only its runtime overrides.
 
 The **Quality** selector switches between registered profiles and shows the
-effective tier after capability fallback. Runtime overrides survive tier changes;
-a `*` beside the profile name indicates active overrides.
+effective tier after capability fallback. Runtime overrides survive tier changes.
+A `*` beside the profile name indicates active overrides.
 
 Reuse `/drp/debug/debug.collection` in other scenes and merge the shipped
 `/drp/debug/debug.input_binding` entries into your project's bindings, or remap
@@ -171,7 +232,7 @@ the message API for selecting views without the panel.
 
 The debug panel builds its tabs and widgets from each included feature's property
 schema. Custom features can supply properties and debug views without changing
-the UI. Select modules once in render-script initialization; included features
+the UI. Select modules once in render-script initialization. Included features
 can still be toggled and adjusted at runtime. See
 [feature selection and properties](drp/features/README.md#selecting-features-in-a-project)
 for custom pipeline setup and matching render-resource dependencies.
@@ -181,7 +242,8 @@ for custom pipeline setup and matching render-resource dependencies.
 
 Choose the renderer under **Bootstrap → Render** in the editor. The first
 three share the same render script and quality profiles. The choice controls
-which GPU programs Defold includes in the build.
+which GPU programs Defold includes in the build. All four include the AA and
+camera effect materials. Each effect still checks device support at runtime.
 
 | Renderer | Use it for |
 | --- | --- |
@@ -229,31 +291,18 @@ one compute dispatch when matching GTAO depth is available. The default is
 `raster`. See [cluster depth modes](drp/features/clustered/README.md#tile-depth-ranges)
 for fallback behavior and custom renderer setup.
 
-## Status
+## Limitations and validation
 
-The configuration contracts, native SSBO bridge, clustered assignment,
-engine glTF-based clustered shading, transparent ordering, and runtime
-compatibility overrides are active. Automatically assigning a clustered
-material from imported material metadata still needs an editor/build-pipeline
-integration. HDR scene rendering, manual exposure, and ACES-style tone mapping
-are implemented as a separate feature. GTAO supplies a linear-depth prepass,
-analytic horizon integration, spatial filtering and indirect-light visibility,
-independently of HDR and shadows. Surface GI provides shadows for
-the first directional light and first spotlight. See the
-[clustered feature README](drp/features/clustered/README.md) for the render
-passes and [GI validation](docs/GI_VALIDATION.md) for results and limitations. Regression checks
-and their commands are documented in [tests/README.md](tests/README.md).
+Select the [surface material](drp/shaders/README.md#surface-coverage) for
+each imported model slot manually. Surface GI provides live shadow maps
+for the first directional light and first spotlight. See
+[GI validation](docs/GI_VALIDATION.md) for measured results and limitations
+and [regression checks](tests/README.md) for test commands.
 
-## Future improvements / work
+### Planned shader data sharing
 
-- **Shared scene/project shader data:** Provide a common shader include and a
-  shared uniform buffer for values such as exposure, fog, global tint, and
-  future shadow settings. Populate it from effective profile settings and
-  accumulated runtime overrides after capability checks, so shaders receive
-  the actual rendering state for that frame. Keep camera and per-pass data
-  separate. Automatic binding for any shader declaring the block, similar to
-  `LightBuffer`, would benefit from generic named global uniform-buffer support
-  in Defold. DRP could initially supply the same data through render constants
-  on each draw or compute dispatch. This is planned work, not an existing API.
-
----
+A common shader include could expose a shared uniform buffer for exposure,
+fog, tint and shadow settings. It would use the effective settings after
+capability checks and runtime overrides,
+keeping camera and per-pass data separate. Automatic binding would benefit
+from generic named global uniform buffers in Defold.

@@ -87,6 +87,11 @@ darkening half-lives. **HDR → Exposure** adds compensation when auto exposure
 is active. The **Exposure adaptation** view plots the current automatic EV in
 cyan and the target in amber. The center line is zero, with one tick per stop.
 
+**Motion blur** controls shutter angle, maximum radius and the use of model
+motion. **Shutter motion** shows the strongest displacement in each tile,
+including camera motion. **Motion blur result** isolates the blurred scene
+before DoF and bloom. See [motion blur](../features/motion_blur/README.md).
+
 **DoF** controls focus distance, aperture, sensor width and blur radius.
 Switch **Quality** between **Low**, **High** and **Cinematic** to compare
 soft blur, disc bokeh and temporal stabilization at the same focus distance.
@@ -111,7 +116,7 @@ Restoring Film settings resets all three groups.
 **AA** selects Off, SMAA or TAA and the High or Ultra preset. When AA runs, the
 footer shows its resolution and memory estimate. Select **SMAA edges** or
 **SMAA weights** to inspect the two intermediate targets. Turn on SMAA first.
-In TAA, **Model motion** toggles the model pass. Select **Motion vectors**
+In TAA, **Model motion** toggles the use of model vectors for AA. Select **Motion vectors**
 to see each pixel's direction and speed. Stationary geometry stays black.
 See [AA setup](../features/aa/README.md#motion-vectors) for runtime requirements.
 
@@ -229,6 +234,8 @@ msg.post("@render:", "drp_debug_command", {
 | `gtao.raw` | AO visibility before filtering. |
 | `gtao.depth` | Logarithmic scene depth used by AO. |
 | `clustered.occupancy` | Cluster occupancy and overflow heatmap. |
+| `motion_blur.tiles` | Fastest displacement per 8 × 8 tile. Stationary tiles are black. |
+| `motion_blur.result` | Motion blur at zero EV before other lens effects. |
 | `dof.coc` | Circle of confusion. Foreground is orange, background is blue and in-focus areas are black. |
 | `dof.tiles` | Blur bounds after dilation. Black tiles skip the blur gather. |
 | `dof.near` | Foreground blur weighted by coverage. |

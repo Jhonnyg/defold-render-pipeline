@@ -171,9 +171,8 @@ limits trigger fallback in strict mode. Compatibility exports report
 `features.clustered_resources = false`, which runtime capability overrides
 cannot enable again. See [compatibility builds](COMPATIBILITY.md).
 
-The low-level storage-buffer bridge is internal infrastructure for DRP feature
-modules rather than part of the stable application-facing facade. See
-[`NATIVE_BRIDGE.md`](NATIVE_BRIDGE.md) for its contract.
+DRP feature modules use the [internal storage-buffer bridge](../drp/internal/native.lua).
+Application code can use the public capabilities and diagnostics APIs above.
 
 ## Notifications
 
@@ -208,7 +207,7 @@ capabilities.
 ### `drp.get_feature_diagnostics(name)`
 
 Returns a defensive snapshot of CPU-visible diagnostics for a feature. The
-supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"dof"`, `"bloom"`,
+supported names include `"clustered"`, `"hdr"`, `"exposure"`, `"motion_blur"`, `"dof"`, `"bloom"`,
 `"grading"`, `"film"`, `"gtao"`, `"aa"`, `"textures"` and `"gi"`. The clustered record contains the grid,
 effective capacities, per-buffer byte sizes, total storage use, whether device
 limits clamped the profile, and a conservative maximum assignment workload.
@@ -318,6 +317,25 @@ resets the meter. For a cut using the same camera, send
 `msg.post("@render:", "drp_reset_exposure")` from a game script.
 See [auto exposure](../drp/features/exposure/README.md) for metering,
 diagnostics, debug views and fallback behavior.
+
+## Motion blur
+
+Enable `pipeline.motion_blur` with HDR. AA is optional. Runtime changes take
+effect at the next frame boundary.
+
+```lua
+assert(drp.set_runtime_overrides({
+    motion_blur = { enabled = true, shutter_angle = 180, max_radius = 16, motion_vectors = true },
+}))
+```
+
+Call `drp.reset_motion_blur()` before `begin_frame` for a camera cut.
+From a game script, send `msg.post("@render:", "drp_reset_motion_blur")`.
+Check `drp.get_feature_diagnostics("motion_blur")` for `history_valid`,
+`motion_vectors`, `transparent`, `motion_reason`, `passes` and `target_bytes`.
+Set `motion_blur.transparent` to `false` to keep the motion of the surface
+behind blended materials.
+See [motion blur](../drp/features/motion_blur/README.md) for units and dependencies.
 
 ## Depth of field
 

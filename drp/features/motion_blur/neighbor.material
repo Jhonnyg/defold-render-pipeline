@@ -1,0 +1,13 @@
+name: "drp_motion_blur_neighbor"
+tags: "drp_motion_blur_neighbor"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/motion_blur/neighbor.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "blur_settings" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "blur_tiles"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

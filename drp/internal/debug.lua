@@ -7,7 +7,7 @@ local M = {}
 -- Modes 2–5 belong to the AA edge, weight and motion visualizations.
 local texture_modes = { visibility = 0, depth = 1, edges = 2, weights = 3, motion = 4, motion_dilated = 5, hdr = 6,
 	["exposure.meter"] = 7, ["exposure.history"] = 8,
-	["dof.coc"] = 9, ["dof.tiles"] = 10 }
+	["dof.coc"] = 9, ["dof.tiles"] = 10, ["motion_blur.tiles"] = 11 }
 
 local state = {
 	view = "none",

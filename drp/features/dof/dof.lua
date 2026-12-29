@@ -284,7 +284,7 @@ function M.build(graph)
 	stage("coc", { "scene.depth" }, function(t)
 		post.fullscreen()
 		draw("coc", t.coc, { dof_depth = state.source })
-	end, { "scene.resolved", "post.exposure" })
+	end, { "scene.resolved", "scene.blurred", "post.exposure" })
 	stage("tiles", { "dof.coc" }, function(t)
 		draw("tiles", t.tiles, { dof_coc = t.coc.target })
 	end)
@@ -310,7 +310,7 @@ function M.build(graph)
 				state[layer] = vmath.vector4(direction, state.rings, state.taps, state.levels - 1)
 			end
 			draw("prefilter", t[a], { dof_source = source, dof_depth = state.source }, state[layer])
-		end, { "scene.resolved" })
+		end, { "scene.resolved", "scene.blurred" })
 		if low then
 			stage(b, { "dof." .. a, "dof.coc", "dof.dilate" }, function(t)
 				draw("blur", t[b], {
@@ -369,7 +369,7 @@ function M.build(graph)
 		if state.history then temporal.commit() end
 		pass.resolved_color = t.result.target
 		state.produced = context.frame
-	end, { "scene.resolved" })
+	end, { "scene.resolved", "scene.blurred" })
 end
 
 function M.get_debug_views()

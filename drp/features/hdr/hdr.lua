@@ -93,7 +93,7 @@ function M.build(graph)
 	graph:hook("configure_scene", { reads = { "hdr.target" }, writes = { "scene.target" } })
 	graph:hook("render_after_scene", {
 		reads = { "scene.color" }, optional = {
-			"scene.resolved", "scene.lens", "post.exposure", "post.bloom", "post.grading", "post.film",
+			"scene.resolved", "scene.blurred", "scene.lens", "post.exposure", "post.bloom", "post.grading", "post.film",
 		}, writes = { "display.color" },
 	})
 end
