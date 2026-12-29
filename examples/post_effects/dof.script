@@ -17,6 +17,19 @@ local function move(self)
 	go.set_rotation(vmath.quat_rotation_y(YAW + math.atan(offset / CORE)) * vmath.quat_rotation_x(PITCH))
 end
 
+-- A slow crossing, hard stop and fast return. The light sweep changes
+-- reflections without moving the surfaces supplying motion vectors.
+local subjects = {
+	rig = { id = "/rig", distance = 0.15, next = "light" },
+	light = { id = "/east", distance = -0.5, next = "still" },
+}
+
+local function select_subject(self, name)
+	if self.subject then go.set_position(self.start_position, self.subject.id) end
+	self.subject, self.elapsed = subjects[name], 0
+	if self.subject then self.start_position = go.get_position(self.subject.id) end
+end
+
 local function focus(self, distance)
 	local value = math.floor(distance * 1000 + 0.5) / 1000
 	if self.mark ~= value then
@@ -32,10 +45,16 @@ function init(self)
 	self.time, self.rack_time = 0, 0
 	self.moving = config.boolean("dof_demo.motion", true)
 	self.racking = config.boolean("dof_demo.rack_focus", false)
+	select_subject(self, config.string("dof_demo.subject", "still"))
 	move(self)
 end
 
 function update(self, dt)
+	if self.subject then
+		self.elapsed = (self.elapsed + dt) % 1.5
+		local t = math.max(0, math.min(1, (self.elapsed - 0.2) / 0.5, (1.05 - self.elapsed) / 0.15))
+		go.set_position(self.start_position + self.right * (self.subject.distance * t), self.subject.id)
+	end
 	if self.moving then
 		self.time = (self.time + dt) % 12
 		move(self)
@@ -61,9 +80,14 @@ function on_input(self, id, action)
 		self.racking, self.mark = not self.racking, nil
 	elseif id == hash("EXAMPLE_7") or id == hash("EXAMPLE_8") then
 		control("quality", id == hash("EXAMPLE_7") and "low" or "high")
+	elseif id == hash("EXAMPLE_9") then
+		control("quality", "cinematic")
+	elseif id == hash("EXAMPLE_M") then
+		select_subject(self, self.subject and self.subject.next or "rig")
 	elseif id == hash("EXAMPLE_SPACE") then
 		self.moving = not self.moving
 	elseif id == hash("EXAMPLE_R") then
+		select_subject(self, "still")
 		self.moving, self.racking = false, false
 		self.time, self.rack_time, self.mark = 0, 0, nil
 		move(self)

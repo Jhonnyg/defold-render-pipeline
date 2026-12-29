@@ -54,6 +54,14 @@ key_trigger {
   action: "EXAMPLE_8"
 }
 key_trigger {
+  input: KEY_9
+  action: "EXAMPLE_9"
+}
+key_trigger {
+  input: KEY_M
+  action: "EXAMPLE_M"
+}
+key_trigger {
   input: KEY_SPACE
   action: "EXAMPLE_SPACE"
 }

@@ -332,12 +332,17 @@ assert(drp.set_runtime_overrides({
 assert(drp.set_feature_property("dof.quality", "low"))
 ```
 
-Use `"low"` for a soft separable blur or `"high"` (default) for disc bokeh.
+Use `"low"` for soft separable blur, `"high"` (default) for disc bokeh or
+`"cinematic"` for disc bokeh with separate near and far histories.
+Call `drp.reset_dof_history()` before the next frame after a scripted cut.
 Switching tiers preserves focus, aperture, radius cap and field settings.
 After the next frame, `drp.get_feature_diagnostics("dof")` reports `quality`, the
 derived `focal_length` in millimetres, `passes` and `target_bytes`.
 While active, Low reports the maximum color samples per axis in `axis_taps`.
-High reports `gather_taps` and `pyramid_levels` per field.
+High and Cinematic report `gather_taps` and `pyramid_levels` per field.
+For Cinematic, `temporal` reports whether history ran. Check `temporal_reason`
+for a fallback to spatial filtering. `history_samples`, `history_bytes` and
+`motion_vectors` report accumulation, persistent storage and model motion.
 If `available` is false, check `reason`. See
 [depth of field](../drp/features/dof/README.md).
 

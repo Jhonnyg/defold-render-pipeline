@@ -1,0 +1,44 @@
+name: "drp_dof_temporal"
+tags: "drp_dof_temporal"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/dof/temporal.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "dof_reprojection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "dof_viewport" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "dof_jitter" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "dof_field" type: CONSTANT_TYPE_USER }
+samplers {
+  name: "dof_source"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "dof_history"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_LINEAR
+  filter_mag: FILTER_MODE_MAG_LINEAR
+}
+samplers {
+  name: "dof_guide"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "dof_previous"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}
+samplers {
+  name: "dof_motion"
+  wrap_u: WRAP_MODE_CLAMP_TO_EDGE
+  wrap_v: WRAP_MODE_CLAMP_TO_EDGE
+  filter_min: FILTER_MODE_MIN_NEAREST
+  filter_mag: FILTER_MODE_MAG_NEAREST
+}

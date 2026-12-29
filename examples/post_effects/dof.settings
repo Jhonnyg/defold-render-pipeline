@@ -29,6 +29,7 @@ dof_background = 1
 [dof_demo]
 motion = 1
 rack_focus = 0
+subject = still
 hide_hud = 0
 
 [drp_debug]

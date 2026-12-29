@@ -108,13 +108,20 @@ function M.run()
 	_G.sys = nil
 	_G.hash = function(value) return value end
 	_G.graphics = setmetatable({}, { __index = function(_, key) return key end })
+	-- Translation-only transforms exercise cuts and reprojection uniforms.
+	local matrix_mt = {}
+	local function matrix(x)
+		return setmetatable({ m00 = 1, m11 = 1, m22 = 1, m03 = x or 0, m13 = 0, m23 = 0, m02 = 0, m12 = 0 }, matrix_mt)
+	end
+	function matrix_mt.__mul(a, b) return matrix(a.m03 + b.m03) end
 	_G.vmath = {
 		vector4 = function(x, y, z, w) return { x = x, y = y, z = z, w = w } end,
-		matrix4 = function() return {} end,
+		matrix4 = matrix, inv = function(m) return matrix(-m.m03) end,
 	}
 	local targets, textures = {}, {}
 	local attempts, allocated, deleted = 0, 0, 0
 	local active, width, height, fail_at, fail_material
+	local motion, previous, motion_view, material, skinned_draws
 	local submitted, draws, written, source, scene, pass
 	_G.drp_native = {
 		submit_fullscreen = function(path)
@@ -128,16 +135,18 @@ function M.run()
 		RENDER_TARGET_DEFAULT = "window", TEXTURE_BIT = 1,
 		predicate = function(tags) return tags[1] end,
 		constant_buffer = function() return {} end,
-		render_target = function(_, desc)
+		render_target = function(name, desc)
 			attempts = attempts + 1
 			if attempts == fail_at then error("allocation failure") end
 			allocated = allocated + 1
 			targets[allocated] = desc
+			if name == "drp_taa_motion" then motion = allocated end
 			return allocated
 		end,
 		delete_render_target = function(target)
 			assert(targets[target] and target ~= active and not next(textures))
 			targets[target], deleted = nil, deleted + 1
+			if motion == target then motion = nil end
 		end,
 		set_render_target = function(target)
 			assert(target == "window" or targets[target])
@@ -145,7 +154,9 @@ function M.run()
 		end,
 		set_viewport = function(_, _, w, h) width, height = w, h end,
 		enable_texture = function(sampler, target, attachment)
-			assert(target ~= active and written[target], "feedback or stale input")
+			local persistent = sampler == "dof_previous" or sampler == "dof_history"
+			assert(target ~= active and (written[target] or (persistent and previous and previous[target] and targets[target])),
+				"feedback or stale input")
 			if sampler == "dof_depth" then
 				assert(target == scene and attachment == graphics.BUFFER_TYPE_DEPTH_BIT)
 				assert(targets[scene].BUFFER_TYPE_DEPTH_BIT.flags == render.TEXTURE_BIT)
@@ -155,7 +166,21 @@ function M.run()
 			textures[sampler] = target
 		end,
 		disable_texture = function(sampler) textures[sampler] = nil end,
+		enable_material = function(name) material = name end,
+		disable_material = function() material = nil end,
 		draw = function(predicate, options)
+			if motion and active == motion then
+				-- DoF alone needs the previous bone pose. Blended draws must
+				-- leave the motion of the depth-writing surface intact.
+				assert(predicate ~= "drp_cluster_transparent")
+				if predicate == "drp_gi_receiver_skinned" then
+					assert(material == "drp_taa_motion_skinned")
+					skinned_draws = skinned_draws + 1
+				end
+				written[motion] = true
+				motion_view = options.constants.motion_previous_view
+				return
+			end
 			local path = predicate:gsub("^drp_(%a+)_", "/drp/features/%1/") .. ".materialc"
 			assert(submitted[path], "missing fullscreen entry for " .. path)
 			assert(next(textures))
@@ -184,7 +209,8 @@ function M.run()
 	local settings = features.apply_defaults({ rendering = { hdr = true } })
 	local limits = { max_samplers_per_stage = 5, max_textures_per_stage = 5 }
 	local support = { float_render_targets = true, sampleable_depth = true }
-	local camera = { component = "main", near = 0.1, far = 100, projection = { m00 = 2, m32 = -1 } }
+	local camera = { component = "main", near = 0.1, far = 100, projection = matrix(), view = matrix() }
+	camera.projection.m00, camera.projection.m32 = 2, -1
 	local context = {
 		frame = 0, dt = 1 / 60, camera = camera, profile = { settings = settings },
 		capabilities = { features = support, limits = limits },
@@ -194,6 +220,7 @@ function M.run()
 	local views = { "dof.coc", "dof.tiles", "dof.near", "dof.far" }
 	local function frame(expected, incoming)
 		context.frame = context.frame + 1
+		previous, motion_view, skinned_draws = written, nil, 0
 		submitted, draws, written, pass = {}, {}, {}, nil
 		features.begin_frame(context)
 		for _, id in ipairs(views) do assert(not features.get_debug_source(context, id)) end
@@ -243,8 +270,9 @@ function M.run()
 			end
 			seen[draw.target] = draw
 		end
-		assert(bytes == info.target_bytes)
-		assert(allocated - deleted == 1 + count + glow.passes + (auto.available and 5 or 0))
+		local paired = info.temporal and (info.foreground and 3 or 2) or 0
+		assert(bytes + info.history_bytes / 2 == info.target_bytes)
+		assert(allocated - deleted == 1 + count + paired + (motion and 1 or 0) + glow.passes + (auto.available and 5 or 0))
 		local low = info.quality == "low"
 		local stride = low and 4 or 2
 		for i = first, last do
@@ -282,8 +310,41 @@ function M.run()
 		assert((submitted["/drp/features/dof/blur.materialc"] == true) == low)
 		assert((submitted["/drp/features/dof/gather.materialc"] == true) == not low)
 		local fields = info.foreground and 2 or 1
-		assert(info.passes == 4 + fields * (levels + 1))
-		assert(count == 4 + fields + levels)
+		assert(info.passes == 4 + fields * (levels + 1) + paired)
+		assert(count == 4 + fields + levels + paired)
+		if info.temporal then
+			assert(skinned_draws == (info.motion_vectors and 1 or 0))
+			assert(info.quality == "cinematic" and not low and info.history_samples > 0)
+			assert(info.history_bytes == paired * 16 * seen[coc].width * seen[coc].height)
+			local guide
+			for i = 1, fields do
+				local resolve = seen[i == 1 and composite.dof_far or composite.dof_near]
+				assert(resolve.name == "drp_dof_temporal")
+				local f, inputs = resolve.constants.dof_field, resolve.inputs
+				assert(f.x == (i == 1 and 1 or -1) and f.z == (motion and 1 or 0))
+				assert(seen[inputs.dof_source].name == "drp_dof_gather")
+				assert(seen[inputs.dof_guide].name == "drp_dof_guide")
+				assert(seen[inputs.dof_guide].inputs.dof_depth == scene)
+				assert(inputs.dof_motion == (motion or inputs.dof_guide))
+				assert(not guide or guide == inputs.dof_guide)
+				guide = inputs.dof_guide
+				if info.history_samples == 1 then
+					assert(f.y == 0 and inputs.dof_previous == guide and inputs.dof_history == inputs.dof_source)
+				else
+					assert(f.y > 0 and f.y <= 0.875)
+					assert(previous[inputs.dof_previous] and not seen[inputs.dof_previous])
+					assert(previous[inputs.dof_history] and not seen[inputs.dof_history])
+				end
+			end
+			if fields == 2 then
+				assert(composite.dof_near == debug_targets["dof.near"])
+				assert(seen[composite.dof_near].inputs.dof_history ~= seen[composite.dof_far].inputs.dof_history)
+			else
+				assert(composite.dof_far == composite.dof_near)
+			end
+			return info
+		end
+		assert(info.history_samples == 0 and info.history_bytes == 0)
 		assert((submitted["/drp/features/dof/down.materialc"] == true) == (not low and levels > 1))
 		if info.foreground then
 			assert(composite.dof_near == debug_targets["dof.near"] and composite.dof_far ~= composite.dof_near)
@@ -394,6 +455,62 @@ function M.run()
 	d.quality = "high"
 	context.viewport = { width = 1280, height = 720 }
 	assert(frame(true).passes == 10)
+
+	-- Partial history allocation falls back to High and releases both banks.
+	d.quality, fail_at = "cinematic", attempts + 4
+	local fallback = frame(true)
+	assert(not fallback.temporal and fallback.temporal_reason:match("allocation"))
+	before, fail_at = attempts, nil
+	assert(not frame(true).temporal and attempts == before)
+	d.quality = "high"
+	frame(true)
+	d.quality, fail_material = "cinematic", "/drp/features/dof/temporal.materialc"
+	assert(frame(true).temporal_reason:match("submission"))
+	fail_material = nil
+	context.viewport = { width = 1920, height = 1080 }
+	local seed = frame(true, "resolved")
+	assert(seed.history_samples == 1 and seed.passes == 15 and seed.target_bytes == 59487360)
+	assert(not seed.motion_vectors)
+	before = attempts
+	local live = { previous = { effective = "medium" }, current = { effective = "medium" } }
+	context.transition, d.focus_distance = live, 4.01
+	assert(frame(true).history_samples == 2 and attempts == before)
+	context.transition = nil
+	for i = 3, 10 do assert(frame(true).history_samples == math.min(i, 8)) end
+	d.focus_distance = 1
+	assert(frame(true).history_samples == 1)
+	camera.view = matrix(3)
+	assert(frame(true).history_samples == 1)
+	camera.view = matrix(3.1)
+	assert(frame(true).history_samples == 2)
+	context.frame = context.frame + 1
+	assert(frame(true).history_samples == 1)
+	context.viewport = { width = 961, height = 541 }
+	assert(frame(true).history_samples == 1)
+	require("drp.drp").reset_dof_history()
+	assert(frame(true).history_samples == 1)
+	features.on_message(context, hash("drp_reset_dof_history"))
+	assert(frame(true).history_samples == 1)
+	support.model_history = true
+	assert(frame(true).history_samples == 1 and motion)
+	local old_view = camera.view
+	context.transition, camera.view = live, matrix(3.15)
+	assert(frame(true).history_samples == 2 and motion_view == old_view)
+	context.transition = { previous = live.previous, current = { effective = "high" } }
+	assert(frame(true).history_samples == 1)
+	context.transition, context.dt = nil, 0.26
+	assert(frame(true).history_samples == 1)
+	context.dt, d.motion_vectors = 1 / 60, false
+	assert(frame(true).history_samples == 1 and not motion)
+	d.foreground = false
+	assert(frame(true).history_samples == 1)
+	assert(frame(true).history_samples == 2)
+	d.foreground, d.background = true, false
+	assert(frame(true).history_samples == 1)
+	d.quality, d.background = "low", true
+	frame(true)
+	d.quality, d.motion_vectors, support.model_history = "high", true, nil
+	frame(true)
 	context.viewport = { width = 3840, height = 2160 }
 
 	-- Meter the sharp scene first, then bloom and present the blurred scene.
