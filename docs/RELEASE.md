@@ -1,42 +1,76 @@
-## DRP 0.2.2
+## DRP 0.3.0
 
-This is a packaging-only release. The Gallery and Cornell downloads now
-reference DRP 0.2.2 and continue to use Lightbaker 0.3.0. The renderer,
-shaders, scene assets and bake format are unchanged from 0.2.1.
-If you're already using 0.2.1, upgrading is optional.
+This release adds anti-aliasing, texture filtering and HDR camera effects.
+The [render graph](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/docs/RENDER_GRAPH.md)
+schedules passes and lets TAA, motion blur and depth of field share scene
+depth and model motion. You can enable each effect independently.
 
-[Material Studio](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.2/examples/materials/README.md)
-is available in a Git checkout for testing roughness and reflections.
+### What's new
 
-## Try the examples
+- **Anti-aliasing** — Choose SMAA 1x or temporal AA with camera reprojection,
+  velocity dilation and history rejection. Both offer High and Ultra presets.
+- **Textures** — Use mipmap profiles and switch between bilinear, trilinear
+  and up to 16× anisotropic filtering at runtime.
+- **Motion blur** — Set the shutter angle and limit the blur radius.
+  Camera blur works with AA on or off.
+- **Depth of field** — Set focus distance and aperture. Choose Low for
+  quarter-resolution blur, High for disc bokeh or Cinematic to stabilize
+  bright highlights as the camera moves.
+- **Exposure and bloom** — Control how quickly the camera adapts to changes
+  in light and adjust the threshold, radius and tint of HDR bloom.
+- **Color and film** — Adjust white balance, contrast, saturation and
+  three-way color grading. Apply a PNG LUT, vignette, film grain or dithering.
 
-Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/DRP-Gallery.zip) for reflections and moving lights
-or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/DRP-Cornell.zip) for diffuse lighting.
+### Install or upgrade
+
+Add the [DRP 0.3.0 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/defold-render-pipeline-0.3.0.zip)
+to **Project → Dependencies**, replacing any older DRP entry. Choose
+**Project → Fetch Libraries**, reopen the project and rebuild the native
+extension. Use a Defold build with the modular built-in glTF shaders.
+
+For Surface GI, also add the [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip).
+Projects upgrading from DRP 0.2.x can keep their Lightbaker 0.3.0 bakes.
+From DRP 0.1.x, restore the original project settings before upgrading
+and [rebake the source collection](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/drp/features/gi/README.md).
+
+### Try the camera effects
+
+With a bundled renderer, add these settings to the existing `[drp]` section
+of `game.project` to try TAA, automatic exposure and bloom.
+
+```ini
+[drp]
+default_profile = medium
+aa_method = taa
+aa_quality = high
+exposure_enabled = 1
+bloom_enabled = 1
+```
+
+In a Git checkout of `v0.3.0`, use [Bridge](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/examples/antialiasing/README.md#motion-blur)
+to compare motion blur with **B** during a pan. In the [Helios depth of field preset](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/examples/post_effects/README.md#depth-of-field),
+press **7**, **8** or **9** to compare Low, High and Cinematic.
+
+### Standalone examples
+
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/DRP-Cornell.zip) for diffuse lighting.
 
 1. Extract the example and open its `game.project` in Defold.
 2. Choose **Project → Fetch Libraries**, then reopen the project.
-3. In Assets, right-click the `.surfacegi` file and choose **Bake and Enable Surface GI in DRP**.
-4. When the bake finishes, build and run. In Gallery, press **V** once for a low view, **Space** to shoot and **H** to compare reflection modes. **Z** isolates reflections.
+3. Right-click the `.surfacegi` file and choose **Bake and Enable Surface GI in DRP**.
+4. Build and run. Press **F1** to adjust the renderer while playing.
 
-Gallery starts on **High** with **Auto** reflections. Change the profile
-under **F1 → Surface GI**. Cornell uses diffuse GI without reflection probes.
+### Compatibility
 
-## Install or upgrade
+- Camera motion works without model history. Motion vectors for rigid and
+  skinned models require a [matching engine and SDK](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/drp/features/aa/README.md#motion-vectors).
+  With TAA, slowly moving glass can leave a brief [residual edge](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/docs/DOF_PROFILING.md#skinned-animation-and-glass).
+- The optional [foliage and normal map filters](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.3.0/drp/features/textures/README.md#foliage-and-normal-maps)
+  require a Bob or editor build with those filters. The standard PBR
+  texture profile works without them.
+- Surface GI needs compute shaders, storage buffers and floating-point
+  targets. The standalone examples request OpenGL 4.3 on desktop OpenGL.
+  The first native build needs access to a Defold extension build server.
 
-For your own project, add the [DRP 0.2.2 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/defold-render-pipeline-0.2.2.zip)
-and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
-links to **Project → Dependencies**. Fetch the libraries and reopen the project.
-Follow the [Surface GI setup guide](https://github.com/Jhonnyg/defold-render-pipeline/blob/v0.2.2/drp/features/gi/README.md).
-
-- **From 0.1.x**, restore the source project settings before updating.
-  Then rebake with Lightbaker 0.3.0. Enable **Bake Reflections** in the
-  `.surfacegi` file if you want reflections.
-- **From 0.2.0, 0.2.1 or either 0.2.0 release candidate**, update the DRP dependency, fetch libraries
-  and rebuild. Keep your existing Lightbaker 0.3.0 bakes.
-
-Surface GI requires compute shaders, storage buffers, float targets and a build
-with the DRP native extension. Both examples request OpenGL 4.3 for desktop
-OpenGL. The first build needs access to a Defold native extension build server.
-
-Screen-space reflections can lose detail when objects leave the view.
-The probes supply the static room in those areas. WebGPU support is experimental.
+[Full changes since 0.2.2](https://github.com/Jhonnyg/defold-render-pipeline/compare/v0.2.2...v0.3.0)

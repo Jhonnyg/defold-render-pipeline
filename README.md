@@ -5,7 +5,7 @@ surface global illumination, anti-aliasing and HDR camera effects. Choose a
 quality profile and enable the effects you need. The [render graph](docs/RENDER_GRAPH.md)
 orders their passes and shares resources such as scene depth.
 
-## What's in master
+## What's in DRP
 
 | Area | Features |
 | --- | --- |
@@ -13,23 +13,27 @@ orders their passes and shares resources such as scene depth.
 | [Surface GI](drp/features/gi/README.md) | Up to four diffuse bounces, live lighting, sun and spot shadows, moving receivers, relightable reflection probes and optional screen-space reflections. |
 | [Texture filtering](drp/features/textures/README.md) | Build-time mipmaps and runtime bilinear, trilinear or 2×–16× anisotropic filtering for surface materials. |
 | [Anti-aliasing](drp/features/aa/README.md) | SMAA 1x or temporal AA with camera reprojection, velocity dilation, history rejection and optional model motion. |
-| Light and lens | [HDR tone mapping](drp/features/hdr/README.md), [automatic exposure](drp/features/exposure/README.md), [depth of field](drp/features/dof/README.md) with separate near and far bokeh, and [bloom](drp/features/bloom/README.md). |
+| Light and lens | [HDR tone mapping](drp/features/hdr/README.md), [automatic exposure](drp/features/exposure/README.md), [motion blur](drp/features/motion_blur/README.md), [depth of field](drp/features/dof/README.md) with Low, High and Cinematic tiers, and [bloom](drp/features/bloom/README.md). |
 | Color and film | [Color grading and PNG LUTs](drp/features/grading/README.md), [vignette, film grain and dithering](drp/features/film/README.md). |
 | Development | [Pipeline settings and pass inspection](docs/RENDER_GRAPH.md), [live feature controls and debug views](drp/debug/README.md), and [regression tests](tests/README.md). |
 
-The render graph, AA, texture filtering controls and new camera effects
-arrived after 0.2.2. To use them, [run an example from a checkout](#examples-in-this-repository)
-or use the [master ZIP](https://github.com/Jhonnyg/defold-render-pipeline/archive/refs/heads/master.zip)
-as your DRP dependency. Rebuild the native extension when upgrading.
+## Try the 0.3.0 release
 
-## Try the 0.2.2 release
+Add the [DRP 0.3.0 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/defold-render-pipeline-0.3.0.zip)
+to **Project → Dependencies**. Fetch the libraries, reopen the project and
+rebuild the native extension. See [Configuring a frame](#configuring-a-frame)
+to enable camera effects, or try [Bridge and Helios](#examples-in-this-repository)
+from a Git checkout.
 
-Surface GI now supports up to four diffuse bounces and optional reflections.
-Lightbaker captures the room once. DRP updates its reflections as lights change
-and can add screen-space detail from moving objects.
+Camera motion works without model history. Motion vectors for moving and
+skinned models require a [matching engine and SDK](drp/features/aa/README.md#motion-vectors).
+The optional [foliage and normal map filters](drp/features/textures/README.md#foliage-and-normal-maps)
+require a compatible Bob or editor build.
 
-Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/DRP-Gallery.zip) for reflections and moving lights
-or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/DRP-Cornell.zip) for diffuse lighting.
+### Surface GI examples
+
+Download [Gallery](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/DRP-Gallery.zip) for reflections and moving lights
+or the [Cornell box](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.3.0/DRP-Cornell.zip) for diffuse lighting.
 
 1. Extract the example and open its `game.project` in Defold.
 2. Choose **Project → Fetch Libraries**, then reopen the project.
@@ -40,9 +44,9 @@ Start with **High** and **Auto** in Gallery. Change
 [GI quality](drp/features/gi/README.md#choosing-a-gi-profile) under **F1 → Surface GI**.
 The [GPU memory guide](docs/GI_MEMORY.md) shows the cost of each profile.
 
-For your own project, add the [DRP 0.2.2 ZIP](https://github.com/Jhonnyg/defold-render-pipeline/releases/download/v0.2.2/defold-render-pipeline-0.2.2.zip)
-and [Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
-links to **Project → Dependencies**. Fetch the libraries and reopen the project.
+For Surface GI in your project, also add the
+[Lightbaker 0.3.0 ZIP](https://github.com/Jhonnyg/defold-lightbaker/releases/download/v0.3.0/defold-lightbaker-0.3.0.zip)
+to **Project → Dependencies**. Fetch the libraries and reopen the project.
 Follow the [collection setup guide](drp/features/gi/README.md) and rebake
 your source collection with Lightbaker 0.3.0 if upgrading from DRP 0.1.x.
 
@@ -67,8 +71,8 @@ has its own project. For Bridge and Helios, link or copy the checkout's
 
 | Example | What to try |
 | --- | --- |
-| [Bridge](examples/antialiasing/README.md) | Pan across suspension cables and fly a biplane past them. Compare AA off, SMAA and TAA, or try the filtering presets. |
-| [Helios](examples/post_effects/README.md) | Compare bloom, exposure adaptation, LUTs, film effects and a moving focus pull against bright lamps. |
+| [Bridge](examples/antialiasing/README.md) | Compare SMAA, TAA and filtering on suspension cables. Toggle motion blur as a biplane flies past. |
+| [Helios](examples/post_effects/README.md) | Compare bloom, exposure adaptation, LUTs, film effects and three depth of field tiers against bright lamps. |
 | [Gallery](examples/gallery/README.md) | Rotate the sun, launch moving objects and switch reflection modes. |
 | [Cornell box](examples/cornell/README.md) | Isolate indirect light while adjusting a single lamp. |
 | [Material Studio](examples/materials/README.md) | Compare roughness and reflection modes on porcelain, silver and gold. |
