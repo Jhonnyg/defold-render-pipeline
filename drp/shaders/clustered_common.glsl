@@ -22,7 +22,7 @@ uniform fs_drp_clustered
     vec4 cluster_grid;
     vec4 cluster_screen;
     vec4 cluster_z_params;
-    // x: show occupancy/overflow instead of final PBR lighting.
+    // x: occupancy heatmap, y: optional shadow lookup word + 1, z: cascade view, w: contact light count.
     vec4 cluster_debug;
 };
 

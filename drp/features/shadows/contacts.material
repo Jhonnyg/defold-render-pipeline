@@ -1,0 +1,14 @@
+name: "drp_shadow_contacts"
+tags: "drp_shadow_contacts"
+vertex_program: "/drp/features/hdr/fullscreen.vp"
+fragment_program: "/drp/features/shadows/contacts.fp"
+vertex_space: VERTEX_SPACE_LOCAL
+fragment_constants { name: "contact_inverse" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_projection" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_screen" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_trace" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_light0" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_light1" type: CONSTANT_TYPE_USER }
+fragment_constants { name: "contact_light2" type: CONSTANT_TYPE_USER }
+samplers { name: "drp_scene_depth" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }
+samplers { name: "contact_ao" wrap_u: WRAP_MODE_CLAMP_TO_EDGE wrap_v: WRAP_MODE_CLAMP_TO_EDGE filter_min: FILTER_MODE_MIN_NEAREST filter_mag: FILTER_MODE_MAG_NEAREST }

@@ -34,6 +34,7 @@ render_resources { name: "drp_taa_motion_transparent" path: "/drp/features/aa/mo
 render_resources { name: "drp_taa_motion_skinned" path: "/drp/features/aa/motion_skinned.material" }
 render_resources { name: "drp_taa_resolve_motion" path: "/drp/features/aa/resolve_motion.material" }
 render_resources { name: "drp_taa_present" path: "/drp/features/aa/present.material" }
+render_resources { name: "drp_gtao_depth_skinned" path: "/drp/features/gtao/depth_skinned.material" }
 render_resources { name: "drp_gtao_depth_opaque" path: "/drp/features/gtao/depth_opaque.material" }
 render_resources { name: "drp_gtao_depth_mask" path: "/drp/features/gtao/depth_mask.material" }
 render_resources { name: "drp_gtao" path: "/drp/features/gtao/gtao.material" }

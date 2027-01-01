@@ -47,7 +47,7 @@ local motion_blur = require("drp.features.motion_blur.motion_blur")
 ---@field cluster_count integer Total cluster count.
 ---@field tile_size integer Tile width and height in pixels.
 ---@field shader_light_capacity integer Reflected engine LightBuffer capacity.
----@field local_light_count integer Additional DRP point and spot lights uploaded.
+---@field local_light_count integer Supplementary directional, point and spot lights uploaded.
 ---@field local_light_bytes integer Active bytes in the light record prefix.
 ---@field max_lights_per_cluster integer Effective per-cluster list capacity.
 ---@field index_capacity integer Total compact-index capacity.
@@ -57,6 +57,23 @@ local motion_blur = require("drp.features.motion_blur.motion_blur")
 ---@field depth_range_culling boolean Whether tile depth ranges reject empty slices.
 ---@field depth_source string Cluster depth source this frame (raster, compute, off or inactive).
 ---@field buffer_sizes table<string, integer> Per-buffer allocation sizes.
+
+---@class drp.ShadowDiagnostics
+---@field enabled boolean Whether standalone shadows are enabled.
+---@field available boolean Whether this frame used standalone shadows.
+---@field reason string|nil Why shadow maps are unavailable.
+---@field quality string Effective filter after overrides.
+---@field pcss_points integer|nil Point lights currently receiving soft filtering.
+---@field contact_count integer Lights using screen-space contacts this frame.
+---@field contact_bytes integer Size of the active contact visibility target in bytes.
+---@field contact_reason string|nil Why a requested contact pass was unavailable.
+---@field atlas_bytes integer Estimated color and depth allocation across both atlases.
+---@field registered_lights integer|nil Submitted lights requesting shadows.
+---@field shadowed_lights integer|nil Lights selected for shadowing.
+---@field updated_views integer|nil New depth maps rendered this frame.
+---@field cached_views integer|nil Existing depth maps reused this frame.
+---@field deferred_views integer|nil Views exceeding the update budget.
+---@field dropped_lights integer|nil Lights rejected by atlas, light or projection limits.
 
 ---@class drp.GIDiagnostics
 ---@field available boolean
@@ -338,7 +355,7 @@ end
 ---The GI record estimates resident GPU payload and compares it to the active
 ---profile's budget. Read it in the render script after drawing a frame.
 ---@param name string Registered feature name.
----@return drp.ClusteredDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.MotionBlurDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
+---@return drp.ClusteredDiagnostics|drp.ShadowDiagnostics|drp.HDRDiagnostics|drp.ExposureDiagnostics|drp.MotionBlurDiagnostics|drp.DoFDiagnostics|drp.GradingDiagnostics|drp.FilmDiagnostics|drp.GTAODiagnostics|drp.GIDiagnostics|drp.AADiagnostics|drp.TextureDiagnostics|nil diagnostics
 ---@return string|nil error
 function M.get_feature_diagnostics(name)
 	return pipeline.get_feature_diagnostics(name)
@@ -477,13 +494,27 @@ end
 
 ---Replace the scene's additional Forward+ lights. Supply an empty array to clear.
 ---Submit in the render context, or from a script with script.shared_state enabled.
----Records use world position, RGB color, range, optional intensity and optional
----spot direction with full inner_angle and outer_angle in radians.
+---All lights use linear RGB color and optional intensity. Points and spots need
+---world position and range. Spots add direction and full cone angles in radians.
+---Directional lights use type = "directional" and a world-space direction.
+---For standalone shadows, supply a unique stable id and shadow = true or a table
+---with priority, cache, bias, normal_bias, angular_diameter or source_radius.
+---Set angular_diameter in degrees for the sun and source_radius in scene units
+---for points and spots. Priority also selects the lights for contact shadows.
 ---@param lights table[]
 ---@return boolean|nil success
 ---@return string|nil error
 function M.set_clustered_lights(lights)
 	return require("drp.features.clustered.lights").set(lights)
+end
+
+---Invalidate all cached standalone shadow maps after changing caster geometry
+---or alpha coverage. Call from the render context or a shared game script.
+---@return boolean success
+function M.invalidate_shadows()
+	local native = require("drp.internal.native")
+	if native.invalidate_shadows() then return true end
+	return require("drp.features.clustered.lights").invalidate_shadows()
 end
 
 ---Returns the current compiled passes, logical resources and consumers.

@@ -145,8 +145,15 @@ depth or fullscreen pass are unavailable, or volume models are active.
 
 Moving the live sun or a spotlight changes both direct and indirect light.
 The first directional light and first spotlight in the engine light
-buffer have shadow maps. Other live lights contribute without shadow maps.
-The geometry and the set of baked light groups stay fixed.
+buffer have world-space shadow maps. These maps cover the bake regardless
+of camera position. The geometry and the set of baked light groups stay fixed.
+
+Enable [Forward+ shadows](../shadows/README.md) to add direct shadows from
+more lights. For a registered sun or spot, the visible surface uses its
+atlas entry once. The bounce calculation still uses the world maps. Lights
+submitted with `drp.set_clustered_lights()` contribute direct lighting only.
+The combined path needs 10 fragment texture slots, or 11 with a probe path.
+If the reported limit is lower, DRP keeps GI and skips the extra atlases.
 
 Each extra bounce reflects the previous total indirect light using the patch's
 average diffuse color and gathers it again through the same links. The original

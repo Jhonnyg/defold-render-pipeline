@@ -14,7 +14,7 @@
 namespace dmDRP
 {
     // The Lua registry borrows this pointer; the extension owns its lifetime.
-    static DRPContext* CheckContext(lua_State* L)
+    DRPContext* CheckContext(lua_State* L)
     {
         lua_getfield(L, LUA_REGISTRYINDEX, LIB_NAME ".context");
         DRPContext* context = (DRPContext*) lua_touserdata(L, -1);
@@ -382,6 +382,9 @@ namespace dmDRP
         lua_pushlightuserdata(L, context);
         lua_setfield(L, LUA_REGISTRYINDEX, LIB_NAME ".context");
         luaL_register(L, LIB_NAME, ModuleMethods);
+#ifdef DRP_HAS_LIGHT_SDK
+        InitializeShadowScript(L);
+#endif
         RegisterNumberConstant(L, "API_VERSION", NATIVE_API_VERSION);
         RegisterNumberConstant(L, "BUFFER_USAGE_STREAM_DRAW", dmGraphics::BUFFER_USAGE_STREAM_DRAW);
         RegisterNumberConstant(L, "BUFFER_USAGE_DYNAMIC_DRAW", dmGraphics::BUFFER_USAGE_DYNAMIC_DRAW);

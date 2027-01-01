@@ -10,6 +10,7 @@ orders their passes and shares resources such as scene depth.
 | Area | Features |
 | --- | --- |
 | Scene rendering | [glTF PBR](drp/shaders/README.md) with opaque, masked and transparent surfaces, [clustered lights](drp/features/clustered/README.md), conventional forward rendering and [GTAO](drp/features/gtao/README.md). |
+| [Forward+ shadows](drp/features/shadows/README.md) | Directional cascades, spot and point shadows, PCF, PCSS and optional screen-space contact shadows. Available on `feature-shadows-v2` only. DRP 0.3.0 predates this feature. |
 | [Surface GI](drp/features/gi/README.md) | Up to four diffuse bounces, live lighting, sun and spot shadows, moving receivers, relightable reflection probes and optional screen-space reflections. |
 | [Texture filtering](drp/features/textures/README.md) | Build-time mipmaps and runtime bilinear, trilinear or 2×–16× anisotropic filtering for surface materials. |
 | [Anti-aliasing](drp/features/aa/README.md) | SMAA 1x or temporal AA with camera reprojection, velocity dilation, history rejection and optional model motion. |
@@ -66,13 +67,14 @@ press **R**, **9** and **M** to test stabilization on moving objects.
 ## Examples in this repository
 
 The root `game.project` exports the library. Each [example](examples/README.md)
-has its own project. For Bridge and Helios, link or copy the checkout's
+has its own project. For Bridge, Helios and Shadows, link or copy the checkout's
 `drp/` directory into the example directory before opening it in Defold.
 
 | Example | What to try |
 | --- | --- |
 | [Bridge](examples/antialiasing/README.md) | Compare SMAA, TAA and filtering on suspension cables. Toggle motion blur as a biplane flies past. |
 | [Helios](examples/post_effects/README.md) | Compare bloom, exposure adaptation, LUTs, film effects and three depth of field tiers against bright lamps. |
+| [Shadows](examples/shadows/README.md) | Compare hard shadows, PCF and PCSS. Press **M** for moving lights, **T** for contact shadows and **L** to test eleven lights. |
 | [Gallery](examples/gallery/README.md) | Rotate the sun, launch moving objects and switch reflection modes. |
 | [Cornell box](examples/cornell/README.md) | Isolate indirect light while adjusting a single lamp. |
 | [Material Studio](examples/materials/README.md) | Compare roughness and reflection modes on porcelain, silver and gold. |
@@ -253,7 +255,7 @@ camera effect materials. Each effect still checks device support at runtime.
 | --- | --- |
 | `/drp/drp.render` | All features, including experimental L1 irradiance volumes. This is the default for Lightbaker's enable action. |
 | `/drp/surface_gi.render` | Surface GI with full and adaptive receivers, moving objects and shadows. Leaves out L1. |
-| `/drp/clustered.render` | Clustered lighting, AO and HDR without the GI programs. Leave `drp.gi_path` empty. |
+| `/drp/clustered.render` | Clustered lighting, standalone shadows, AO and HDR without the GI programs. Leave `drp.gi_path` empty. |
 | `/drp/compatibility.render` | Forward lighting for a [compatibility build](docs/COMPATIBILITY.md). |
 
 Use the compiled `.renderc` path when editing `game.project` directly.
@@ -283,16 +285,26 @@ validating these requirements.
 ### Large light sets
 
 Use [`drp.set_clustered_lights()`](docs/API.md#additional-clustered-lights)
-to submit point and spot lights independently of the 64 engine light
+to submit directional, point and spot lights independently of the 64 engine light
 components. The desktop profiles default to 64 lights per cluster. You can
 raise the per-cluster budget to 256 for dense overlapping lights.
+
+For [Forward+ shadows](drp/features/shadows/README.md), set
+`shadows_enabled = 1` under `[drp]` and give each shadowed light a stable
+`id` and `shadow = true`. With Surface GI, these shadows affect direct
+lighting. The bounce calculation keeps its camera-independent shadow maps.
+PCSS primes scene depth by default to skip hidden receivers. Set
+`shadows_depth_prepass = 0` to compare on your device. See the
+[shadow measurements](docs/SHADOW_PROFILING.md#pcss-optimization) for GPU
+timings and moving-camera comparisons.
 
 ### Reuse GTAO depth for clustered lighting
 
 To opt in, set `cluster_depth_mode = compute` in the `[drp]` section of
 `game.project`. This replaces the opaque and masked cluster range draws with
-one compute dispatch when matching GTAO depth is available. The default is
-`raster`. See [cluster depth modes](drp/features/clustered/README.md#tile-depth-ranges)
+one compute dispatch when matching GTAO depth is available. The default `auto`
+uses the full grid with active atlases or supplementary lights requesting
+shadows. It uses raster depth ranges otherwise. Surface GI always uses the full grid. See [cluster depth modes](drp/features/clustered/README.md#tile-depth-ranges)
 for fallback behavior and custom renderer setup.
 
 ## Limitations and validation

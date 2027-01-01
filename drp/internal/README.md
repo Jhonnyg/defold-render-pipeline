@@ -72,6 +72,8 @@ but must not reuse a previous pass's constants, bindings or completion state.
 | `display_target` | `nil` | Optional destination for HDR tone mapping, supplied by AA. |
 | `display_ready` | `nil` | HDR marks the display conversion complete before AA reads it. |
 | `lighting_path` | `"forward"` | A ready lighting feature selects `"clustered"`. |
+| `prime_depth` | unset | Request a depth-only draw on the current scene attachment before shading. The main scene sets `depth_primed` after drawing it. |
+| `clustered_models` | unset | Use clustered shading for conventional opaque models and skinned receivers when supplementary lights or shadow maps are active. |
 | `override_model_material` | `false` | Requests DRP's glTF override for the conventional opaque `model` predicate. Linear output also requires this override. |
 | `constants` | New render constant buffer | Features write their named shader constants. Scene owns `drp_output_settings`. |
 | `textures` | Empty array | Append `{ sampler, target, attachment }` for scene-wide named textures. |

@@ -1,0 +1,154 @@
+local drp = require("drp.drp")
+local config = require("drp.internal.config")
+
+local sun = {
+	id = "sun", type = "directional", direction = vmath.vector3(0.58, -1, 0.62),
+	color = vmath.vector3(1, 0.92, 0.78), intensity = 1.8,
+	shadow = { priority = 10, angular_diameter = 3 },
+}
+local fill = {
+	id = "fill", type = "directional", direction = vmath.vector3(-0.74, -1, -0.4),
+	color = vmath.vector3(0.2, 0.7, 1), intensity = 1.6,
+	shadow = { angular_diameter = 4 },
+}
+local spot = {
+	id = "spot", position = vmath.vector3(4.8, 4, 1.5), direction = vmath.vector3(-5.3, -4, -2.1),
+	color = vmath.vector3(0.16, 0.52, 1), intensity = 7, range = 15,
+	inner_angle = math.rad(45), outer_angle = math.rad(76),
+	shadow = { source_radius = 0.22 },
+}
+local point = {
+	id = "point", position = vmath.vector3(-4.2, 2.7, 0.3),
+	color = vmath.vector3(1, 0.30, 0.08), intensity = 5, range = 10,
+	shadow = { source_radius = 0.24 },
+}
+local setups = { sun = { sun }, spot = { spot }, point = { point }, all = { sun, spot, point },
+	four = { sun, fill, point, spot } }
+-- Ten overlapping points plus the sun fill the High profile's 64 updates.
+setups.stress = { sun }
+for i = 1, 10 do
+	local a = i * 2 * math.pi / 10
+	setups.stress[i + 1] = {
+		id = "ring" .. i, position = vmath.vector3(4 * math.cos(a), 2.1, 3 * math.sin(a)),
+		color = i % 2 == 0 and vmath.vector3(1, .4, .14) or vmath.vector3(.16, .44, 1),
+		intensity = 0.85, range = 9, shadow = { source_radius = 0.18 },
+	}
+end
+-- Keep a second point stationary so a moving spot and all six moving
+-- point faces share an atlas with six cached faces.
+local start_direction, start_position = spot.direction, point.position
+setups.sweep = { sun, spot, point, setups.stress[2] }
+local lights = { [hash("EXAMPLE_L")] = "stress", [hash("EXAMPLE_M")] = "sweep",
+	[hash("EXAMPLE_5")] = "sun", [hash("EXAMPLE_6")] = "spot",
+	[hash("EXAMPLE_7")] = "point", [hash("EXAMPLE_8")] = "all", [hash("EXAMPLE_9")] = "four" }
+local filters = { [hash("EXAMPLE_1")] = "hard", [hash("EXAMPLE_2")] = "pcf",
+	[hash("EXAMPLE_3")] = "pcss", [hash("EXAMPLE_4")] = "pcss_high" }
+
+local function control(id, value)
+	local command = value == nil and "reset_control" or "set_control"
+	msg.post("@render:", "drp_debug_command", { command = command, id = id, value = value })
+end
+
+local function select_lights(self, name)
+	if not setups[name] then name = "all" end
+	-- Fit both sets of cascades in the same 2048² directional atlas.
+	local dual = name == "four"
+	if dual ~= self.dual then
+		control("shadows.max_shadowed_directional_lights", dual and 2 or nil)
+		control("shadows.directional_tile_size", dual and 512 or nil)
+		self.dual = dual
+	end
+	if name ~= "sweep" then
+		spot.direction, point.position = start_direction, start_position
+	end
+	self.setup = name
+	for _, light in ipairs(setups[name]) do light.shadow.cache = self.cache end
+	assert(drp.set_clustered_lights(setups[name]))
+	msg.post("#hud", "lights", { name = name })
+end
+
+local next_path = { still = "pan", pan = "dolly", dolly = "orbit", orbit = "still" }
+
+local function set_path(self, path)
+	self.path, self.elapsed = path, 0
+	go.set_position(self.camera_position)
+	go.set_rotation(self.camera_rotation)
+	msg.post("#hud", "camera", { path = path, cache = self.cache })
+end
+
+function init(self)
+	msg.post(".", "acquire_input_focus")
+	control("gtao.enabled", config.boolean("shadow_demo.ao", false))
+	self.contacts = tonumber(config.string("drp.shadows_contact_lights", "0")) or 0
+	msg.post("#hud", "contacts", { count = self.contacts })
+	self.dual = false
+	self.cache = config.boolean("shadow_demo.cache", true)
+	self.camera_position, self.camera_rotation = go.get_position(), go.get_rotation()
+	set_path(self, config.string("shadow_demo.camera", "still"))
+	select_lights(self, config.string("shadow_demo.light", "all"))
+	self.center = go.get_position("/moving")
+	self.time = 0
+	self.moving = config.boolean("shadow_demo.motion", false)
+end
+
+function update(self, dt)
+	self.elapsed = self.elapsed + dt
+	local phase = math.sin(self.elapsed * 0.6)
+	if self.path == "pan" then
+		go.set_position(self.camera_position + vmath.vector3(phase, 0, 0))
+	elseif self.path == "dolly" then
+		-- Cross a cascade blend on the floor and return to the original view.
+		go.set_position(self.camera_position + vmath.vector3(0, 0, 2.5 * phase))
+	elseif self.path == "orbit" then
+		local yaw = vmath.quat_rotation_y(0.35 * phase)
+		go.set_position(vmath.rotate(yaw, self.camera_position))
+		go.set_rotation(yaw * self.camera_rotation)
+	end
+	if self.setup == "sweep" then
+		local t = self.elapsed * 1.4
+		spot.direction = start_direction + vmath.vector3(2 * math.sin(t), 0, 2 * math.sin(2 * t))
+		point.position = start_position + vmath.vector3(1.8 * math.sin(t), 0, 2 * (1 - math.cos(t)))
+		-- Moving lights update their own views. Leave static casters cached.
+		assert(drp.set_clustered_lights(setups.sweep))
+	end
+	if self.moving then
+		if self.cache then drp.invalidate_shadows() end
+		self.time = self.time + dt
+		go.set_position(self.center + vmath.vector3(0.9 * math.sin(self.time), 0.6 * math.sin(self.time * 2), 0), "/moving")
+	end
+end
+
+function on_input(self, id, action)
+	if not action.pressed then return end
+	if lights[id] then
+		select_lights(self, lights[id])
+	elseif filters[id] then
+		control("shadows.quality", filters[id])
+		control("shadows.enabled", true)
+	elseif id == hash("EXAMPLE_0") then
+		control("shadows.enabled", false)
+	elseif id == hash("EXAMPLE_SPACE") then
+		self.moving = not self.moving
+	elseif id == hash("EXAMPLE_C") then
+		set_path(self, next_path[self.path] or "still")
+	elseif id == hash("EXAMPLE_T") then
+		self.contacts = self.contacts == 0 and 1 or (self.contacts == 1 and 3 or 0)
+		control("shadows.contact_lights", self.contacts)
+		msg.post("#hud", "contacts", { count = self.contacts })
+	elseif id == hash("EXAMPLE_K") then
+		self.cache = not self.cache
+		select_lights(self, self.setup)
+		msg.post("#hud", "camera", { path = self.path, cache = self.cache })
+	elseif id == hash("EXAMPLE_R") then
+		set_path(self, "still")
+		drp.invalidate_shadows()
+		self.moving, self.time = false, 0
+		go.set_position(self.center, "/moving")
+	elseif id == hash("EXAMPLE_H") then
+		msg.post("#hud", "toggle")
+	end
+end
+
+function final(self)
+	drp.set_clustered_lights({})
+end

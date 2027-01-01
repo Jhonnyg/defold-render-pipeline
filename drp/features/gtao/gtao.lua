@@ -274,6 +274,7 @@ function M.render_before_scene(context, _, frame)
 	render.disable_texture("drp_gtao_raw")
 	render.disable_texture("drp_scene_depth")
 	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	frame["ao.filtered"] = state.filtered_target
 	state.produced = true
 	state.produced_frame = context.frame
 	state.produced_camera = context.camera.component
@@ -291,11 +292,12 @@ function M.configure_scene(context, pass)
 	end
 
 	pass.constants.drp_ao_settings = vmath.vector4(1, 1 / state.width, 1 / state.height, 0)
-	pass.textures[#pass.textures + 1] = {
+	pass.ao_binding = {
 		sampler = "drp_ao_texture",
 		target = state.filtered_target,
 		attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
+	pass.textures[#pass.textures + 1] = pass.ao_binding
 	pass.override_model_material = true
 end
 

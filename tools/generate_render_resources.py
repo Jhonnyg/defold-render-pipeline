@@ -34,6 +34,39 @@ def variants():
             if family != "opaque":
                 yield GI / f"probe_{family}.material", material
         yield from probe_variants(material, family)
+        yield from shadow_variants(material, family, opaque)
+
+    volume = (GI / "volume_model.material").read_text().replace("volume_model", "volume_shadowed_model")
+    volume = volume.replace("volume_shadowed_model.vp", "volume_model.vp")
+    yield GI / "volume_shadowed_model.material", shadow_material(volume, opaque, True)
+
+
+def shadow_material(material, opaque, add_grid):
+    if add_grid:
+        material += "".join(line for line in opaque.splitlines(keepends=True)
+                            if line.startswith('fragment_constants { name: "cluster_'))
+    receiver = (DRP / "features/shadows/receiver_opaque.material").read_text()
+    material += "".join(line for line in receiver.splitlines(keepends=True)
+                        if line.startswith('samplers { name: "drp_shadow_'))
+    return material.replace('fragment_program: "/drp/features/gi/', 'fragment_program: "/drp/features/gi/shadowed_')
+
+
+def shadow_variants(material, family, opaque):
+    # Keep GI-only shaders small. Mixed scenes use the full ownership gather
+    # for each layout to avoid multiplying the half-rate specializations.
+    for variant in ("probe", "diffuse", "hybrid", "atlas", "rough", "half_probe"):
+        stem = f"shadowed_{variant}_{family}"
+        base = probe_material(material, family, variant).replace("drp_gi_", "drp_gi_shadowed_")
+        yield GI / f"{stem}.material", shadow_material(base, opaque, family in ("model", "skinned"))
+        if family != "skinned":
+            source = "probe_mask.fp" if family == "mask" else "probe_opaque.fp"
+            shader = probe_shader(source, variant)
+            defines = "#define DRP_SHADOWS\n"
+            if family == "model":
+                defines += "#define GI_MODEL\n"
+            shader = shader.replace("#define DRP_SURFACE_GI", defines + "#define DRP_SURFACE_GI")
+            lighting = '#include "/drp/shaders/clustered_pbr.glsl"'
+            yield GI / f"{stem}.fp", shader.replace(lighting, lighting + '\n#include "/drp/shaders/shadows.glsl"')
 
 
 def probe_variants(material, family):

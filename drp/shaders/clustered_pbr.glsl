@@ -8,6 +8,10 @@
 
 #include "/drp/shaders/cluster_lights.glsl"
 #define DRP_HAS_CLUSTERED_LIGHTS 1
+#ifdef DRP_SHADOWS
+uint drp_shadow_header(uint id);
+float drp_shadow_visibility(uint header, PBRSurface surface);
+#endif
 
 // Returns true for directional lights so custom shaders can apply sun shadows.
 bool drp_sample_cluster_light(uint id, vec3 position, mat4 view_matrix,
@@ -19,6 +23,12 @@ bool drp_sample_cluster_light(uint id, vec3 position, mat4 view_matrix,
         return int(lights[id].params.x) == LIGHT_DIRECTIONAL;
     }
     DrpLocalLight lamp = drp_read_light(id);
+    if (lamp.direction_angle.w < 0.0)
+    {
+        direction = -world_to_view_dir(lamp.direction_angle.xyz, view_matrix);
+        radiance = lamp.radiance_inner.rgb;
+        return true;
+    }
     vec3 delta = world_to_view_point(lamp.position_range.xyz, view_matrix) - position;
     float attenuation = clamp(1.0 - length(delta) / max(LIGHT_EPSILON, lamp.position_range.w), 0.0, 1.0);
     attenuation *= attenuation;
@@ -47,11 +57,24 @@ PBRLightContribution drp_evaluate_clustered_lighting(MaterialInfo material, PBRS
         uint light_index = cluster_light_indices[entry.x + index];
         PBRLightSample light;
         drp_sample_cluster_light(light_index, surface.position, var_view, light.direction, light.radiance);
+#ifdef DRP_SHADOWS
+        if (dot(surface.normal, light.direction) <= 0.0 || !any(greaterThan(light.radiance, vec3(0.0))))
+            continue;
+        uint header = drp_shadow_header(light_index);
+        if (header != 0u)
+            light.radiance *= drp_shadow_visibility(header, surface);
+#endif
 #ifdef DRP_SURFACE_GI
-        if (int(light_index) == spot)
-            light.radiance *= gi_spot_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, spot);
-        if (int(light_index) == sun)
-            light.radiance *= gi_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, sun);
+        // Only fall back to world maps when this light has no atlas entry.
+#ifdef DRP_SHADOWS
+        if (header == 0u)
+#endif
+        {
+            if (int(light_index) == spot)
+                light.radiance *= gi_spot_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, spot);
+            if (int(light_index) == sun)
+                light.radiance *= gi_visibility(var_world.xyz, transpose(mat3(var_view))*var_normal, sun);
+        }
 #endif
         pbr_add_light_contribution(total, pbr_evaluate_light(material, surface, light));
     }

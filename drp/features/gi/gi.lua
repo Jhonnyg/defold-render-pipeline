@@ -2,6 +2,7 @@
 -- transfer solve and the direct lighting of the visible scene.
 local config = require("drp.internal.config")
 local native = require("drp.internal.native")
+local depth = require("drp.features.shadows.depth")
 local volume = require("drp.features.gi.volume")
 local reader = require("drp.features.gi.package")
 local hybrid = require("drp.features.gi.hybrid")
@@ -25,23 +26,10 @@ function M.finalize()
 	atlas.release()
 	hybrid.release()
 	if state.data then reader.release(state.data) end
-	if state.sun then render.delete_render_target(state.sun) end
-	if state.spot then render.delete_render_target(state.spot) end
+	local world = state.world
+	if world and world.sun then render.delete_render_target(world.sun) end
+	if world and world.spot then render.delete_render_target(world.spot) end
 	state = {}
-end
-
-local function shadow_target(name, size)
-	return assert(render.render_target(name, {
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = {
-			format = graphics.TEXTURE_FORMAT_R32F, width = size, height = size,
-			min_filter = graphics.TEXTURE_FILTER_NEAREST, mag_filter = graphics.TEXTURE_FILTER_NEAREST,
-			u_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE, v_wrap = graphics.TEXTURE_WRAP_CLAMP_TO_EDGE,
-			flags = render.TEXTURE_BIT,
-		},
-		[graphics.BUFFER_TYPE_DEPTH_BIT] = {
-			format = graphics.TEXTURE_FORMAT_DEPTH, width = size, height = size,
-		},
-	}), "cannot create " .. name)
 end
 
 -- Draw commands keep their constants until execution. Give each projection its own buffer.
@@ -124,12 +112,10 @@ local function load(context, path)
 	end
 	state.updates = updates.new(state.cache and "always" or config.string("drp.gi_probe_updates", "always"))
 	state.use_atlas = config.boolean("drp.gi_probe_atlas", true)
-	state.sun = shadow_target("drp_gi_sun", SUN_SIZE)
-	state.spot = shadow_target("drp_gi_spot", SPOT_SIZE)
-	state.opaque = render.predicate({ "drp_cluster_opaque" })
-	state.moving = render.predicate({ "drp_cluster_moving" })
-	state.mask = render.predicate({ "drp_cluster_mask" })
-	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
+	state.world = { textures = texture_count }
+	state.world.sun = depth.target("drp_gi_sun", SUN_SIZE)
+	state.world.spot = depth.target("drp_gi_spot", SPOT_SIZE)
+	state.depth = depth.new("drp_gi_depth_")
 	state.count, state.emitter_limit = 0, 0
 	state.poses, state.support, state.emission = {}, {}, {}
 	for i = 1, MAX_PROXIES do
@@ -137,15 +123,10 @@ local function load(context, path)
 		state.support[i] = vmath.vector4()
 		state.emission[i] = NO_EMISSION
 	end
-	state.model = render.predicate({ "model" })
 	state.identity = vmath.matrix4()
 	local projection = vmath.matrix4()
 	projection.m00, projection.m11, projection.m22 = data.shadow_scale, data.shadow_scale, data.shadow_scale
 	state.shadow_projection = projection
-	state.clear = {
-		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(1),
-		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
-	}
 	state.emission_clear = {
 		[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0, 0, 0, 1),
 		[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,
@@ -309,39 +290,25 @@ function M.begin_frame(context)
 	end
 end
 
-local function draw_shadow(target, size, options)
-	render.set_render_target(target)
+-- Transfer patches and probes can sit outside the camera cascades. Keep
+-- their fixed world projections independent of camera motion and view budgets.
+local function draw_world(target, size, options)
+	depth.begin(state.depth, target)
 	render.set_viewport(0, 0, size, size)
-	render.set_color_mask(true, true, true, true)
-	render.set_depth_mask(true)
-	render.enable_state(graphics.STATE_DEPTH_TEST)
-	render.set_depth_func(graphics.COMPARE_FUNC_LEQUAL)
-	render.disable_state(graphics.STATE_STENCIL_TEST)
-	render.disable_state(graphics.STATE_BLEND)
-	render.disable_state(graphics.STATE_CULL_FACE)
-	render.clear(state.clear)
-	render.enable_material("drp_gi_depth_opaque")
-	render.draw(state.opaque, options)
-	render.draw(state.model, options)
-	render.draw(state.moving, options)
-	render.enable_material("drp_gi_depth_mask")
-	render.draw(state.mask, options)
-	render.enable_material("drp_gi_depth_skinned")
-	render.draw(state.skinned, options)
-	render.disable_material()
-	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	render.set_view(state.identity)
+	render.set_projection(state.shadow_projection)
+	depth.draw(state.depth, options)
 end
 
-function M.render_before_scene()
+function M.render_before_scene(_, _, frame)
 	if not state.ready then return end
 	for slot, handle in pairs(state.data.buffers) do
 		native.bind_storage_buffer(handle, 2, slot)
 	end
-	render.set_camera()
-	render.set_view(state.identity)
-	render.set_projection(state.shadow_projection)
-	draw_shadow(state.sun, SUN_SIZE, state.sun_options)
-	draw_shadow(state.spot, SPOT_SIZE, state.spot_options)
+	draw_world(state.world.sun, SUN_SIZE, state.sun_options)
+	draw_world(state.world.spot, SPOT_SIZE, state.spot_options)
+	render.set_render_target(render.RENDER_TARGET_DEFAULT)
+	frame["shadow.world"] = state.world
 end
 
 local function emission_view(context)
@@ -364,9 +331,9 @@ local function dispatch(id, x, y, constants)
 	render.dispatch_compute(x, y or 1, 1, { constants = constants or state.compute })
 end
 
-local function dispatch_lit(id, x, y)
-	render.enable_texture("gi_shadow", state.sun, graphics.BUFFER_TYPE_COLOR0_BIT)
-	render.enable_texture("gi_spot_shadow", state.spot, graphics.BUFFER_TYPE_COLOR0_BIT)
+local function dispatch_lit(world, id, x, y)
+	render.enable_texture("gi_shadow", world.sun, graphics.BUFFER_TYPE_COLOR0_BIT)
+	render.enable_texture("gi_spot_shadow", world.spot, graphics.BUFFER_TYPE_COLOR0_BIT)
 	dispatch(id, x, y)
 	render.disable_texture("gi_spot_shadow")
 	render.disable_texture("gi_shadow")
@@ -406,7 +373,7 @@ local function denoise(data, isolate)
 	dispatch("denoise", groups, 1, state.resolve)
 end
 
-local function solve(data, filter, pass, isolate, refresh)
+local function solve(data, world, filter, pass, isolate, refresh)
 	-- The diagnostic follows the normal transfer path, with just the
 	-- emissive sources active and the three fixed light groups muted.
 	state.compute.gi_refresh = vmath.vector4(refresh and 1 or 0, 0, 0, 0)
@@ -417,7 +384,7 @@ local function solve(data, filter, pass, isolate, refresh)
 	state.compute.gi_poses = state.poses
 	state.compute.gi_emission = state.emission
 	if data.sites then volume.configure(state, pass) end
-	dispatch_lit(data.directional and "volume_sources" or "sources", math.ceil(data.n / 128))
+	dispatch_lit(world, data.directional and "volume_sources" or "sources", math.ceil(data.n / 128))
 	-- Relight the probe atlas once, using the final outgoing surface radiance.
 	for step = 0, state.bounces - 1 do
 		local params = state.iterations[step]
@@ -453,7 +420,7 @@ local function solve(data, filter, pass, isolate, refresh)
 		-- Compact reachable, lit patches once for all six directions of every proxy.
 		state.compute.gi_support = state.support
 		dispatch("compact", math.ceil(data.n / 128))
-		dispatch_lit("actors", state.count, 6)
+		dispatch_lit(world, "actors", state.count, 6)
 		if pass.cluster_mask_bytes then
 			local grid = pass.constants.cluster_grid
 			state.compute.gi_proxy_grid = vmath.vector4(grid.x, grid.y, grid.z, state.count)
@@ -475,8 +442,9 @@ local VIEW_MODES = {
 	["gi.specular"] = 4, ["gi.emission"] = 5, ["gi.emitters"] = 6, ["gi.prebound"] = 7,
 }
 
-function M.prepare_scene(context, pass)
-	if not state.ready or pass.lighting_path ~= "clustered" then return end
+function M.prepare_scene(context, pass, frame)
+	local world = frame["shadow.world"]
+	if not world or pass.lighting_path ~= "clustered" then return end
 	local data = state.data
 	local view = context.debug and context.debug.view
 	local mode = VIEW_MODES[view] or 0
@@ -517,7 +485,7 @@ function M.prepare_scene(context, pass)
 		dispatch("update", 1)
 	end
 	pass.gi_proxy_view = context.camera.view
-	solve(data, filter, pass, isolate, refresh)
+	solve(data, world, filter, pass, isolate, refresh)
 	pass.gi_filtered = filter
 	pass.gi_diffuse_only = not state.specular
 	if state.atlas and relight then
@@ -530,12 +498,12 @@ function M.prepare_scene(context, pass)
 		pass.constants.gi_depth_options = vmath.vector4(data.probe_depth and 3 or 0, 0, 0, 0)
 		-- A valid texture must be bound even when the branch is disabled.
 		pass.textures[#pass.textures + 1] = {
-			sampler = "gi_atlas", target = state.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
+			sampler = "gi_atlas", target = world.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 		}
 	end
 	pass.constants.gi_lookup = vmath.vector4(state.lookup_tag, data.rows, state.adaptive and 1 or 0, state.count)
 	local reflect = state.reflection and not isolate
-	if pass.gi_rough then
+	if pass.gi_rough and not pass.shadows then
 		if state.count == 0 or (not reflect and not state.blocking) then
 			pass.gi_receiver_effect = "local"
 		elseif not reflect then
@@ -548,10 +516,10 @@ function M.prepare_scene(context, pass)
 		state.blocking and 1 or 0, state.emitter_limit)
 	pass.constants.gi_settings = vmath.vector4(strength, mode, 1, filter and 1 or 0)
 	pass.textures[#pass.textures + 1] = {
-		sampler = "gi_shadow", target = state.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
+		sampler = "gi_shadow", target = world.sun, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
 	pass.textures[#pass.textures + 1] = {
-		sampler = "gi_spot_shadow", target = state.spot, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
+		sampler = "gi_spot_shadow", target = world.spot, attachment = graphics.BUFFER_TYPE_COLOR0_BIT,
 	}
 	for slot = 6, 8, 2 do
 		pass.storage_buffers[#pass.storage_buffers + 1] = { handle = data.buffers[slot], set = 2, binding = slot }
@@ -597,7 +565,7 @@ function M.get_diagnostics()
 	elseif not data.probes then method = "No probes baked" end
 	-- Count resident payloads once, including retained storage when a view
 	-- bypasses shading. Depth attachments are estimated at 32 bits per pixel.
-	local shadows = (state.sun and 8*SUN_SIZE^2 or 0) + (state.spot and 8*SPOT_SIZE^2 or 0)
+	local shadows = state.world and 8 * (SUN_SIZE^2 + SPOT_SIZE^2) or 0
 	local mask = state.pass and state.pass.cluster_mask_bytes or 0
 	local ssr, probes, faces = hybrid.target_bytes(false), hybrid.target_bytes(true), atlas.bytes()
 	-- The shared proxy mask is already counted by clustered lighting.
@@ -649,10 +617,10 @@ end
 
 function M.build(graph)
 	graph:hook("begin_frame")
-	graph:hook("render_before_scene", { writes = { "gi.indirect" } })
-	graph:hook("configure_scene", { reads = { "gi.indirect" }, writes = { "gi.proxies" },
+	graph:hook("render_before_scene", { writes = { "shadow.world" } })
+	graph:hook("configure_scene", { reads = { "shadow.world" }, writes = { "gi.proxies" },
 		optional = { "scene.target", "scene.projection" } })
-	graph:hook("prepare_scene", { reads = { "gi.proxies" }, optional = { "scene.lighting" },
+	graph:hook("prepare_scene", { reads = { "gi.proxies", "shadow.world" }, optional = { "scene.lighting" },
 		writes = { "scene.gi" } })
 end
 

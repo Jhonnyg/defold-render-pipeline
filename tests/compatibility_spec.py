@@ -36,12 +36,20 @@ class RendererVariants(unittest.TestCase):
             return dict(entries)
 
         full, surface, clustered = (programs(name) for name in ("drp", "surface_gi", "clustered"))
-        volumes = {"drp_gi_volume", "drp_gi_volume_sources", "drp_gi_volume_model"}
+        volumes = {"drp_gi_volume", "drp_gi_volume_sources", "drp_gi_volume_model", "drp_gi_volume_shadowed_model"}
         self.assertTrue(volumes.issubset(full))
         self.assertEqual(surface, {k: v for k, v in full.items() if k not in volumes})
         self.assertEqual(clustered, {k: v for k, v in surface.items() if "/features/gi/" not in v})
         self.assertIn("drp_cluster_assign", clustered)
+        for name in ("clustered_skinned", "cluster_depth_skinned"):
+            path = clustered[f"drp_{name}"]
+            self.assertEqual(path, f"/drp/materials/{name}.material")
+            material = (ROOT / path.lstrip("/")).read_text()
+            self.assertIn('vertex_program: "/builtins/materials/gltf_skinned.vp"', material)
+            self.assertIn('name: "pose_matrix_cache"', material)
+        self.assertEqual(clustered["drp_shadow_contacts"], "/drp/features/shadows/contacts.material")
         for renderer in (full, surface, clustered, programs("compatibility")):
+            self.assertEqual(renderer["drp_gtao_depth_skinned"], "/drp/features/gtao/depth_skinned.material")
             for stage in ("tiles", "neighbor", "gather"):
                 name = "drp_motion_blur_" + stage
                 self.assertEqual(renderer[name], f"/drp/features/motion_blur/{stage}.material")
@@ -76,6 +84,12 @@ class RendererVariants(unittest.TestCase):
                 self.assertEqual('name: "gi_atlas"' in material, variant != "diffuse")
                 self.assertNotIn('name: "gi_hits"', material)
                 self.assertNotIn('name: "gi_source"', material)
+                mixed = (ROOT / surface[f"drp_gi_shadowed_{variant}_{family}"].lstrip("/")).read_text()
+                self.assertIn(f'/gi/shadowed_{variant}_{fragment}.fp"', mixed)
+                for binding in ("cluster_grid", "cluster_debug", "drp_shadow_local", "drp_shadow_directional",
+                                "drp_ao_projection", "drp_ao_texture"):
+                    self.assertIn(f'name: "{binding}"', mixed)
+                self.assertNotIn('name: "drp_shadow_local"', material)
 
 
 class CompatibilityExport(unittest.TestCase):

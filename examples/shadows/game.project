@@ -1,0 +1,46 @@
+[project]
+title = DRP Shadows
+
+[bootstrap]
+main_collection = /shadows.collectionc
+render = /drp/clustered.renderc
+
+[display]
+width = 960
+height = 540
+high_dpi = 0
+samples = 0
+
+[graphics]
+opengl_version_hint = 43
+
+[shader]
+exclude_gles_sm100 = 1
+
+[light]
+max_count = 64
+
+[input]
+game_binding = /input/game.input_bindingc
+
+[script]
+shared_state = 1
+
+[drp]
+default_profile = high
+shadows_enabled = 1
+shadows_quality = pcss
+shadows_contact_lights = 1
+shadows_distance = 25
+
+[drp_debug]
+start_feature = shadows
+start_hidden = 1
+
+[shadow_demo]
+light = all
+motion = 0
+camera = still
+cache = 1
+ao = 0
+hide_hud = 0

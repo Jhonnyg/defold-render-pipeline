@@ -1,5 +1,6 @@
 -- Opaque/masked view-space depth. This unjittered R32F prepass is distinct
 -- from the scene's device depth attachment, which can include TAA jitter.
+local scene = require("drp.internal.scene")
 local M = {}
 local state = {}
 
@@ -54,15 +55,7 @@ local function render_depth(camera)
 	render.set_color_mask(true, true, true, true)
 	render.clear(state.clear)
 
-	-- The glTF coverage test preserves alpha cutoff and double-sided materials.
-	-- Transparent surfaces do not belong in a single-layer depth representation.
-	render.enable_material("drp_gtao_depth_opaque")
-	render.draw(state.opaque, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.draw(state.moving, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.draw(state.model, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.enable_material("drp_gtao_depth_mask")
-	render.draw(state.mask, { sort_order = render.SORT_FRONT_TO_BACK })
-	render.disable_material()
+	scene.draw_depth()
 end
 
 local function execute(context, _, frame)
@@ -88,10 +81,6 @@ local function execute(context, _, frame)
 		if state.failure and not context.transition then frame.depth_error = state.failure return end
 		state.depth_target, state.failure = create_target("drp_gtao_depth", width, height, graphics.TEXTURE_FORMAT_R32F)
 		if not state.depth_target then frame.depth_error = state.failure return end
-		state.opaque = render.predicate({ "drp_cluster_opaque" })
-		state.moving = render.predicate({ "drp_cluster_moving" })
-		state.mask = render.predicate({ "drp_cluster_mask" })
-		state.model = render.predicate({ "model" })
 		state.clear = {
 			[graphics.BUFFER_TYPE_COLOR0_BIT] = vmath.vector4(0),
 			[graphics.BUFFER_TYPE_DEPTH_BIT] = 1,

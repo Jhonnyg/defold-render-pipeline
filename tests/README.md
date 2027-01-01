@@ -17,7 +17,24 @@ c++ -std=c++11 -O2 tests/hdr_math_spec.cpp -o /tmp/drp-hdr-math-spec
 /tmp/drp-hdr-math-spec
 c++ -std=c++11 -O2 tests/taa_math_spec.cpp -o /tmp/drp-taa-math-spec
 /tmp/drp-taa-math-spec
+c++ -std=c++11 -O2 tests/shadow_math_spec.cpp -o /tmp/drp-shadow-math-spec
+/tmp/drp-shadow-math-spec
 ```
+
+The shadow suites cover complete point-light allocations, cascade fitting,
+cache invalidation, point filter budgets, cube-face overlap, contact ray
+steps, shared depth and AO fallback, GPU buffer offsets and filter math.
+The clustered suite checks PCSS depth priming with and without contact
+shadows, write masks, skinned and masked geometry and the Surface GI bypass.
+For a visual check, open [Shadows](../examples/shadows/README.md), press
+**5** and compare **2** with **3**. The raised sphere should have a wider
+penumbra under PCSS. Press **8** and **Space** to check all three lights
+on a moving caster. Press **7** for point PCSS, **T** to compare contact
+budgets and **L** for the 64-view stress case. Inspect the directional,
+local and contact views under **F1**. Press **R**, then **M** to exercise
+a partially cached local atlas with two moving lights. See the [Sponza
+checks](../docs/SHADOW_PROFILING.md#sponza) for animated characters and
+alpha-tested foliage.
 
 `motion_blur_spec.lua` checks camera-only blur with AA excluded, the shared
 model pass, optional transparent draw, TAA jitter, camera cuts, control changes, sampler and depth limits,

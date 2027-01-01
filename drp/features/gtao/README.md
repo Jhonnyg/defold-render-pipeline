@@ -71,7 +71,7 @@ sample count while retaining half resolution. Radius projection is limited to
 ## Passes and resources
 
 1. Snapshot the last enabled camera once for depth reconstruction and shading.
-2. Render opaque and alpha-masked surfaces into full-resolution R32F linear
+2. Render opaque, skinned and alpha-masked surfaces into full-resolution R32F linear
    depth (`-view_position.z`). A separate hardware depth attachment selects the
    nearest surface. Zero marks background. Coverage and sidedness use the same
    built-in glTF sampling helper as the color pass.
@@ -100,7 +100,10 @@ changes and released when disabled or finalized.
 The pipeline schedules GTAO through the [shared scene stages](../../internal/README.md).
 `begin_frame` prepares targets and submits both fullscreen entries.
 The graph supplies linear depth to `render_before_scene`, which produces
-raw and filtered visibility.
+raw and filtered visibility. Custom renderers should register
+`drp_gtao_depth_skinned` alongside the opaque and mask depth programs.
+The [contact shadow pass](../shadows/README.md#screen-space-contact-shadows)
+can reuse the same depth and copy filtered AO into its red channel.
 `configure_scene` contributes the projection and visibility constants, the named
 `drp_ao_texture` binding, and a request for the conventional model material
 override. Disabled or unavailable frames supply neutral visibility constants

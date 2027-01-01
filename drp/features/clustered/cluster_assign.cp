@@ -145,7 +145,7 @@ Light candidate_light(uint id)
     l.color = vec4(local_light.radiance_inner.xyz, 1.0);
     l.direction_range = vec4(local_light.direction_angle.xyz, local_light.position_range.w);
     float angle = local_light.direction_angle.w;
-    l.params = vec4(angle > 0.0 ? 2.0 : 1.0, 1.0, 0.0, 2.0 * angle);
+    l.params = vec4(angle < 0.0 ? 0.0 : (angle > 0.0 ? 2.0 : 1.0), 1.0, 0.0, 2.0 * angle);
     return l;
 }
 
@@ -225,7 +225,8 @@ void main()
         uint start = atomicAdd(cluster_counters[0], stored);
         uint capacity = uint(cluster_limits.y);
         count = start < capacity ? min(stored, capacity - start) : 0u;
-        offset = start + uint(cluster_limits.z) * DRP_LIGHT_WORDS;
+        // Shadow metadata follows the light records and precedes this frame's lists.
+        offset = start + uint(cluster_limits.z) * DRP_LIGHT_WORDS + uint(cluster_z_params.w);
         uint dropped = candidates - count;
         cluster_metadata[cell] = uvec2(offset, count);
         cluster_overflow[cell] = dropped;

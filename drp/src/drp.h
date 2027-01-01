@@ -12,6 +12,13 @@
 
 #include <stdint.h>
 
+// Supplementary DRP lights work independently of the optional component API.
+#if defined(__has_include)
+#if __has_include(<dmsdk/gamesys/components/comp_light.h>)
+#define DRP_HAS_LIGHT_SDK 1
+#endif
+#endif
+
 struct lua_State;
 
 /**
@@ -84,6 +91,22 @@ namespace dmDRP
 {
     struct FullscreenMaterial;
 
+#ifdef DRP_HAS_LIGHT_SDK
+    // Keep a versioned handle. The component owns the light and its buffer index can change each frame.
+    struct ShadowLight
+    {
+        uint32_t                 m_Id;
+        dmRender::HLightInstance m_Light;
+        float                    m_Priority;
+        float                    m_Bias;
+        float                    m_NormalBias;
+        float                    m_SourceRadius;
+        float                    m_AngularDiameter;
+        bool                     m_Enabled;
+        bool                     m_Cache;
+    };
+#endif
+
     enum
     {
         NATIVE_API_VERSION   = 1,  ///< Lua API_VERSION and capabilities.native_bridge_version.
@@ -125,6 +148,11 @@ namespace dmDRP
         dmGraphics::HVertexBuffer    m_FullscreenVertexBuffer; ///< Shared owned fullscreen triangle.
         dmGraphics::HVertexDeclaration m_FullscreenVertexDeclaration; ///< Owned position/texcoord0 layout.
         dmArray<FullscreenMaterial*> m_FullscreenMaterials;   ///< Owned stable records and retained material references.
+#ifdef DRP_HAS_LIGHT_SDK
+        dmArray<ShadowLight>         m_ShadowLights;          ///< Removed by companion script final().
+        uint32_t                     m_NextShadowLightId;     ///< Never reused during this application.
+        uint32_t                     m_ShadowSceneRevision;   ///< Geometry invalidation shared across Lua worlds.
+#endif
         bool                         m_FullscreenFinalized;   ///< Prevents recreation during scene/script teardown.
 
         DRPContext()
@@ -135,6 +163,10 @@ namespace dmDRP
         , m_ResourceFactory(0)
         , m_FullscreenVertexBuffer(0)
         , m_FullscreenVertexDeclaration(0)
+#ifdef DRP_HAS_LIGHT_SDK
+        , m_NextShadowLightId(1)
+        , m_ShadowSceneRevision(1)
+#endif
         , m_FullscreenFinalized(false)
         {
         }
@@ -164,6 +196,14 @@ namespace dmDRP
      * is preserved; no GPU resources are created or SSBO support checks made.
      */
     void InitializeScript(lua_State* L, DRPContext* context);
+
+    /** Borrow this Lua state's DRP context or raise a Lua error after detachment. */
+    DRPContext* CheckContext(lua_State* L);
+
+#ifdef DRP_HAS_LIGHT_SDK
+    /** Add light registration and snapshot methods to the drp_native table on the stack. */
+    void InitializeShadowScript(lua_State* L);
+#endif
 
     /**
      * Remove this Lua state's borrowed context without deleting native state.

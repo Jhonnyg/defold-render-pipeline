@@ -249,8 +249,9 @@ end
 
 -- Grow only when needed. The GPU writes compact indices after the active
 -- records, so clearing or shortening the list requires no buffer resize.
-local function sync_lights(context)
+local function sync_lights(context, shadows)
 	local data = local_lights.data
+	if shadows then data = data .. shadows.metadata end
 	if state.uploaded_lights == data then return true end
 	local size = state.buffer_sizes.cluster_light_indices
 	local required = state.index_capacity * 4 + #data
@@ -318,7 +319,7 @@ local function update_projection(projection, near_z, far_z)
 	end
 end
 
-local function make_constants(context, common, view, projection, near_z, far_z)
+local function make_constants(context, common, view, projection, near_z, far_z, shadows, contacts)
 	common.cluster_projection = projection
 	common.cluster_grid = vmath.vector4(
 		state.grid_x,
@@ -340,7 +341,9 @@ local function make_constants(context, common, view, projection, near_z, far_z)
 	-- Returning to the scene restores any explicitly configured heatmap.
 	local debug_enabled = debug_view == "clustered.occupancy"
 		or (not explicit_debug_view and lighting.cluster_debug ~= false)
-	common.cluster_debug = vmath.vector4(debug_enabled and 1 or 0, 0, 0, 0)
+	-- y points to the first metadata word (+1 so zero explicitly disables lookup).
+	common.cluster_debug = vmath.vector4(debug_enabled and 1 or 0, shadows and (#local_lights.data / 4 + 1) or 0,
+		debug_view == "shadows.cascades" and 1 or 0, contacts and contacts.count or 0)
 
 	local build = render.constant_buffer()
 	build.inverse_projection = vmath.inv(projection)
@@ -351,7 +354,7 @@ local function make_constants(context, common, view, projection, near_z, far_z)
 	local assign = render.constant_buffer()
 	assign.view_matrix = view
 	assign.cluster_grid = common.cluster_grid
-	assign.cluster_z_params = common.cluster_z_params
+	assign.cluster_z_params = vmath.vector4(near_z, far_z, 0, shadows and #shadows.metadata / 4 or 0)
 	assign.cluster_limits = vmath.vector4(
 		state.max_lights_per_cluster,
 		state.index_capacity,
@@ -403,7 +406,7 @@ local function reduce_depth(target, constants)
 	render.set_compute()
 end
 
-local function render_depth_ranges(constants, transparent_only, frustum)
+local function render_depth_ranges(constants, transparent_only, frustum, models)
 	-- The linear depth buffer covers opaque and alpha-tested surfaces only.
 	-- Transparent layers still expand the range using the original atomics.
 	bind_cluster_buffers()
@@ -418,6 +421,11 @@ local function render_depth_ranges(constants, transparent_only, frustum)
 		local opaque = { frustum = frustum, constants = constants, sort_order = render.SORT_FRONT_TO_BACK }
 		render.draw(state.opaque, opaque)
 		render.draw(state.moving, opaque)
+		if models then
+			render.draw(state.model, opaque)
+			render.enable_material("drp_cluster_depth_skinned")
+			render.draw(state.skinned, opaque)
+		end
 		render.disable_material()
 
 		render.enable_material("drp_cluster_depth_mask")
@@ -441,7 +449,7 @@ end
 
 function M.initialize(context)
 	-- Custom renderers must register drp_cluster_reduce_depth before opting in.
-	state.depth_mode = project_config.string("drp.cluster_depth_mode", "raster")
+	state.depth_mode = project_config.string("drp.cluster_depth_mode", "auto")
 	state.enabled = clustered_requested(context)
 	state.render_available = _G.render ~= nil and _G.graphics ~= nil and _G.vmath ~= nil
 
@@ -467,6 +475,8 @@ function M.initialize(context)
 	end
 
 	state.opaque = render.predicate({ "drp_cluster_opaque" })
+	state.model = render.predicate({ "model" })
+	state.skinned = render.predicate({ "drp_gi_receiver_skinned" })
 	state.moving = render.predicate({ "drp_cluster_moving" })
 	state.mask = render.predicate({ "drp_cluster_mask" })
 	state.transparent = render.predicate({ "drp_cluster_transparent" })
@@ -499,7 +509,7 @@ function M.begin_frame()
 	state.depth_source = "inactive"
 end
 
-function M.prepare_scene(context, pass)
+function M.prepare_scene(context, pass, frame)
 	if not state.render_available or not state.enabled or not state.available then
 		return
 	end
@@ -519,7 +529,14 @@ function M.prepare_scene(context, pass)
 	if pass.request_cluster_masks and state.grid_x * state.grid_y <= 65535 * 64 then
 		pass.cluster_mask_bytes = reserve_masks()
 	end
-	local ok, uploaded, reason = pcall(sync_lights, context)
+	local shadows = frame and frame["shadow.maps"]
+	local ok, uploaded, reason = pcall(sync_lights, context, shadows)
+	if shadows and (not ok or not uploaded) then
+		-- A small device may fit the lights but not their optional map records.
+		shadows.reason = tostring(reason or uploaded)
+		shadows, state.uploaded_lights = nil, nil
+		ok, uploaded, reason = pcall(sync_lights, context)
+	end
 	if not ok or not uploaded then
 		-- Never read stale records. Keep ordinary engine lighting usable.
 		state.uploaded_lights, state.local_count = nil, 0
@@ -529,14 +546,31 @@ function M.prepare_scene(context, pass)
 	local far_z = math.max(camera_far, near_z + 0.0001)
 	local projection = pass.projection or camera.projection
 	update_projection(projection, near_z, far_z)
-	state.depth_range_culling = not pass.skip_cluster_depth and state.depth_mode ~= "off"
+	-- Supplementary lights live in the cluster buffers. Keep their receivers
+	-- on the same lighting path when shadow maps are disabled or unavailable.
+	pass.clustered_models = state.local_count > 0 or shadows ~= nil
+	local shadow_lights = shadows ~= nil or (state.local_count > 0 and #local_lights.shadows > 0)
+	local full_grid = state.depth_mode == "off" or (state.depth_mode == "auto" and shadow_lights)
+	state.depth_range_culling = not pass.skip_cluster_depth and not full_grid
 	local depth = pass.linear_depth
 	-- Unjittered prepass tiles do not cover the same samples as a jittered scene.
 	local use_depth = not pass.projection and state.depth_range_culling and state.depth_mode == "compute"
 		and depth and depth.target and depth.frame == context.frame and depth.camera == camera.component
 		and depth.width == state.width and depth.height == state.height
+	local contacts = shadows and frame["shadow.contacts"]
 	local build, assign = make_constants(context, pass.constants,
-		camera.view, projection, near_z, far_z)
+		camera.view, projection, near_z, far_z, shadows, contacts)
+	if contacts then
+		-- The visibility pass preserves AO in red. Reuse its sampler so the
+		-- combined path fits the same devices as shadow maps alone.
+		local binding = pass.ao_binding
+		if not binding then
+			binding = { sampler = "drp_ao_texture", attachment = graphics.BUFFER_TYPE_COLOR0_BIT }
+			pass.textures[#pass.textures + 1] = binding
+		end
+		binding.target = contacts.target
+		pass.constants.drp_ao_projection = camera.projection
+	end
 
 	-- Both producers overwrite all tiles and reset the allocation counters.
 	-- Missing or stale GTAO depth must never suppress lighting for this frame.
@@ -548,11 +582,19 @@ function M.prepare_scene(context, pass)
 		state.depth_source = state.depth_range_culling and "raster" or "off"
 	end
 	if state.depth_range_culling then
-		render_depth_ranges(pass.constants, use_depth, pass.frustum)
+		render_depth_ranges(pass.constants, use_depth, pass.frustum, pass.clustered_models)
 	end
 	build_clusters(build, assign)
 
 	pass.lighting_path = "clustered"
+	if shadows then
+		pass.shadows = true
+		pass.prime_depth = shadows.prime_depth
+		shadows.pass = pass
+		for _, binding in ipairs(shadows.textures) do
+			pass.textures[#pass.textures + 1] = binding
+		end
+	end
 	if pass.constants.cluster_debug.x == 1 then
 		state.debug_pass = pass
 		state.debug_frame = context.frame
@@ -688,7 +730,7 @@ end
 function M.build(graph)
 	graph:hook("begin_frame")
 	graph:hook("prepare_scene", {
-		observes = { "scene.linear_depth" }, optional = { "gi.proxies", "scene.projection" },
+		observes = { "scene.linear_depth" }, optional = { "gi.proxies", "scene.projection", "shadow.maps", "shadow.contacts" },
 		writes = { "scene.lighting" },
 	})
 end

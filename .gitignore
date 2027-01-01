@@ -11,3 +11,5 @@ Thumbs.db
 .project
 .cproject
 builtins
+
+!/tests/shadow*_spec.*

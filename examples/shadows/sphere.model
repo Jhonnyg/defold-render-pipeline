@@ -1,0 +1,2 @@
+mesh: "/builtins/assets/gltf/sphere.gltf"
+material: "/drp/materials/clustered_opaque.material"

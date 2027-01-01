@@ -13,7 +13,13 @@ void main()
     PBRMaterial inputs = drp_sample_material(GI_ALPHA);
     PBRSurface surface = pbr_sample_surface(inputs, var_texcoord0);
     if (drp_should_discard(inputs)) discard;
-#if !defined(EDITOR) && !defined(GI_MODEL)
+#if !defined(EDITOR) && (!defined(GI_MODEL) || defined(DRP_SHADOWS))
+#ifdef DRP_SHADOWS
+    if (cluster_debug.z > 0.5) {
+        out_fragColor = vec4(drp_shadow_cascade_debug(surface), pbr_get_alpha(inputs));
+        return;
+    }
+#endif
     if (cluster_debug.x > 0.5) {
         out_fragColor = drp_cluster_debug_color(surface.position);
         return;

@@ -110,15 +110,16 @@ end
 
 -- All receiver types in the capture must agree on the attachment layout.
 local function probe_material(pass, family)
+	local prefix = pass.shadows and "drp_gi_shadowed_" or "drp_gi_"
 	if pass.gi_receiver_effect and (family == "opaque" or family == "mask") then
 		family = pass.gi_receiver_effect .. "_" .. family
 	end
-	if pass.gi_probe_half then return "drp_gi_half_probe_" .. family end
-	if pass.gi_rough then return "drp_gi_rough_" .. family end
-	if pass.gi_hybrid then return "drp_gi_hybrid_" .. family end
-	if pass.gi_diffuse_only then return "drp_gi_diffuse_" .. family end
-	if pass.gi_atlas_only then return "drp_gi_atlas_" .. family end
-	return "drp_gi_probe_" .. family
+	if pass.gi_probe_half then return prefix .. "half_probe_" .. family end
+	if pass.gi_rough then return prefix .. "rough_" .. family end
+	if pass.gi_hybrid then return prefix .. "hybrid_" .. family end
+	if pass.gi_diffuse_only then return prefix .. "diffuse_" .. family end
+	if pass.gi_atlas_only then return prefix .. "atlas_" .. family end
+	return prefix .. "probe_" .. family
 end
 
 local function draw_models(pass)
@@ -126,12 +127,31 @@ local function draw_models(pass)
 	-- require its shading contract. The imported factors/textures stay intact.
 	local material
 	if pass.surface_gi then
-		material = pass.gi_volume_models and "drp_gi_volume_model"
+		material = pass.gi_volume_models and (pass.shadows and "drp_gi_volume_shadowed_model" or "drp_gi_volume_model")
 			or probe_material(pass, "model")
+	elseif pass.shadows then
+		material = "drp_shadowed_opaque"
+	elseif pass.clustered_models then
+		material = "drp_clustered_opaque"
 	elseif pass.linear_output or pass.override_model_material then
 		material = "drp_compat_opaque"
 	end
 	draw_surface(pass, state.model, material, render.SORT_FRONT_TO_BACK)
+end
+
+-- Use the same coverage, skinning and sidedness for linear depth and
+-- hardware depth. The caller owns the target, camera and write masks.
+function M.draw_depth(frustum)
+	local options = { sort_order = render.SORT_FRONT_TO_BACK, frustum = frustum }
+	render.enable_material("drp_gtao_depth_opaque")
+	render.draw(state.opaque, options)
+	render.draw(state.moving, options)
+	render.draw(state.model, options)
+	render.enable_material("drp_gtao_depth_skinned")
+	render.draw(state.skinned, options)
+	render.enable_material("drp_gtao_depth_mask")
+	render.draw(state.mask, options)
+	render.disable_material()
 end
 
 local function draw_scene(context, pass, opaque_only)
@@ -151,13 +171,25 @@ local function draw_scene(context, pass, opaque_only)
 	-- glTF's fragment coverage helper enforces the material's doubleSided flag.
 	render.disable_state(graphics.STATE_CULL_FACE)
 
+	-- Prime the current attachment with the actual scene projection, including
+	-- TAA jitter. GI captures need to see the background behind moving actors.
+	if pass.prime_depth and not pass.surface_gi and not opaque_only then
+		render.set_color_mask(false, false, false, false)
+		M.draw_depth(pass.frustum)
+		render.set_color_mask(true, true, true, true)
+		pass.depth_primed = true
+	end
+
 	local clustered = pass.lighting_path == "clustered"
 	local opaque_material = not clustered and "drp_compat_opaque" or nil
 	local mask_material = not clustered and "drp_compat_mask" or nil
 	if pass.surface_gi then
 		opaque_material, mask_material = probe_material(pass, "opaque"), probe_material(pass, "mask")
+	elseif pass.shadows then
+		opaque_material, mask_material = "drp_shadowed_opaque", "drp_shadowed_mask"
 	end
-	local transparent_material = not clustered and "drp_compat_transparent" or nil
+	local transparent_material = not clustered and "drp_compat_transparent"
+		or (pass.shadows and "drp_shadowed_transparent" or nil)
 
 	-- Retain the established ordering of both lighting paths, including model
 	-- materials that use the built-in forward light loop in a clustered scene.
@@ -174,6 +206,8 @@ local function draw_scene(context, pass, opaque_only)
 	end
 	draw_surface(pass, state.moving, opaque_material, render.SORT_FRONT_TO_BACK)
 	local skinned = pass.surface_gi and probe_material(pass, "skinned")
+		or (pass.shadows and "drp_shadowed_skinned")
+		or (pass.clustered_models and "drp_clustered_skinned" or nil)
 	draw_surface(pass, state.skinned, skinned, render.SORT_FRONT_TO_BACK)
 	if clustered and not pass.gi_background then
 		draw_models(pass)

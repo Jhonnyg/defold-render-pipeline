@@ -225,31 +225,63 @@ for the reusable panel, keybindings, and message API.
 
 ## Additional clustered lights
 
-`drp.set_clustered_lights(records)` replaces the scene's supplementary point
-and spot lights. Call it when lighting changes, from the render context or a
-game script using `[script] shared_state = 1`. The renderer uploads a snapshot
+`drp.set_clustered_lights(records)` replaces the scene's supplementary point,
+spot and directional lights. Call it when lighting changes, from the render
+context or a game script using `[script] shared_state = 1`. DRP uploads a snapshot
 at the next clustered pass. To remove the lights, pass an empty array.
 Invalid records return `nil, error` and preserve the previous snapshot.
+Directional records and standalone shadows are new on `feature-shadows-v2`
+and unavailable in DRP 0.3.0.
 
 ```lua
 local drp = require("drp.drp")
 assert(drp.set_clustered_lights({
+    {id = "sun", type = "directional", direction = vmath.vector3(.5, -1, .6),
+     color = vmath.vector3(1, .95, .85), shadow = {angular_diameter = 3}},
     {position = vmath.vector3(0, 3, 0), color = vmath.vector3(1, .7, .4),
-     range = 12, intensity = 5},
+     range = 12, intensity = 5, id = "lamp", shadow = true},
     {position = vmath.vector3(10, 8, 0), color = vmath.vector3(.6, .8, 1),
      range = 22, intensity = 9, direction = vmath.vector3(0, -1, 0),
-     inner_angle = math.rad(30), outer_angle = math.rad(60)},
+     inner_angle = math.rad(30), outer_angle = math.rad(60),
+     id = "spot", shadow = {source_radius = .2, priority = 5}},
 }))
 ```
 
 Position and direction are world-space vectors. Color is linear RGB. Intensity
-defaults to one. Supply a positive range. Omit direction for points. Spots
-use a nonzero direction and full cone angles in radians with
+defaults to one. Directional lights require `type = "directional"` and a
+nonzero direction. Points and spots require a position and positive range.
+Omit direction for points. Spots use a nonzero direction and full cone
+angles in radians with
 `0 <= inner_angle <= outer_angle <= pi` and a positive outer angle.
+Shadowed spots require `outer_angle < pi`.
 
-This API adds direct Forward+ lighting. The regular Defold components still
-drive shadow selection, ambient lighting and GI. Avoid submitting the same
-light through both paths. Forward-only profiles ignore the extra lights.
+Enable [Forward+ shadows](../drp/features/shadows/README.md) with
+`shadows_enabled = 1` under `[drp]`. Set `shadow = true` for defaults or
+pass a table of options. Each shadowed light needs a stable, unique `id`
+(nonempty string or finite number). Use `cache = true` only for static
+casters and call `drp.invalidate_shadows()` whenever caster geometry or
+alpha coverage changes. The call invalidates all cached atlas views. Camera
+motion alone needs no invalidation. The renderer checks each cascade for
+coverage and charges only changed views against the frame update budget.
+
+Use `shadow = { source_radius = 0.2, priority = 5 }` for a point or spot
+emitter with a radius of 0.2 scene units. PCSS point filtering and optional
+[contact shadows](../drp/features/shadows/README.md#screen-space-contact-shadows)
+use priority order. Set `shadows_contact_lights = 1` under `[drp]` for one
+contact light, or adjust `shadows.contact_lights` at runtime.
+
+With the standard Forward+ renderer, supplementary lights illuminate
+conventional opaque glTF models and skinned receivers even when shadows
+are off. Custom renderers need the `drp_clustered_skinned` and
+`drp_cluster_depth_skinned` resources from [clustered.render](../drp/clustered.render)
+for skinned shading and raster depth ranges.
+
+This API adds direct Forward+ lighting. Defold components still drive
+ambient lighting and the Surface GI bounce calculation. In a GI scene the
+atlas controls direct visibility for registered lights. GI uses the first
+engine sun and spot for its world-space shadow maps. Avoid
+submitting the same light through both paths. Forward-only profiles ignore
+the extra lights.
 Custom clustered shaders that read the compact list should call
 `drp_sample_cluster_light(id, view_position, view_matrix, direction, radiance)`
 from `/drp/shaders/clustered_pbr.glsl`. It returns true for directional lights.
@@ -257,9 +289,9 @@ IDs starting at 64 refer to the supplementary records and cannot be used to
 index the engine uniform array.
 
 The assignment workgroup processes successive batches of 64 candidates for
-each active cluster. Record storage costs 48 bytes per scene light, followed
-by four bytes per reserved cluster index in the same SSBO. Allocation grows
-with demand and is bounded by the device storage-buffer range. If the records
+each active cluster. The shared SSBO holds 48 bytes per supplementary light,
+optional shadow metadata and four bytes per reserved cluster index. Allocation
+grows with demand up to the device storage-buffer limit. If the records
 cannot be uploaded, the renderer retains engine lights and reports the failure.
 Check `local_light_count` and `local_light_bytes` in the clustered diagnostics.
 Increasing the per-cluster budget costs memory even where few lights overlap.

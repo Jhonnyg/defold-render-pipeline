@@ -1,0 +1,64 @@
+-- Attach beside a Defold directional, point or spot light. Set the light URL before init.
+local native = require("drp.internal.native")
+
+go.property("light", msg.url("#light"))
+go.property("enabled", true)
+go.property("priority", 0)
+go.property("cache", false)
+go.property("source_radius", 0.05) -- Scene units for point and spot PCSS.
+go.property("angular_diameter", 0.53) -- Degrees for directional lights.
+go.property("bias", 0.35) -- Shadow texels.
+go.property("normal_bias", 0.6)
+
+local function settings(self)
+	return {
+		enabled = self.enabled,
+		priority = self.priority,
+		cache = self.cache,
+		source_radius = self.source_radius,
+		angular_diameter = self.angular_diameter,
+		bias = self.bias,
+		normal_bias = self.normal_bias,
+	}
+end
+
+local function synchronize(self)
+	if not self.registration then return end
+	for name, value in pairs(self.previous) do
+		if self[name] ~= value then
+			local current = settings(self)
+			native.update_shadow_light(self.registration, current)
+			self.previous = current
+			return
+		end
+	end
+end
+
+function init(self)
+	if not native.is_shadows_available() then
+		print("DRP shadow_caster requires an engine with the light component dmSDK API")
+		return
+	end
+	self.previous = settings(self)
+	self.registration = native.register_shadow_light(self.light, self.previous)
+end
+
+function update(self)
+	synchronize(self)
+end
+
+function on_message(self, message_id)
+	if message_id == hash("enable") or message_id == hash("disable") then
+		self.enabled = message_id == hash("enable")
+		synchronize(self)
+	elseif message_id == hash("invalidate_shadows") then
+		native.invalidate_shadows()
+	end
+end
+
+function final(self)
+	if self.registration then
+		native.unregister_shadow_light(self.registration)
+		self.registration = nil
+	end
+end

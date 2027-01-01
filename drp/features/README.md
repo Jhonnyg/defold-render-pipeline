@@ -2,9 +2,9 @@
 
 Render features are Lua modules selected in render-script initialization through
 `pipeline.initialize({ features = { ... } })`. The default preset includes GTAO,
-clustered lighting, HDR, auto exposure, motion blur, depth of field, bloom, color grading,
-film effects, AA and texture filtering.
-The compatibility preset omits clustered lighting.
+clustered lighting, standalone shadows, HDR, auto exposure, motion blur, depth of field,
+bloom, color grading, film effects, AA and texture filtering.
+The compatibility preset omits clustered lighting and standalone shadows.
 Features contribute to the [shared scene stages](../internal/README.md); the
 pipeline owns their ordering and the scene renderer owns scene draws.
 
@@ -54,6 +54,12 @@ shading and exposes filtered AO, raw AO, and depth as debug sources.
 It owns cluster SSBOs, builds view-space bounds, assigns engine lights, and
 contributes constants/storage bindings. Its occupancy visualization uses the
 same shared scene draws.
+
+[Forward+ shadows](shadows/README.md) render light-space depth atlases before
+the scene. The clustered pass consumes `shadow.maps` when available and binds
+the atlases for the matching Forward+ receivers. Optional screen-space
+contacts read shared linear depth and preserve filtered AO in the same
+visibility texture.
 
 [HDR](hdr/README.md) requests a floating-point scene target and
 linear output, then tone maps the completed scene. Its native fullscreen

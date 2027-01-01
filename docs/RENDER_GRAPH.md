@@ -75,6 +75,12 @@ entries then, before any draw closes Defold's render list.
   A direct display target or unsupported device can leave it unavailable.
   The graph releases unused attachments after preparation. Keep temporal
   history separate from temporary targets and clear it on discontinuities.
+* A PCSS light can request depth priming during the main scene draw.
+  The scene renderer uses its own hardware depth attachment and the same
+  jittered projection as the color draw. It shares geometry submission
+  with `scene.linear_depth` but allocates no texture and adds no dependency
+  on the unjittered prepass. Surface GI skips priming to preserve the
+  background behind moving receivers.
 
 ## Combining camera effects
 
@@ -97,7 +103,12 @@ assert(drp.initialize({
 
 | Input | Producer | Typical readers |
 | --- | --- | --- |
-| `scene.linear_depth` | Linear prepass | GTAO and compatible clustered depth reduction |
+| `shadow.plan` | Frame light snapshot | Shadow atlas rendering before the scene |
+| `shadow.world` | Surface GI world-space sun and spot depth | GI lighting and receivers, optional texture budget check by the shadow atlas pass |
+| `shadow.maps` | Shadow atlas rendering | Forward+ light assignment and receiver bindings |
+| `scene.linear_depth` | Linear prepass | GTAO, contact shadows and compatible clustered depth reduction |
+| `ao.filtered` | GTAO | Scene AO and optional contact shadow pass |
+| `shadow.contacts` | Contact shadows from linear depth and admitted lights | Clustered scene visibility, including filtered AO in red |
 | `scene.color`, `scene.depth` | Shared scene draw | Temporal resolve, motion blur and lens |
 | `scene.motion` | Model velocity pass | Temporal resolve, motion blur and custom motion consumers |
 | `scene.resolved` | Temporal resolve | Exposure, motion blur, lens and bloom |

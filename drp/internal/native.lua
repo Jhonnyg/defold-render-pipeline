@@ -41,6 +41,43 @@ function M.is_available()
 	return backend ~= nil and type(backend.get_capabilities) == "function"
 end
 
+---Whether Defold light components can be registered as shadow sources.
+---Supplementary DRP lights can cast shadows without this optional API.
+---@return boolean available
+function M.is_shadows_available()
+	local backend = get_backend()
+	return backend ~= nil and type(backend.register_shadow_light) == "function"
+end
+
+function M.register_shadow_light(light, settings)
+	return require_backend().register_shadow_light(light, settings)
+end
+
+function M.update_shadow_light(id, settings)
+	return require_backend().update_shadow_light(id, settings)
+end
+
+function M.unregister_shadow_light(id)
+	return require_backend().unregister_shadow_light(id)
+end
+
+---Query after light submission. Buffer indices are valid only for this frame.
+---@return table[] lights
+---@return number scene_revision
+function M.get_shadow_lights()
+	local backend = get_backend()
+	if not backend or not backend.get_shadow_lights then return {}, 0 end
+	return backend.get_shadow_lights()
+end
+
+---Invalidate cached depth when caster geometry changes across Lua worlds.
+---@return boolean supported
+function M.invalidate_shadows()
+	local backend = get_backend()
+	if not backend or not backend.invalidate_shadows then return false end
+	return backend.invalidate_shadows()
+end
+
 ---Returns GPU features and limits reported by the native graphics context.
 ---@return table|nil capabilities
 ---@return string|nil error

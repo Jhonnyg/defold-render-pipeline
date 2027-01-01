@@ -10,7 +10,7 @@ layout(std430, set = 2, binding = 3) readonly buffer ClusterLightIndicesBuffer
     uint cluster_light_indices[];
 };
 
-// Binding 3 starts with immutable world-space records, followed by compact
+// Binding 3 stores world-space lights, optional shadow records, then compact
 // indices. The metadata offsets already include the prefix. This keeps the
 // existing six-binding requirement even on devices without another SSBO.
 const uint DRP_LIGHT_WORDS = 12u;

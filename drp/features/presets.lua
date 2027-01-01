@@ -1,5 +1,6 @@
 -- Explicit requires keep every preset's Lua dependencies visible to Bob.
 local gtao = require("drp.features.gtao.gtao")
+local shadows = require("drp.features.shadows.shadows")
 local clustered = require("drp.features.clustered.clustered")
 local hdr = require("drp.features.hdr.hdr")
 local exposure = require("drp.features.exposure.exposure")
@@ -15,7 +16,7 @@ local config = require("drp.internal.config")
 local M = {}
 
 function M.default()
-	local features = { gtao, clustered, hdr }
+	local features = { gtao, clustered, hdr, shadows }
 	if config.string("drp.gi_path", "") ~= "" then
 		features[#features + 1] = require("drp.features.gi.gi")
 	end

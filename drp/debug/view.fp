@@ -56,6 +56,25 @@ void main()
         uv = nearestSurface(drp_debug_depth, uv, 1.0 / drp_debug_settings.zw, depth, drp_debug_settings.y > 0.5).xy;
     }
     vec4 data = textureLod(drp_debug_texture, uv, 0.0);
+    if (drp_debug_settings.x > 12.5)
+    {
+        out_fragColor = vec4(vec3(min(data.g, min(data.b, data.a))), 1.0);
+        return;
+    }
+    if (drp_debug_settings.x > 11.5)
+    {
+        // Highlight the usable depth range even with large caster padding.
+        // Fine contour bands expose silhouette detail and depth discontinuities.
+        vec2 tile = uv * drp_debug_settings.zw / drp_debug_settings.y;
+        vec2 edge = abs(fract(tile + 0.5) - 0.5) / max(fwidth(tile), vec2(0.00001));
+        float grid = 1.0 - smoothstep(0.0, 1.1, min(edge.x, edge.y));
+        float z = clamp(data.r, 0.0, 1.0);
+        vec3 color = mix(vec3(0.10, 0.27, 0.46), vec3(0.99, 0.88, 0.56), sqrt(1.0 - z));
+        color *= 0.93 + 0.07 * cos(z * 125.66);
+        if (z >= 1.0) color = vec3(0.035, 0.055, 0.08);
+        out_fragColor = vec4(mix(color, vec3(0.25, 0.58, 0.66), grid), 1.0);
+        return;
+    }
     if (drp_debug_settings.x > 10.5)
     {
         ivec2 size = textureSize(drp_debug_texture, 0);

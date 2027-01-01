@@ -89,6 +89,7 @@ function M.run()
 			assert(x <= 65535 and y <= 65535 and z <= 65535, "dispatch exceeds device limit")
 			calls[#calls + 1] = { name = selected_compute, x = x, y = y, z = z,
 				depth = bound_depth, screen = options.constants.cluster_screen, limits = options.constants.cluster_limits,
+				z_params = options.constants.cluster_z_params,
 				update = options.constants.gi_update, build = options.constants.gi_build,
 				volume = options.constants.gi_volume_options,
 				denoise = options.constants.gi_denoise,
@@ -328,15 +329,17 @@ function M.run()
 
 	-- Scene records share binding 3 with compact indices. Verify prefix growth,
 	-- upload reuse, profile reallocation and clear without another SSBO.
+	local float_buffer
 	do
 		local api = require("drp.drp")
 		local previous = _G.buffer
 		local uploads, packed = 0, nil
-		_G.buffer = {
+		float_buffer = {
 			VALUE_TYPE_FLOAT32 = 1,
 			create = function(n, layout)
-				assert(layout[1].count == 4 and layout[1].type == 1)
-				return { size = n * 16 }
+				local count = layout[1].count
+				assert((count == 4 or count == 1) and layout[1].type == 1)
+				return { size = n * count * 4 }
 			end,
 			get_stream = function(b) return b end,
 			get_bytes = function(b)
@@ -345,6 +348,7 @@ function M.run()
 				return string.rep("x", b.size)
 			end,
 		}
+		_G.buffer = float_buffer
 		drp_native.submit_fullscreen = nil
 		drp_native.update_storage_buffer = function(id, offset, data)
 			assert(offset == 0 and buffers[id] >= #data)
@@ -428,6 +432,8 @@ function M.run()
 			assert(color.format == graphics.TEXTURE_FORMAT_RGBA16F)
 			assert(color.min_filter == graphics.TEXTURE_FILTER_LINEAR and color.mag_filter == graphics.TEXTURE_FILTER_LINEAR)
 			if not test_graph.polished_side then assert(color.width == 108 and color.height == 4*7*18) end
+		elseif name:match("^drp_post_") or name == "drp_gtao_raw" or name == "drp_gtao_filtered" then
+			assert(not attachments[graphics.BUFFER_TYPE_DEPTH_BIT])
 		elseif not name:match("^drp_gi_half_") then
 			assert(attachments[graphics.BUFFER_TYPE_DEPTH_BIT])
 		end
@@ -499,6 +505,217 @@ function M.run()
 			if options.constants.cluster_z_params then proxy_culling = options.constants.cluster_z_params.z end
 			gi_settings, gi_motion = options.constants.gi_settings, options.constants.gi_motion
 		end
+	end
+
+	-- A cached native spot shares the light buffer with a supplementary point.
+	-- Exercise the graph from shadow submission to Forward+ receiver bindings.
+	do
+		local api = require("drp.drp")
+		local views = require("drp.features.shadows.views")
+		local previous, draw, local_light = _G.buffer, render.draw, views.local_light
+		_G.buffer = float_buffer
+		assert(api.set_clustered_lights({{position=vmath.vector4(2,3,4), range=10, color=vmath.vector4(1,1,1)}}))
+		local spot = {id="lamp", index=0, type=2, priority=1, cache=true,
+			position={1,2,3}, source_radius=.1, bias=.3, normal_bias=.6}
+		local second = setmetatable({id="second", index=64}, {__index=spot})
+		local third = setmetatable({id="third", index=64}, {__index=spot})
+		local revision, draws, tile_clears, uploads, address = 0, 0, 0, 0
+		local receivers, caster_started
+		drp_native.get_shadow_lights = function() return {spot, second, third}, revision end
+		drp_native.submit_fullscreen = function(path) return path == "/drp/features/shadows/clear.materialc" end
+		drp_native.update_storage_buffer = function(id, offset, bytes)
+			assert(offset == 0 and buffers[id] >= #bytes)
+			uploads = uploads + 1
+			-- Reject the first metadata upload. The retry must retain the point.
+			if uploads == 1 then assert(#bytes > 48) return false end
+			if uploads == 2 then assert(#bytes == 48) end
+			return true
+		end
+		-- Use a fixed projection here. The scheduler spec covers projection math.
+		local matrix = {}
+		for i=0,3 do for j=0,3 do matrix["m"..i..j] = i == j and 1 or 0 end end
+		views.local_light = function(light)
+			assert(light.type == 2)
+			return {{view=matrix, projection=matrix, matrix=matrix, near=.1, far=10, scale=.01}}
+		end
+		render.draw = function(predicate, options)
+			if predicate == "drp_shadow_clear" then
+				assert(not caster_started, "all dirty tiles must be cleared before the first caster")
+				tile_clears = tile_clears + 1
+			elseif predicate == "drp_cluster_opaque" and options.constants.drp_shadow_clip then
+				assert(active_target == "drp_shadow_local_map")
+				caster_started = true
+				draws = draws + 1
+			elseif (predicate == "drp_gi_receiver_skinned" or predicate == "model") and options.constants.cluster_debug then
+				receivers[material] = predicate
+			elseif predicate == "drp_cluster_opaque" and material ~= "drp_cluster_depth_opaque" then
+				address = options.constants.cluster_debug.y
+				local target = address > 0 and "drp_shadow_local_map" or nil
+				assert(bound.drp_shadow_local == target and bound.drp_shadow_directional == target)
+				if target then assert(material == "drp_shadowed_opaque") end
+			end
+		end
+		local function shadow_frame(expected, count)
+			address, receivers, caster_started = nil, {}, false
+			local cluster = frame()
+			assert(cluster.local_light_count == 1 and calls[#calls].name == "drp_cluster_assign")
+			assert(cluster.depth_range_culling == (expected == 0))
+			if expected == 0 then
+				assert(receivers.drp_clustered_skinned == "drp_gi_receiver_skinned")
+				assert(receivers.drp_clustered_opaque == "model")
+				assert(receivers.drp_cluster_depth_skinned == "drp_gi_receiver_skinned")
+				assert(receivers.drp_cluster_depth_opaque == "model")
+			else
+				assert(receivers.drp_shadowed_skinned == "drp_gi_receiver_skinned")
+				assert(receivers.drp_shadowed_opaque == "model")
+			end
+			-- Compact indices start after the lookup, light headers and views.
+			assert(calls[#calls].z_params.w == (count and 65 + count * (16 + 24) or 0))
+			assert(address == expected and not bound.drp_shadow_local and not bound.drp_shadow_directional)
+			return pipeline.get_feature_diagnostics("shadows")
+		end
+		local overrides = {rendering={hdr=false}, post={gtao=false}, shadows={enabled=true}}
+		assert(pipeline.initialize({quality="medium", overrides=overrides, capabilities={features={float_render_targets=true}}}))
+		local failed = shadow_frame(0)
+		assert(not failed.available and failed.reason:find("upload") and uploads == 2 and draws == 1)
+		local restored = shadow_frame(13, 1) -- 12 words of light data plus one
+		assert(restored.available and restored.cached_views == 1 and uploads == 3 and draws == 1)
+		assert(shadow_frame(13, 1).cached_views == 1 and uploads == 3 and draws == 1)
+		-- An engine light outside the shader range must not alias our point.
+		-- Bring two more lights into range together to exercise partial clears.
+		second.index, third.index = 1, 2
+		local mixed = shadow_frame(13, 3)
+		assert(mixed.cached_views == 1 and mixed.updated_views == 2 and draws == 3 and tile_clears == 2)
+		third.index = 64
+		revision = revision + 1
+		assert(shadow_frame(13, 2).updated_views == 2 and draws == 5 and tile_clears == 2)
+		drp_native.get_shadow_lights = function() error("snapshot unavailable") end
+		assert(shadow_frame(0).reason:find("snapshot unavailable"))
+		overrides.shadows.enabled = false
+		assert(pipeline.set_runtime_overrides(overrides))
+		assert(not shadow_frame(0).available and not next(targets) and draws == 5)
+		pipeline.finalize()
+		assert(count_buffers() == 0)
+
+		-- Contacts should lease one full-size visibility texture and reuse
+		-- the depth producer whether GTAO is enabled or not.
+		local reject, trace, received, depth_draws = false, nil, nil, 0
+		spot.range = 10
+		setmetatable(projection, { __mul = function(_, v) return v end })
+		drp_native.get_shadow_lights = function() return {spot,second}, revision end
+		drp_native.submit_fullscreen = function(path)
+			if reject and path == "/drp/features/shadows/contacts.materialc" then return false, "no triangle" end
+			return true
+		end
+		overrides.shadows.enabled, overrides.shadows.contact_lights = true, 3
+		local original_color, original_depth = render.set_color_mask, render.set_depth_mask
+		local color, depth_write, primed
+		render.set_color_mask = function(r,g,b,a)
+			assert(r == g and r == b and r == a)
+			color = r
+		end
+		render.set_depth_mask = function(write) depth_write = write end
+		render.draw = function(predicate, options)
+			if not color and material and material:match("^drp_gtao_depth_") then
+				assert(depth_write and active_target ~= "drp_gtao_depth" and received == nil)
+				primed[predicate] = material
+			elseif predicate == "drp_cluster_opaque" and material == "drp_gtao_depth_opaque" then
+				assert(active_target == "drp_gtao_depth")
+				depth_draws = depth_draws + 1
+			elseif predicate == "drp_shadow_contacts" then
+				assert(bound.drp_scene_depth == "drp_gtao_depth")
+				assert(bound.contact_ao == (overrides.post.gtao and "drp_gtao_filtered" or "drp_gtao_depth"))
+				assert(options.constants.contact_light0.w == 10)
+				assert(options.constants.contact_screen.w == (overrides.post.gtao and 1 or 0))
+				assert(options.constants.contact_screen.z == 2)
+				trace = active_target
+			elseif predicate == "drp_cluster_opaque" and material == "drp_shadowed_opaque" then
+				assert(color and depth_write)
+				received = options.constants.cluster_debug.w
+				assert(bound.drp_ao_texture == (trace or (overrides.post.gtao and "drp_gtao_filtered" or nil)))
+			end
+		end
+		assert(pipeline.initialize({quality="medium", overrides=overrides, capabilities={features={float_render_targets=true}}}))
+		local function check_contacts(expected, depth, prime)
+			trace, received, depth_draws, primed = nil, nil, 0, {}
+			assert(pipeline.set_runtime_overrides(overrides))
+			frame()
+			local stats = pipeline.get_feature_diagnostics("shadows")
+			assert(stats.available and stats.contact_count == expected and received == expected)
+			assert(depth_draws == depth and not bound.contact_ao and not bound.drp_ao_texture)
+			assert(stats.contact_bytes == (expected > 0 and width * height * 4 or 0))
+			assert(stats.depth_primed == (prime == true))
+			if prime then
+				assert(primed.drp_cluster_opaque == "drp_gtao_depth_opaque")
+				assert(primed.drp_cluster_moving == "drp_gtao_depth_opaque")
+				assert(primed.model == "drp_gtao_depth_opaque")
+				assert(primed.drp_cluster_mask == "drp_gtao_depth_mask")
+				assert(primed.drp_gi_receiver_skinned == "drp_gtao_depth_skinned")
+				assert(not primed.drp_cluster_transparent)
+			else
+				assert(not next(primed))
+			end
+			return stats
+		end
+		check_contacts(2, 1)
+		assert(pipeline.get_render_graph().resources["shadow.contacts"])
+		overrides.post.gtao = true
+		check_contacts(2, 1)
+		reject = true
+		assert(check_contacts(0, 1).contact_reason == "no triangle")
+		overrides.post.gtao = false
+		check_contacts(0, 0)
+		reject, overrides.shadows.contact_lights = false, 0
+		check_contacts(0, 0)
+		assert(not pipeline.get_render_graph().resources["shadow.contacts"])
+		assert(not targets.drp_gtao_depth)
+		-- Priming uses the scene attachment, independently of linear depth.
+		overrides.shadows.filter = "pcss"
+		check_contacts(0, 0, true)
+		assert(not targets.drp_gtao_depth)
+		overrides.shadows.filter, overrides.shadows.contact_lights = "pcss_high", 2
+		check_contacts(2, 1, true)
+		overrides.shadows.depth_prepass, overrides.shadows.contact_lights = false, 0
+		check_contacts(0, 0)
+		overrides.shadows.depth_prepass, spot.source_radius = true, 0
+		check_contacts(0, 0)
+		spot.source_radius = .1
+		render.set_color_mask, render.set_depth_mask = original_color, original_depth
+		pipeline.finalize()
+		setmetatable(projection, nil)
+		assert(not next(targets) and count_buffers() == 0)
+
+		-- A mixed scene needs two extra texture slots. Keep both world maps
+		-- and the original GI shaders available even if the atlases cannot fit.
+		gi_path, overrides.shadows.enabled = "/gallery.giz", true
+		drp_native.get_shadow_lights = function() return {spot}, revision end
+		for _, slots in ipairs({10, 8}) do
+			local combined, received = slots == 10, false
+			render.draw = function(predicate)
+				if predicate ~= "drp_cluster_opaque" or not bound.gi_shadow then return end
+				assert(bound.gi_shadow == "drp_gi_sun" and bound.gi_spot_shadow == "drp_gi_spot")
+				assert(bound.drp_shadow_local == (combined and "drp_shadow_local_map" or nil))
+				assert(material == (combined and "drp_gi_shadowed_diffuse_opaque" or "drp_gi_diffuse_opaque"))
+				received = true
+			end
+			assert(pipeline.initialize({ quality="medium", overrides=overrides, capabilities={
+				features={float_render_targets=true}, limits={max_textures_per_stage=slots},
+			}}))
+			assert(not frame().depth_range_culling and received)
+			local resources = pipeline.get_render_graph().resources
+			assert(resources["shadow.world"] and resources["shadow.maps"])
+			local stats = pipeline.get_feature_diagnostics("shadows")
+			assert(stats.available == combined and not stats.depth_primed)
+			if not combined then assert(stats.reason:find("10 fragment textures") and not targets.drp_shadow_local_map) end
+			assert(not bound.gi_shadow and not bound.drp_shadow_local)
+			pipeline.finalize()
+			assert(not next(targets) and count_buffers() == 0)
+		end
+		gi_path = nil
+		assert(api.set_clustered_lights({}))
+		_G.buffer, render.draw, views.local_light = previous, draw, local_light
+		drp_native.get_shadow_lights, drp_native.update_storage_buffer = nil, nil
+		materials, material = {}, nil
 	end
 	drp_native.submit_fullscreen = nil
 	local function start()

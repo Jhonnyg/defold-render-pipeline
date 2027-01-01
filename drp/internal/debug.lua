@@ -7,7 +7,7 @@ local M = {}
 -- Modes 2–5 belong to the AA edge, weight and motion visualizations.
 local texture_modes = { visibility = 0, depth = 1, edges = 2, weights = 3, motion = 4, motion_dilated = 5, hdr = 6,
 	["exposure.meter"] = 7, ["exposure.history"] = 8,
-	["dof.coc"] = 9, ["dof.tiles"] = 10, ["motion_blur.tiles"] = 11 }
+	["dof.coc"] = 9, ["dof.tiles"] = 10, ["motion_blur.tiles"] = 11, shadow = 12, contacts = 13 }
 
 local state = {
 	view = "none",
@@ -174,7 +174,7 @@ function M.render(context)
 	render.set_depth_mask(false)
 	render.set_color_mask(true, true, true, true)
 	state.constants.drp_debug_settings = vmath.vector4(
-		texture_modes[source.mode], source.far or (source.ultra and 1 or 0), source.width, source.height)
+		texture_modes[source.mode], source.tile_size or source.far or (source.ultra and 1 or 0), source.width, source.height)
 	render.enable_texture("drp_debug_texture", source.target, source.attachment)
 	if source.depth_target then
 		render.enable_texture("drp_debug_depth", source.depth_target, graphics.BUFFER_TYPE_DEPTH_BIT)

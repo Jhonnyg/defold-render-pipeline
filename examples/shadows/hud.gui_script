@@ -1,0 +1,44 @@
+local config = require("drp.internal.config")
+
+local function label(parent, x, y, text)
+	local node = gui.new_text_node(vmath.vector3(x, y, 0), text)
+	gui.set_font(node, "default")
+	gui.set_material(node, "debug_font")
+	gui.set_parent(node, parent)
+	gui.set_pivot(node, gui.PIVOT_W)
+	gui.set_scale(node, vmath.vector3(0.82, 0.82, 1))
+	return node
+end
+
+function init(self)
+	self.bar = gui.new_box_node(vmath.vector3(gui.get_width() / 2, 50, 0), vmath.vector3(910, 78, 0))
+	gui.set_color(self.bar, vmath.vector4(0.035, 0.055, 0.09, 0.95))
+	self.camera = label(self.bar, -438, 21, "STILL")
+	local title = self.camera
+	gui.set_color(title, vmath.vector4(1, 0.78, 0.44, 1))
+	self.setup = label(self.bar, -438, 0, "")
+	gui.set_color(self.setup, vmath.vector4(0.47, 0.80, 1, 1))
+	label(self.bar, -302, 21, "0 Off    1 Hard    2 PCF    3 PCSS    4 PCSS High")
+	label(self.bar, -302, 0, "5 Sun    6 Spot    7 Point    8 Trio    9 Two suns")
+	label(self.bar, 142, 21, "C Camera  K Cache  Space Move")
+	label(self.bar, 142, 0, "R Reset   F1 Settings  H Hide")
+	self.contacts = label(self.bar, -438, -21, "")
+	label(self.bar, -302, -21, "T Contact lights   L Stress test (10 points + sun)")
+	label(self.bar, 142, -21, "M Move lights")
+	self.hidden = config.boolean("shadow_demo.hide_hud", false)
+	gui.set_enabled(self.bar, not self.hidden)
+end
+
+function on_message(self, id, message)
+	if id == hash("camera") then
+		gui.set_text(self.camera, string.upper(message.path) .. (message.cache and " / CACHE" or " / LIVE"))
+	elseif id == hash("contacts") then
+		gui.set_text(self.contacts, "CONTACTS " .. message.count)
+	elseif id == hash("lights") then
+		local label = ({ all = "THREE LIGHTS", four = "FOUR LIGHTS", stress = "11 LIGHTS", sweep = "LIGHT SWEEP" })[message.name]
+		gui.set_text(self.setup, label or string.upper(message.name))
+	elseif id == hash("toggle") then
+		self.hidden = not self.hidden
+		gui.set_enabled(self.bar, not self.hidden)
+	end
+end
